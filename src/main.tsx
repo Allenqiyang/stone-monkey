@@ -205,6 +205,8 @@ const scene = new GameScene(world, view, volumes, await rasterizeArt(), {
   toggleBag: () => toggle('bag'),
   toggleTuning: () => {
     document.body.classList.toggle('tuning')
+    // refresh 按上次量到的容器大小来缩放，要先重新量，不然画面会一直被裁掉两边
+    game.scale.getParentBounds()
     game.scale.refresh()
   },
   toggleSettings: () => toggle('settings'),
