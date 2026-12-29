@@ -1,6 +1,6 @@
-import type { AttackId } from './attacks'
+import { LURK_CREEP, LURK_LOCK, type AttackId } from './attacks'
 import type { BoonId } from './boons'
-import { enemyDefs, type Enemy, type EnemyKind } from './enemies'
+import { enemyDefs, type Booty, type Enemy, type EnemyKind } from './enemies'
 import type { FormEnd, FormKind } from './forms'
 import { setPower, type Item, type StatId } from './gear'
 import { placeBox, type Facing, type Rect } from './geometry'
@@ -39,6 +39,8 @@ export interface Player {
   dodgeDir: Facing
   dodgeCooldown: number
   airDodged: boolean
+  /** 从墨里闪出来的，闪不远 */
+  mired: boolean
   /** 本次闪身是否已触发过看破 */
   perfected: boolean
   /** 倒下后到复活的剩余帧 */
@@ -73,6 +75,21 @@ export interface Bolt {
   age: number
   /** 无底洞里掉的是钟乳石 */
   rock?: boolean
+}
+
+/** 地上的一洼墨。踩进去跑不快，从空中砸下去能把它溅干净 */
+export interface Puddle {
+  id: number
+  x: number
+  age: number
+  /** 还有多少帧就干了 */
+  left: number
+}
+
+/** 从墙上淌下来、还没落地的墨 */
+export interface Leak {
+  x: number
+  age: number
 }
 
 /** 掉在地上的装备 */
@@ -232,6 +249,15 @@ export type GameEvent =
   | { type: 'pry'; x: number; y: number }
   | { type: 'boltWarn'; x: number; rock?: boolean }
   | { type: 'bolt'; x: number; rock?: boolean }
+  | { type: 'puddle'; x: number }
+  | { type: 'mire'; x: number; first: boolean }
+  | { type: 'splash'; x: number }
+  | { type: 'leak'; x: number }
+  | { type: 'surface'; x: number }
+  | { type: 'swatted'; enemy: number; x: number }
+  | { type: 'pinch'; enemy: number; what: Booty; x: number; y: number }
+  | { type: 'refund'; what: Booty; amount: number; x: number; y: number }
+  | { type: 'slip'; x: number; y: number }
   | { type: 'sand'; x: number; y: number; amount: number }
   | { type: 'ward'; x: number; y: number }
   | { type: 'wardBreak'; x: number; y: number }
@@ -273,7 +299,11 @@ export const RESPAWN_FRAMES = 170
 /** 跳进洞口或攀上绳子，到画面全黑的帧数 */
 export const SINK_FRAMES = 38
 export const isDead = (e: Enemy) => e.state === 'dead'
-/** 已消散或刚起身的小怪打不到 */
-export const untouchable = (e: Enemy) => isDead(e) || e.safe > 0
+/** 墨蝌蚪正潜在地下，只露出一个墨包 */
+export const isSunk = (e: Enemy) => e.act === 'lurk' && e.actFrame > e.windup && e.actFrame <= e.windup + LURK_CREEP + LURK_LOCK
+/** 墨包已经停住，马上要蹿出来 */
+export const isBrewing = (e: Enemy) => isSunk(e) && e.actFrame > e.windup + LURK_CREEP
+/** 已消散、刚起身或潜在地下的小怪打不到 */
+export const untouchable = (e: Enemy) => isDead(e) || e.safe > 0 || isSunk(e)
 export const grown = (b: Rect, k: number): Rect => (k === 1 ? b : { x: b.x * k, y: b.y * k, w: b.w * k, h: b.h * k })
 export const hurtbox = (e: Enemy) => placeBox(grown(enemyDefs[e.kind].body, e.size), e.x, e.y, 1)

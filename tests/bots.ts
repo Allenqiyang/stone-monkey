@@ -1,8 +1,9 @@
 import { anchorAt, isShut } from '../src/core/ai'
 import { BLAST_RADIUS, BOLT_HALF, BOLT_WARN } from '../src/core/attacks'
 import type { Button, InputFrame } from '../src/core/input'
+import { inkAt, SPLASH_REACH } from '../src/core/puddles'
 import { skillIds } from '../src/core/skills'
-import type { World } from '../src/core/world'
+import { isBrewing, type World } from '../src/core/world'
 
 export const frame = (pressed: Button[] = [], held: Button[] = pressed): InputFrame => ({ pressed, held: new Set(held) })
 export type Bot = (w: World, t: number) => InputFrame
@@ -34,6 +35,22 @@ export const careful: Bot = (w, t) => {
     return left <= 2 && left > -14
   })
   if (danger) return p.dodge > 0 ? frame() : frame(['dodge'])
+  // 老鼠窜到跟前才闪，太早了躲不过去
+  if (w.enemies.some((e) => e.act === 'pilfer' && e.actFrame > e.windup && near(e.x, 75))) return p.dodge > 0 ? frame() : frame(['dodge'])
+  // 墨包停在脚边就走开
+  const bulge = w.enemies.find((e) => isBrewing(e) && near(e.x, 66))
+  if (bulge && p.grounded) return frame([], [bulge.x > p.x ? 'left' : 'right'])
+  // 脚下有墨，旁边又有妖怪或者老鼠，就跳起来砸干净
+  if (inkAt(w, p.x) && !p.move && p.dodge === 0 && p.hurt === 0 && w.enemies.some((e) => e.state !== 'dead' && (e.kind === 'rat' || near(e.x, SPLASH_REACH)))) {
+    if (p.grounded) return frame(['jump'], ['jump'])
+    return p.vy < -2 ? frame([], ['jump']) : frame(['attack'], ['attack', 'down'])
+  }
+  // 老鼠得手了就跑着追
+  const thief = w.enemies.find((e) => e.loot && e.state !== 'dead')
+  if (thief && !near(thief.x, 90)) {
+    const dir = thief.x > p.x ? 'right' : 'left'
+    return frame(!p.running && t % 8 === 0 ? [dir] : [], [dir])
+  }
   // 落雷锁定后往旁边闪，锚头飞到跟前就挥棍
   const bolt = w.bolts.find((b) => near(b.x, BOLT_HALF + 24) && BOLT_WARN - b.age < 24 && b.age <= BOLT_WARN)
   if (bolt) return BOLT_WARN - bolt.age < 4 && p.dodge === 0 ? frame(['dodge']) : frame([], [bolt.x > p.x ? 'left' : 'right'])

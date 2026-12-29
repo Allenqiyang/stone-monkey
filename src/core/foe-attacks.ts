@@ -1,7 +1,7 @@
 import { daze, interrupt } from './ai'
 import { attacks, BLAST_RADIUS, GULP_REACH, SHIELD_HP, VEIL_FRAMES, type AttackId } from './attacks'
 import { applyHit } from './combat'
-import { enemyDefs, spawnEnemy, type Enemy } from './enemies'
+import { enemyDefs, spawnEnemy, type Booty, type Enemy } from './enemies'
 import { addEnemy } from './foes'
 import { approach, clamp, overlaps, type Facing, type Rect } from './geometry'
 import type { MoveId } from './moves'
@@ -32,6 +32,31 @@ export function trample(w: World, e: Enemy, box: Rect, damage: number) {
       damage, hitstop: 4, hitstun: 40, knockX: 7, knockY: -9, airKnockX: 7, airKnockY: -7, shake: 4,
     }, dir, 'light1', box, true, true)
   }
+}
+
+/** 偷油鼠一次能偷走多少。怒气剩得太少就不值当，改偷灵力 */
+export const PINCH = { fury: 25, mp: 20 }
+const PINCH_LEAST = 10
+/** 追回来时加倍奉还 */
+export const REFUND_TIMES = 2
+
+/** 偷油：碰到玩家就顺走怒气，得手后不再恋战 */
+export function pinch(w: World, e: Enemy, box: Rect) {
+  if (e.struck || !overlaps(box, w.playerHurtbox)) return
+  const result = hurtPlayer(w, attacks.pilfer, w.player.x >= e.x ? 1 : -1)
+  if (result === 'immune') return
+  e.struck = true
+  if (result !== 'hit') return
+  const h = w.hero
+  // 变身时怒气已经用掉了
+  const what: Booty = !w.form && h.fury >= PINCH_LEAST ? 'fury' : 'mp'
+  const amount = Math.min(PINCH[what], h[what])
+  h[what] -= amount
+  e.loot = { what, amount }
+  e.act = null
+  e.count++
+  e.cooldown = e.cornered = 0
+  w.emit({ type: 'pinch', enemy: e.id, what, x: e.x, y: e.y })
 }
 
 export function shoot(w: World, e: Enemy, vx: number, vy: number, act: AttackId) {

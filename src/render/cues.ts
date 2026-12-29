@@ -1,7 +1,8 @@
 import { itemName, rarityNames } from '../core/gear'
-import { enemyDefs } from '../core/enemies'
+import { enemyDefs, type Booty } from '../core/enemies'
 import { formDefs } from '../core/forms'
 import { THRUST_DRAG } from '../core/moves'
+import { SPLASH_REACH } from '../core/puddles'
 import type { GameEvent } from '../core/world'
 import { enemyLooks, gradeGlow, gradeText } from './looks'
 import type { GameScene } from './scene'
@@ -10,6 +11,8 @@ import type { GameScene } from './scene'
 type Stagehands = Pick<GameScene, 'world' | 'sfx' | 'effects' | 'hud' | 'monkey' | 'skin' | 'rigs' | 'floaters' | 'background' | 'hooks' | 'openPit' | 'finish'>
 
 const DENY_LINES = { dodge: '石头身子，闪不动', skill: '变身时只会 J 和 U，按 Q 变回来', cooldown: '还在喘气，等等再冲', fury: '怒气攒满才能变身' }
+
+const BOOTY: Record<Booty, { name: string; tint: number }> = { fury: { name: '怒气', tint: 0xffa03c }, mp: { name: '灵力', tint: 0x6fc4ff } }
 
 /** 把逻辑层发生的事变成音效、特效和提示 */
 export function playCue(s: Stagehands, e: GameEvent) {
@@ -351,6 +354,47 @@ export function playCue(s: Stagehands, e: GameEvent) {
       s.hooks.bagChanged()
       break
     }
+    case 'puddle':
+      sfx.inkDrop()
+      fx.inkDrop(e.x)
+      break
+    case 'mire':
+      sfx.inkStep()
+      fx.inkStep(e.x)
+      if (e.first) hud.say('墨里走不快，跳起来往下砸，能把它溅干净', '#d8d2ee', 170)
+      break
+    case 'splash':
+      sfx.inkSplash()
+      fx.inkSplash(e.x, SPLASH_REACH)
+      break
+    case 'leak':
+      sfx.drip()
+      break
+    case 'surface':
+      sfx.surface()
+      fx.inkBurst(e.x)
+      break
+    case 'swatted':
+      sfx.inkSplash()
+      fx.swatted(e.x)
+      break
+    case 'pinch': {
+      const { x, y } = world.player
+      sfx.pinch()
+      fx.pinch(e.x, e.y, x, y - 44, BOOTY[e.what].tint, `${BOOTY[e.what].name}被偷了`)
+      break
+    }
+    case 'refund': {
+      const { x, y } = world.player
+      sfx.refund()
+      fx.refund(e.x, e.y, x, y - 44, BOOTY[e.what].tint, '连本带利')
+      break
+    }
+    case 'slip':
+      sfx.pop()
+      fx.puff(e.x, e.y - 8)
+      hud.say('偷油鼠溜了', '#ffb9a0')
+      break
     case 'snag':
       sfx.roots()
       fx.bound(e.x, e.y)

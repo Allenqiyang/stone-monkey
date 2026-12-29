@@ -2,7 +2,7 @@ import type { AttackId } from './attacks'
 import type { DropRule } from './gear'
 import type { Hitbox } from './moves'
 
-export type EnemyKind = 'dummy' | 'shroom' | 'jar' | 'vine' | 'brute' | 'bell' | 'heron' | 'puffer' | 'catfish' | 'lotus' | 'clam'
+export type EnemyKind = 'dummy' | 'shroom' | 'jar' | 'vine' | 'brute' | 'bell' | 'heron' | 'puffer' | 'catfish' | 'lotus' | 'clam' | 'tadpole' | 'rat'
 
 export interface EnemyDef {
   name: string
@@ -88,12 +88,24 @@ export const enemyDefs: Record<EnemyKind, EnemyDef> = {
     name: '吞灯老蜃', hp: 2600, weight: 3, xp: 320, speed: 1.4, poise: 380, turnFrames: 20, boss: true, body: { x: -76, y: -124, w: 152, h: 124 },
     bounty: 45, drop: { theme: 'clam', chance: 1, count: 3, weights: [0, 58, 40.2, 1.8] }, helpers: [['puffer', 'puffer'], ['lotus', 'heron']],
   },
+  // ---- 第三关的墨妖。掉落等做套装时再补，在那之前都当不了妖将，因为妖将必须掉装备 ----
+  tadpole: {
+    name: '墨蝌蚪', hp: 140, weight: 0.8, xp: 24, speed: 2.4, poise: 0, turnFrames: 0, body: { x: -26, y: -54, w: 52, h: 54 },
+    bounty: 2, squad: { cost: 1.3, from: 7, most: 3, meek: true },
+  },
+  rat: {
+    name: '偷油鼠', hp: 170, weight: 0.85, xp: 40, speed: 3.4, poise: 0, turnFrames: 0, body: { x: -26, y: -60, w: 52, h: 60 },
+    bounty: 4, squad: { cost: 1.8, from: 8, most: 1, meek: true },
+  },
 }
 
 export type EnemyState = 'idle' | 'stun' | 'down' | 'dead'
 
 /** 妖将的词条：疾、甲、爆、分 */
 export type Affix = 'swift' | 'shell' | 'blast' | 'split'
+
+/** 偷油鼠能偷走的东西 */
+export type Booty = 'fury' | 'mp'
 
 export interface Enemy {
   id: number
@@ -170,6 +182,11 @@ export interface Enemy {
   size: number
   /** 三昧真火：还要烧多少帧 */
   burn: number
+  /** 偷油鼠：偷到了什么。有赃物就只顾着逃 */
+  loot: { what: Booty; amount: number } | null
+  /** 偷油鼠：正往哪一洼墨里钻，0 是自己掏洞；以及被堵在场边多少帧了 */
+  hole: number
+  cornered: number
 }
 
 export interface Spawn {
@@ -197,6 +214,6 @@ export function spawnEnemy(id: number, s: Spawn, tough = 1): Enemy {
     alert: false, act: null, actFrame: 0, windup: 0, cooldown: 0, count: 0, struck: false, trampled: [],
     aimX: s.x, turning: 0, poise: def.poise, calm: 0, dizzy: 0, safe: 0,
     rage: false, summons: 0, snag: 0, shield: s.elite === 'shell' ? Math.round(hp * SHELL) : 0, blocks: 0, ally: 0, reeling: false, phantom: false, veil: 0, tug: 0, gate: 0, steady: 0,
-    elite: s.elite ?? null, size: leader ? ELITE_SIZE : 1, burn: 0,
+    elite: s.elite ?? null, size: leader ? ELITE_SIZE : 1, burn: 0, loot: null, hole: 0, cornered: 0,
   }
 }

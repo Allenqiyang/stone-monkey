@@ -19,6 +19,8 @@ export interface Section {
   storm?: number
   /** 落的不是雷，是洞顶的钟乳石 */
   rocks?: boolean
+  /** 渗墨：每隔多少帧从墙上淌下一滴，落地成一洼 */
+  leak?: number
 }
 
 /** 评价标准：甲和乙各自允许受到的伤害，以及甲的限时（帧） */
@@ -88,7 +90,7 @@ export const home: StageDef = {
 export const STATION_REACH = 84
 
 export const dojo: StageDef = {
-  id: 'dojo', name: '练武场', width: 4900, start: 820,
+  id: 'dojo', name: '练武场', width: 5760, start: 820,
   steles: [2370],
   platforms: [],
   spawns: [
@@ -100,6 +102,7 @@ export const dojo: StageDef = {
     { kind: 'shroom', x: 330 }, { kind: 'vine', x: 160 },
     { kind: 'heron', x: 3260 }, { kind: 'puffer', x: 3620 }, { kind: 'puffer', x: 3740 },
     { kind: 'lotus', x: 4140 }, { kind: 'shroom', x: 4020 }, { kind: 'catfish', x: 4640 },
+    { kind: 'tadpole', x: 5060 }, { kind: 'tadpole', x: 5180 }, { kind: 'rat', x: 5480 },
   ],
   sections: [],
 }

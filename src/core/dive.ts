@@ -19,6 +19,7 @@ export function startDive(w: World, from = 1, seed = w.luck, best = 0) {
     picks: openingPicks(from), drawn: 0, rerolls: 0, haul: 0, cleared: 0, best, safe: false, kept: 0,
   }
   w.run = newRun('fight')
+  w.told.clear()
   w.stage = floor.stage
   w.reset()
   fallIn(w)

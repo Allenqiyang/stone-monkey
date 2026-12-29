@@ -1,11 +1,14 @@
 import {
-  attacks, DIVE_HEIGHT, DIVE_LOCK, DROP_HEIGHT, DROP_LOCK, DROP_REACH, HOOK_HEIGHT, HOOK_RANGE, QUAKE_REACH, ROOT_FRAMES, SNARE_LOCK, SNARE_RADIUS, type AttackId,
+  attacks, DIG_FRAMES, DIVE_HEIGHT, DIVE_LOCK, DROP_HEIGHT, DROP_LOCK, DROP_REACH, HOOK_HEIGHT, HOOK_RANGE, LURK_BURST, LURK_CREEP, LURK_FALL, LURK_LEAP, LURK_LOCK, LURK_NEAR, LURK_SPEED, PILFER_SPEED, QUAKE_REACH, ROOT_FRAMES, SNARE_LOCK, SNARE_RADIUS,
+  type AttackId,
 } from './attacks'
-import { brains, needy, sizeUp } from './brains'
+import { brains, holeFor, needy, sizeUp } from './brains'
 import { enemyDefs, type Enemy } from './enemies'
-import { bless, deflect, inhale, mirage, reel, selfDestruct, shoot, strike, summon, surge, trample, wave } from './foe-attacks'
+import { bless, deflect, inhale, mirage, pinch, reel, selfDestruct, shoot, strike, summon, surge, trample, wave } from './foe-attacks'
 import { approach, clamp, placeBox, type Facing, type Rect } from './geometry'
 import { hurtPlayer } from './player'
+import { pour } from './puddles'
+import { RESPAWN_FRAMES } from './state'
 import type { World } from './world'
 
 /** 发现玩家后，超过这个距离才会放弃追击 */
@@ -116,6 +119,11 @@ export function begin(w: World, e: Enemy, id: AttackId) {
   e.windup = Math.max(8, Math.round(attacks[id].windup * w.tuning.foe.windupScale * (e.rage ? 0.84 : 1)))
   if (id === 'summon') e.summons++
   if (id === 'bless') e.ally = needy(w, e)?.id ?? 0
+  if (id === 'burrow') {
+    // 有墨洼就往墨里钻，没有只好原地掏洞，慢得多
+    e.hole = holeFor(w, e)?.id ?? 0
+    if (!e.hole) e.windup = Math.round(DIG_FRAMES * w.tuning.foe.windupScale)
+  }
   e.reeling = false
   e.struck = false
   e.trampled = []
@@ -158,6 +166,13 @@ function runAttack(w: World, e: Enemy) {
     if (id === 'snare' && f < e.windup - SNARE_LOCK) e.aimX = approach(e.aimX, w.player.x + w.player.vx * SNARE_LOCK, 7)
     if (id === 'drop') hover(w, e, f)
     if (id === 'dive') swoop(w, e, f)
+    // 要钻的那洼墨被溅干净了，只好另找出路
+    if (id === 'burrow' && e.hole && !w.puddles.some((n) => n.id === e.hole)) {
+      interrupt(e, 0)
+      return
+    }
+    // 搓着手一直盯着玩家，窜出去前才定下方向
+    if (id === 'pilfer' && f < e.windup - 6) e.facing = w.player.x > e.x ? 1 : -1
     // 鼓气时一路追着玩家
     if (id === 'burst') e.walk = clamp((w.player.x - e.x) * 0.06, -2.9, 2.9)
     if (f === e.windup) release(w, e, id)
@@ -168,11 +183,45 @@ function runAttack(w: World, e: Enemy) {
     during(w, e, id, t)
     return
   }
+  if (id === 'lurk') flop(e, t - d.active)
   if (t > d.active + d.recovery) {
     // 蛮冲没撞到墙，也会因为刹不住车晕一小会儿
     if (id === 'charge') daze(w, e, 70)
     finish(w, e)
   }
+}
+
+/** 潜墨：在地下追到玩家脚边，停一停，再猛地蹿出来 */
+function lurk(w: World, e: Enemy, t: number) {
+  const d = attacks.lurk
+  if (t <= LURK_CREEP) {
+    const gap = w.player.x - e.x
+    if (gap !== 0) e.facing = gap > 0 ? 1 : -1
+    e.walk = clamp(gap, -LURK_SPEED, LURK_SPEED)
+    // 追到了就停住，剩下的潜行时间不用走完
+    if (Math.abs(gap) <= LURK_NEAR || t === LURK_CREEP) {
+      e.walk = 0
+      e.actFrame = e.windup + LURK_CREEP
+      e.aimX = e.x
+    }
+    return
+  }
+  const up = t - LURK_CREEP - LURK_LOCK
+  if (up <= 0) return
+  if (up === 1) w.emit({ type: 'surface', x: e.x })
+  e.grounded = false
+  e.vy = 0
+  e.y = -LURK_LEAP * Math.sin((up / LURK_BURST) * (Math.PI / 2))
+  strike(w, e, placeBox(d.box, e.x, 0, e.facing), d)
+}
+
+/** 蹿到顶之后拍回地上，趴着起不来 */
+function flop(e: Enemy, t: number) {
+  if (t > LURK_FALL) return
+  e.y = -LURK_LEAP * (1 - (t / LURK_FALL) ** 2)
+  if (t < LURK_FALL) return
+  e.y = 0
+  e.grounded = true
 }
 
 /** 坠钟前摇：腾空后追着玩家头顶，最后一小段锁死落点 */
@@ -222,6 +271,12 @@ function release(w: World, e: Enemy, id: AttackId) {
   } else if (id === 'drip') shoot(w, e, 0, 1, 'drip')
   else if (id === 'burst') selfDestruct(w, e)
   else if (id === 'bless') bless(w, e)
+  else if (id === 'lurk') pour(w, e.x)
+  else if (id === 'burrow') {
+    // 钻得没影了，偷走的也追不回来
+    Object.assign(e, { state: 'dead', deadTimer: RESPAWN_FRAMES, act: null })
+    w.emit({ type: 'slip', x: e.x, y: e.y })
+  }
   else if (id === 'mirage') mirage(w, e)
   else if (id === 'peck') {
     w.emit({ type: 'dash', x: e.x, dir: e.facing })
@@ -248,6 +303,10 @@ function during(w: World, e: Enemy, id: AttackId, t: number) {
     e.grounded = true
     e.actFrame = e.windup + d.active
     w.emit({ type: 'stab', x: e.x })
+  } else if (id === 'lurk') lurk(w, e, t)
+  else if (id === 'pilfer') {
+    e.walk = e.facing * PILFER_SPEED
+    pinch(w, e, box)
   } else if (id === 'hook') castHook(w, e, t)
   else if (id === 'gulp') {
     inhale(w, e)

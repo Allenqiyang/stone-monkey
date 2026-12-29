@@ -98,6 +98,8 @@ interface Lance {
   age: number
 }
 const LANCE_LIFE = 17
+/** 墨点的深浅 */
+const INK = [0x2b2546, 0x3d3860, 0x5b5678, 0x8d86b8]
 
 export interface DamageNumber {
   x: number
@@ -441,6 +443,84 @@ export class Effects {
         life: Math.round(rand(90, 150)), delay: 14 + i * 2, tint: pick([0xffc070, 0xffa050, 0xffe0a0]),
       })
     }
+  }
+
+  // ---------- 第三关 ----------
+
+  /** 四溅的墨点 */
+  private ink(x: number, y: number, count: number, speed: number) {
+    this.shatter(x, y, 0, count, INK, speed)
+  }
+
+  /** 一滴墨落地摊开 */
+  inkDrop(x: number) {
+    this.add({ tex: 'circle_05', x, y: 3, from: 40, to: 130, sy: 0.2, life: 14, tint: 0x8d86c8, alpha: 0.5, back: true })
+    this.ink(x, -4, 7, 4)
+  }
+
+  /** 踩进墨里 */
+  inkStep(x: number) {
+    this.ink(x, -4, 6, 3.4)
+  }
+
+  /** 整洼墨被砸得溅起来：一圈墨浪往外翻 */
+  inkSplash(x: number, reach: number) {
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 9; i++) {
+        const v = rand(3, 9.5)
+        this.add({
+          tex: pick(['dirt_01', 'dirt_02', 'smoke_07']), x: x + side * rand(0, 34), y: -rand(2, 16), vx: side * v, vy: -rand(3, 8.4), drag: 0.96, gravity: 0.36, add: false,
+          from: rand(30, 56), to: rand(50, 84), life: Math.round(rand(20, 32)), rot: rand(0, 6), vr: rand(-0.08, 0.08), tint: pick([0x2b2546, 0x3d3860, 0x5b5678]), alpha: 0.95,
+        })
+      }
+    }
+    this.add({ tex: 'scorch_02', x, y: 3, from: reach * 1.4, to: reach * 1.8, sy: 0.2, life: 40, add: false, tint: 0x2b2546, alpha: 0.7, back: true })
+    this.add({ tex: 'circle_02', x, y: 2, from: 40, to: reach * 2.1, sy: 0.2, life: 16, tint: 0xa9a2d6, alpha: 0.7 })
+    this.ink(x, -14, 26, 12)
+    this.punch = Math.max(this.punch, 0.03)
+    this.shake(6)
+  }
+
+  /** 墨蝌蚪蹿出来的一道墨柱 */
+  inkBurst(x: number) {
+    for (let i = 0; i < 9; i++) this.add({ tex: pick(['dirt_01', 'dirt_02']), x: x + rand(-20, 20), y: -8, vx: rand(-1.6, 1.6), vy: -rand(5, 11), gravity: 0.4, add: false, from: rand(34, 58), to: rand(20, 40), life: Math.round(rand(18, 28)), rot: rand(0, 6), tint: pick([0x2b2546, 0x3d3860, 0x5b5678]) })
+    this.ink(x, -10, 14, 10)
+    this.shake(4)
+  }
+
+  /** 从地下被拍了出来 */
+  swatted(x: number) {
+    this.inkBurst(x)
+    this.numbers.push({ x, y: -100, vx: 0, vy: -1.6, life: 50, text: '拍出来了', size: 25, color: '#ffe14d' })
+    this.punch = Math.max(this.punch, 0.05)
+  }
+
+  /** 墨包边上冒的泡 */
+  bubble(x: number, brewing: boolean) {
+    this.shards.push({ x: x + rand(-30, 30), y: -rand(0, 6), vx: rand(-0.8, 0.8), vy: -rand(1.4, brewing ? 4.4 : 2.6), rot: 0, vr: 0.1, size: rand(2, 4.4), life: 18, max: 18, color: pick(INK) })
+  }
+
+  /** 揣着赃物跑，一路洒着灯油的火星 */
+  lampTrail(x: number, y: number) {
+    this.add({ tex: 'flame_04', x: x + rand(-4, 4), y: y + rand(-4, 4), vy: rand(-1.4, -0.4), from: rand(34, 50), to: 8, life: 17, rot: rand(-0.4, 0.4), tint: pick([0xffb347, 0xffe08a, 0xff7a2c]) })
+  }
+
+  dig(x: number, wet: boolean) {
+    if (wet) this.ink(x, -6, 3, 5)
+    else this.add({ tex: pick(['dirt_01', 'dirt_02']), x: x + rand(-10, 10), y: -6, vx: rand(-3, 3), vy: rand(-4, -1.6), gravity: 0.24, add: false, from: 26, to: 44, life: 20, rot: rand(0, 6), tint: 0x8a7a70 })
+  }
+
+  /** 怒气或灵力被顺走：一缕光从石猴身上飞向油灯 */
+  pinch(x: number, y: number, px: number, py: number, tint: number, text: string) {
+    for (let i = 0; i < 9; i++) this.add({ tex: 'star_04', x: px + rand(-14, 14), y: py + rand(-20, 20), vx: (x - px) / 14, vy: (y - 40 - py) / 14, from: rand(30, 52), to: 10, life: 14, delay: i, tint })
+    this.numbers.push({ x: px, y: py - 60, vx: 0, vy: -1.6, life: 52, text, size: 25, color: '#ffb36a' })
+  }
+
+  /** 追回来了，加倍 */
+  refund(x: number, y: number, px: number, py: number, tint: number, text: string) {
+    for (let i = 0; i < 22; i++) this.add({ tex: 'star_04', x: x + rand(-24, 24), y: y - 40 + rand(-20, 20), vx: (px - x) / 18 + rand(-1, 1), vy: (py - y + 40) / 18 + rand(-1.4, 0.6), from: rand(34, 64), to: 10, life: 20, delay: i, tint })
+    this.add({ tex: 'star_06', x, y: y - 40, from: 40, to: 190, life: 14, tint })
+    this.numbers.push({ x, y: y - 110, vx: 0, vy: -1.5, life: 64, text, size: 28, color: '#ffe14d' })
   }
 
   // ---------- 七十二变 ----------

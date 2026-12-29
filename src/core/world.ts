@@ -13,11 +13,12 @@ import { InputBuffer, type InputFrame } from './input'
 import { stepRun } from './journey'
 import { cloneMoves, isActive, type MoveDef, type MoveId } from './moves'
 import { hurtPlayer, stepPlayer, struggle, trackDoubleTap } from './player'
+import { stepPuddles } from './puddles'
 import { pickUp, stepLoot, stepPeaches } from './rewards'
 import { stepShots } from './shots'
 import { MAX_MP, maxHp, newHero, perkPower, skillIds, type Hero, type SkillId } from './skills'
 import { dojo, STATION_REACH, type Section, type StageDef, type Station } from './stage'
-import { EDGE, GROUND_Y, grown, isDead, newRun, type Bolt, type Combo, type DenyReason, type Entity, type GameEvent, type HurtResult, type LevelRun, type Loot, type Peach, type Player, type PlayerHit, type Shot, type Trial } from './state'
+import { EDGE, GROUND_Y, grown, isDead, newRun, type Bolt, type Combo, type DenyReason, type Entity, type GameEvent, type HurtResult, type Leak, type LevelRun, type Loot, type Peach, type Player, type PlayerHit, type Puddle, type Shot, type Trial } from './state'
 import { stepStorm } from './storm'
 import { cloneTuning, type Tuning } from './tuning'
 
@@ -36,6 +37,13 @@ export class World {
   /** 一还三多出来的几发，等这一轮飞行物结算完再加进去 */
   extraShots: Shot[] = []
   bolts: Bolt[] = []
+  /** 地上的墨洼，越靠前越早干；以及墙上正往下淌的墨 */
+  puddles: Puddle[] = []
+  leaks: Leak[] = []
+  leakClock = 0
+  /** 上一帧是不是踩在墨里，和这一趟已经提点过的事 */
+  wet = false
+  told = new Set<'ink'>()
   peaches: Peach[] = []
   loot: Loot[] = []
   bag: Bag = newBag()
@@ -90,6 +98,7 @@ export class World {
   /** 进入一个场地。有分段的场地按闯关流程推进 */
   enterStage(stage: StageDef) {
     this.dive = null
+    this.told.clear()
     this.stage = stage
     this.run = stage.sections.length ? newRun('travel') : null
     this.reset()
@@ -139,7 +148,7 @@ export class World {
       move: null, moveFrame: 0, hasHit: false, hitstop: 0,
       airJumpsLeft: this.airJumps, coyote: 0, jumpRising: false, airChainUsed: false,
       hp: this.maxHp, hurt: 0, invuln: 0, rooted: 0,
-      dodge: 0, dodgeDir: 1, dodgeCooldown: 0, airDodged: false, perfected: false, dead: 0,
+      dodge: 0, dodgeDir: 1, dodgeCooldown: 0, airDodged: false, mired: false, perfected: false, dead: 0,
     }
     this.peaches = []
     this.loot = []
@@ -149,6 +158,10 @@ export class World {
     this.shots = []
     this.bolts = []
     this.stormClock = 0
+    this.puddles = []
+    this.leaks = []
+    this.leakClock = 0
+    this.wet = false
     this.ward = false
     this.wardClock = 0
     this.slow = 0
@@ -272,6 +285,7 @@ export class World {
     resolveMelee(this)
     stepShots(this, foesMove)
     if (foesMove) stepStorm(this)
+    stepPuddles(this)
     stepEntities(this)
     stepBurn(this)
     stepPeaches(this)

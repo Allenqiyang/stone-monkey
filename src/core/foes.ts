@@ -10,7 +10,7 @@ import type { World } from './world'
 /** 老蜃醒来后，这段时间里韧性掉得很慢 */
 const STEADY_FRAMES = 260
 /** 这些招式全程自己控制高度，不受重力影响 */
-const steersItself = (e: Enemy) => e.act === 'drop' || e.act === 'dive'
+const steersItself = (e: Enemy) => e.act === 'drop' || e.act === 'dive' || (e.act === 'lurk' && !e.grounded)
 
 export function stepEnemy(w: World, e: Enemy) {
   const t = w.tuning.enemy

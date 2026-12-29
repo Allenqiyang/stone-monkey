@@ -31,6 +31,8 @@ export const enemyLooks: Record<EnemyKind, EnemyLook> = {
     debris: [0xc7b8ee, 0x6f5fa8, 0xffd98a], ring: 0xc7b8ee, misty: true,
     lines: { summon: '老蜃唤来了帮手', rage: '楼台晃动，老蜃发怒了', down: '满河灯火，重见天日' },
   },
+  tadpole: { debris: [0x5b5678, 0x2f2b45, 0xcfc8d8], escape: 0x6a6494 },
+  rat: { debris: [0xc9a890, 0x8a6f64, 0xffc060], crest: 6 },
 }
 
 /** 每种飞行物的贴图与拖尾颜色 */

@@ -2,7 +2,7 @@ import { daze, interrupt, isExposed, isShut } from './ai'
 import { clamGates, counter, rally } from './brains'
 import { atLevel, boonPower } from './boons'
 import { enemyDefs, type Enemy } from './enemies'
-import { blast } from './foe-attacks'
+import { blast, REFUND_TIMES } from './foe-attacks'
 import { breakVeil, dispel } from './foes'
 import { AMBUSH } from './forms'
 import { setPower } from './gear'
@@ -215,6 +215,15 @@ export function applyHit(w: World, e: Enemy, spec: HitSpec, dir: Facing, move: M
   if (lethal) kill(w, e, dir)
 }
 
+/** 追上了偷油鼠：连本带利讨回来 */
+function refund(w: World, e: Enemy) {
+  const { what, amount } = e.loot!
+  e.loot = null
+  const most = what === 'fury' ? MAX_FURY : MAX_MP
+  w.hero[what] = Math.min(most, w.hero[what] + amount * REFUND_TIMES)
+  w.emit({ type: 'refund', what, amount: Math.round(amount * REFUND_TIMES), x: e.x, y: e.y })
+}
+
 export function kill(w: World, e: Enemy, dir: Facing) {
   const { xp, boss, bounty } = enemyDefs[e.kind]
   if (boss) {
@@ -236,6 +245,7 @@ export function kill(w: World, e: Enemy, dir: Facing) {
   e.vy = Math.min(e.vy, -7)
   e.vx = Math.max(Math.abs(e.vx), 4.5) * dir
   w.emit({ type: 'kill', kind: e.kind, x: e.x, y: e.y, xp })
+  if (e.loot) refund(w, e)
   if (w.run) w.run.kills++
   // 收服一只小怪回一点体力。无底洞里小怪多，每只回得少些
   w.player.hp = Math.min(w.maxHp, w.player.hp + Math.round(w.maxHp * (w.dive ? KILL_HEAL : 0.07) * w.mending))

@@ -10,6 +10,7 @@ import { setPower } from './gear'
 import { clamp, overlaps, placeBox, type Facing, type Rect } from './geometry'
 import type { MoveId } from './moves'
 import { startMove, unroot } from './player'
+import { pound } from './puddles'
 import { stepForm, stomp } from './shapeshift'
 import { freeRank, MAX_MP, perkPower, rankPower, skillIds, skills, upgradeBlock, type SkillId } from './skills'
 import { BIND_FRAMES, GROUND_Y, hurtbox, isDead, MIRAGE_LIFE, PILLAR_FALL, untouchable, WARD_FRAMES, type DenyReason, type Entity } from './state'
@@ -110,7 +111,10 @@ export function fireSkill(w: World) {
   const at = w.moves[p.move].startup + 1
   if (p.move === 'whirl' && w.boon('embers') && p.moveFrame >= at && p.moveFrame < at + w.moves.whirl.active && (p.moveFrame - at) % 11 === 0) fling(w)
   if (p.moveFrame !== at) return
-  if (p.move === 'stone3') stomp(w, 215, 42)
+  if (p.move === 'stone3') {
+    stomp(w, 215, 42)
+    if (p.y >= GROUND_Y) pound(w, p.x, 215 * w.bulk)
+  }
   if (p.move === 'thrust') w.emit({ type: 'thrust', x: p.x, y: p.y, dir: p.facing, speed: Math.abs(p.vx) })
 
   if (p.move === 'clones') {
@@ -299,6 +303,7 @@ export function stepEntities(w: World) {
       if (entityHit(w, n, { x: n.x + b.x * n.scale, y: b.y, w: b.w * n.scale, h: b.h }, 'pillar')) {
         w.player.hitstop = Math.max(w.player.hitstop, 7)
       }
+      pound(w, n.x, (b.w / 2) * n.scale)
       chime(w, n.x, n.hit)
     }
   }

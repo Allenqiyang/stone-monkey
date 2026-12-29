@@ -7,6 +7,7 @@ import type { Facing } from './geometry'
 import type { InputFrame } from './input'
 import { applyMovement, coast } from './motion'
 import { isActive, lightChain, totalFrames, type MoveId } from './moves'
+import { INK_DODGE, mired } from './puddles'
 import { hurtForm, moveForm, tryForm, tryShift } from './shapeshift'
 import { MAX_FURY, MAX_MP, skills } from './skills'
 import { DEATH_FRAMES, GROUND_Y, SLOW_FRAMES, type HurtResult, type PlayerHit } from './state'
@@ -196,6 +197,7 @@ function tryDodge(w: World, dir: number): boolean {
   if (w.boon('feint')) w.feint = FEINT_FRAMES
   w.buffer.consume('dodge')
   p.dodge = 1
+  p.mired = mired(w)
   p.perfected = false
   p.running = false
   p.jumpRising = false
@@ -216,7 +218,7 @@ function stepDodge(w: World, input: InputFrame) {
   const { frames, speed } = w.tuning.dodge
   // 后半段减速，收尾时可以立刻接攻击
   const t = p.dodge / frames
-  p.vx = p.dodgeDir * speed * (t < 0.6 ? 1 : 1.6 - t)
+  p.vx = p.dodgeDir * speed * (t < 0.6 ? 1 : 1.6 - t) * (p.mired ? INK_DODGE : 1)
   coast(w, false)
   if (++p.dodge > frames) {
     p.dodge = 0

@@ -2,6 +2,7 @@ import Phaser from 'phaser'
 import { attackPhase } from '../core/ai'
 import type { AttackId } from '../core/attacks'
 import { enemyDefs, type Enemy, type EnemyKind } from '../core/enemies'
+import { isSunk } from '../core/state'
 import { makePart } from './art'
 import { clamp01, easeOut, lerp } from './draw'
 
@@ -22,6 +23,8 @@ interface Mood {
   dizzy: boolean
   /** 老蜃张口的幅度，0 合拢，1 全开 */
   open: number
+  /** 偷油鼠揣着赃物，油灯大亮 */
+  loaded: boolean
 }
 
 interface Shift {
@@ -137,6 +140,23 @@ const bones: Record<EnemyKind, Bone[]> = {
     { key: 'clamLid', x: -62, y: -36, move: (m) => ({ rot: -m.open * 0.62 - m.hurt * 0.04 + (m.act === 'gulp' && m.strike > 0 ? sin(m.t * 0.7) * 0.03 : 0) }) },
     { key: 'clamBase', x: 0, y: -4 },
   ],
+  tadpole: [
+    { key: 'tadTail', x: -20, y: -20, move: (m) => ({ rot: sin(m.t * (m.walk ? 0.34 : 0.12)) * 0.32 + m.hurt * 0.5 - (m.act === 'lurk' && m.strike > 0 ? 1.1 : 0) }) },
+    { key: 'tadFoot', x: -9, y: -7, dark: true, move: (m) => ({ rot: m.air ? 0.7 : 0, dy: -Math.max(0, step(m, 0)) * 6, dx: step(m, 1.6) * 5 }) },
+    { key: 'tadFoot', x: 8, y: -7, move: (m) => ({ rot: m.air ? 0.5 : 0, dy: -Math.max(0, step(m, 3.14)) * 6, dx: step(m, 4.7) * 5 }) },
+    { key: 'tadBody', x: 0, y: -4, move: (m) => ({ sx: 1 - sin(m.t * 0.08) * 0.025, sy: 1 + sin(m.t * 0.08) * 0.035, dy: -abs(step(m, 0)) * 4, rot: -m.hurt * 0.25 }) },
+  ],
+  rat: [
+    { key: 'ratTail', x: -13, y: -12, move: (m) => ({ rot: sin(m.t * (m.walk ? 0.3 : 0.08)) * 0.24 - m.hurt * 0.4 }) },
+    { key: 'ratFoot', x: -7, y: -6, dark: true, move: (m) => ratFoot(m, 0) },
+    { key: 'ratFoot', x: 6, y: -6, move: (m) => ratFoot(m, 3.14) },
+    { key: 'ratBody', x: 0, y: -6, move: (m) => ({ rot: ratLean(m), sy: 1 + sin(m.t * 0.1) * 0.03, dy: -abs(ratStep(m, 0)) * 4 }) },
+    { key: 'ratArm', x: 5, y: -30, dark: true, move: (m) => ({ rot: 0.25 + ratLean(m) + ratRub(m) }) },
+    { key: 'ratHead', x: 4, y: -36, move: (m) => ({ rot: ratLean(m) * 0.5 + sin(m.t * 0.07) * 0.04 - m.hurt * 0.4 + (m.act === 'burrow' ? 0.6 + sin(m.t * 0.7) * 0.12 : 0), dx: ratLean(m) * 26, dy: -abs(ratStep(m, 0)) * 5 + (m.act === 'burrow' ? 12 : 0) }) },
+    // 平时捧在身前；得了手，灯油满得直晃
+    { key: 'ratLamp', x: 26, y: -13, move: (m) => ratLamp(m) },
+    { key: 'ratArm', x: 3, y: -26, move: (m) => ({ rot: 0.1 + ratLean(m) - ratRub(m) }) },
+  ],
 }
 
 /** 长喙前刺的位移，正数向前 */
@@ -179,6 +199,19 @@ function heldAnchor(m: Mood): Shift {
   // 手握绳环，锚身向前拖着
   const rot = a + 0.55
   return { dx: -sin(a) * 52 + Math.cos(rot) * 38, dy: Math.cos(a) * 52 + sin(rot) * 38, rot }
+}
+
+const ratStep = (m: Mood, offset: number) => (m.act === 'pilfer' && m.strike > 0 ? sin(m.t * 0.9 + offset) : m.walk ? sin(m.t * (m.loaded ? 0.62 : 0.46) + offset) : 0)
+const ratFoot = (m: Mood, offset: number): Shift => ({ rot: m.air ? 0.6 : 0, dy: -Math.max(0, ratStep(m, offset)) * 7, dx: ratStep(m, offset + 1.6) * 8 })
+/** 身子往前压多少：偷油时先往后缩，再整个窜出去 */
+const ratLean = (m: Mood) => (m.act === 'pilfer' ? swing(m, -0.14, 0.62) : m.act === 'burrow' ? 0.5 : m.loaded && m.walk ? 0.34 : 0)
+/** 出手前搓手 */
+const ratRub = (m: Mood) => (m.act === 'pilfer' && m.wind > 0 ? sin(m.t * 0.8) * 0.4 : m.act === 'burrow' ? sin(m.t * 0.7) * 0.7 : 0)
+function ratLamp(m: Mood): Shift {
+  const glow = m.loaded ? 1.3 + sin(m.t * 0.5) * 0.1 : m.act === 'pilfer' ? 1 + m.wind * 0.22 : 1
+  // 埋头掏洞时把灯举到背后，别弄灭了
+  if (m.act === 'burrow') return { dx: -40, dy: -33 + sin(m.t * 0.7) * 3, rot: -0.2, sx: glow, sy: glow }
+  return { dx: ratLean(m) * 20, dy: -abs(ratStep(m, 0)) * 4, rot: sin(m.t * 0.09) * 0.06 + ratStep(m, 0) * 0.1, sx: glow, sy: glow }
 }
 
 const lotusFloat = (m: Mood) => -5 + sin(m.t * 0.06) * 4 + (m.dizzy ? 8 : 0)
@@ -266,6 +299,16 @@ function stance(kind: EnemyKind, m: Mood): Required<Shift> {
     out.dx = swing(m, -8, 6)
   } else if (kind === 'puffer') {
     out.rot = m.walk * 0.12
+  } else if (kind === 'tadpole' && m.act === 'lurk') {
+    // 先往下一沉，再整个摊成一汪；蹿出来时拉得细长，落地拍扁了趴着
+    if (m.wind > 0) Object.assign(out, { sx: 1 + 0.75 * m.wind ** 2.4, sy: 1 - 0.82 * m.wind ** 2.4 })
+    else if (m.strike > 0) Object.assign(out, { sx: 0.8, sy: 1.3 })
+    else {
+      const flat = clamp01((m.rec - 0.2) / 0.1) * settle(m.rec)
+      Object.assign(out, { sx: 1 + 0.32 * flat, sy: 1 - 0.36 * flat, rot: flat * sin(m.t * 0.3) * 0.05 })
+    }
+  } else if (kind === 'rat' && m.act === 'pilfer' && m.wind > 0) {
+    Object.assign(out, { dx: -8 * m.wind, sy: 1 - 0.16 * m.wind, sx: 1 + 0.08 * m.wind })
   } else if (kind === 'clam') {
     if (m.act === 'surge') out.dy = m.wind > 0 ? -34 * easeOut(m.wind) : 0
     if (m.act === 'snap') out.dx = swing(m, -16, 26)
@@ -306,7 +349,7 @@ export class EnemyRig {
   private squash = 0
   private pop = POP_FRAMES
   private time = Math.random() * 200
-  private mood: Mood = { t: 0, hurt: 0, air: false, walk: 0, act: null, wind: 0, strike: 0, rec: 0, dizzy: false, open: 0 }
+  private mood: Mood = { t: 0, hurt: 0, air: false, walk: 0, act: null, wind: 0, strike: 0, rec: 0, dizzy: false, open: 0, loaded: false }
   /** 血条的延迟扣血部分 */
   lagHp: number
   guise: Guise | null = null
@@ -364,6 +407,7 @@ export class EnemyRig {
       strike: phase?.phase === 'active' ? phase.k : 0,
       rec: phase?.phase === 'recovery' ? phase.k : 0,
       open: this.mood.open,
+      loaded: !!e.loot,
       ...(guise && { wind: guise.wind, strike: guise.strike, rec: guise.rec }),
     }
     // 合夹要一下子夹拢，其余时候平滑过渡
@@ -379,8 +423,10 @@ export class EnemyRig {
 
   draw(e: Enemy, x: number, y: number) {
     const scale = this.pop / POP_FRAMES
-    this.root.setVisible(scale > 0.02)
-    if (scale <= 0.02) return
+    // 潜在地下时只看得见墨包，那是另外画的
+    const shown = scale > 0.02 && !isSunk(e)
+    this.root.setVisible(shown)
+    if (!shown) return
     const m = this.mood
     const pose = stance(this.kind, m)
     // 倒地时身体中心随角度降低，保证始终贴着地面

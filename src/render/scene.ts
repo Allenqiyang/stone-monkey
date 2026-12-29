@@ -8,7 +8,7 @@ import { enemyDefs, spawnEnemy, type Enemy } from '../core/enemies'
 import { FORM_INTRO } from '../core/forms'
 import { emptyInput } from '../core/input'
 import type { LevelId, StageDef, Station, StationId } from '../core/stage'
-import { hurtbox, SINK_FRAMES, placeBox, type World } from '../core/world'
+import { hurtbox, isBrewing, isSunk, SINK_FRAMES, placeBox, type World } from '../core/world'
 import { makePart, registerArt } from './art'
 import { Sfx } from './audio'
 import { Background, buildProps, drawGround, drawPlatform, HORIZON, VIEW_H, VIEW_W } from './background'
@@ -19,6 +19,7 @@ import { EnemyRig, type Guise } from './enemy'
 import { Floaters } from './floaters'
 import { Homestead } from './home'
 import { Hud, label } from './hud'
+import { drawInk } from './ink'
 import { Keyboard } from './keyboard'
 import { enemyLooks, shotLooks } from './looks'
 import { ClonePool, GhostTrail, MonkeyRig } from './monkey'
@@ -517,6 +518,14 @@ export class GameScene extends Phaser.Scene {
       if (e.act === 'gulp' && attackPhase(e)?.phase === 'active' && e.hitstop === 0) for (let i = 0; i < 2; i++) this.effects.inhale(e.x + e.facing * 52, -50, e.facing)
       if (e.burn > 0 && (this.time0 + e.id) % 4 === 0) this.effects.smoulder(e.x, e.y)
       if (e.act === 'mirage' && this.time0 % 3 === 0) this.effects.mist(e.x, 0, 1)
+      if (e.state === 'dead') continue
+      if (isSunk(e)) {
+        const close = clamp01(1 - Math.abs(e.x - p.x) / 420)
+        if (this.time0 % 11 === 0) this.sfx.gurgle(close)
+        if (this.time0 % (isBrewing(e) ? 2 : 5) === 0) this.effects.bubble(e.x, isBrewing(e))
+      }
+      if (e.loot && e.hitstop === 0 && this.time0 % 3 === 0) this.effects.lampTrail(e.x + e.facing * 20, e.y - 38)
+      if (e.act === 'burrow' && this.time0 % 4 === 0) this.effects.dig(e.x + e.facing * 16, !!e.hole)
     }
     if (this.world.form) this.emitFormEffects()
     // 回马枪蓄着的时候，棍尖有寒光
@@ -571,12 +580,14 @@ export class GameScene extends Phaser.Scene {
 
     this.shadows.clear()
     this.overlay.clear()
+    // 墨在最底下，影子和预警都盖在它上面
+    drawInk(this.shadows, world, this.time0, (id, x) => near(o.enemies.get(id)?.x ?? x, x))
     world.enemies.forEach((e, i) => {
       const from = o.enemies.get(e.id) ?? e
       const x = near(from.x, e.x)
       const y = near(from.y, e.y)
       // 幻身没有影子，这是分辨真假的线索
-      if (e.state !== 'dead' && !e.phantom) this.shadow(x, y, enemyDefs[e.kind].body.w)
+      if (e.state !== 'dead' && !e.phantom && !isSunk(e)) this.shadow(x, y, enemyDefs[e.kind].body.w)
       if (e.veil > 0 && !e.phantom) this.shadow(x, y, enemyDefs[e.kind].body.w * 1.2)
       this.rigs.get(e.id)?.draw(e, x, y)
       this.drawRune(this.runes[i], e, x, y)
@@ -703,7 +714,7 @@ export class GameScene extends Phaser.Scene {
   private healthBar(e: Enemy, x: number, y: number) {
     const def = enemyDefs[e.kind]
     // Boss 的血条画在屏幕顶部
-    if (def.boss || e.state === 'dead' || !Number.isFinite(def.hp) || (e.hp >= e.maxHp && e.shield <= 0)) return
+    if (def.boss || e.state === 'dead' || isSunk(e) || !Number.isFinite(def.hp) || (e.hp >= e.maxHp && e.shield <= 0)) return
     const w = def.body.w * e.size + 8
     const top = y - def.body.h * e.size - 20 - (enemyLooks[e.kind].crest ?? 0)
     const ratio = (v: number) => clamp01(v / e.maxHp) * w

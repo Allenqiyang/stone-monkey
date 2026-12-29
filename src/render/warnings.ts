@@ -97,6 +97,13 @@ const painters: Record<AttackId, Painter | null> = {
   petal: null,
   pearls: null,
   mirage: null,
+  // 墨包停住时才画圈，那时已经不在前摇里，画在 ink.ts
+  lurk: null,
+  pilfer(g, e, k) {
+    // 会一口气窜出去多远
+    g.fillStyle(0xff4a36, 0.18 + 0.4 * k).fillTriangle(e.x + e.facing * 18, -2, e.x + e.facing * 18, 10, e.x + e.facing * (18 + 250 * k), 4)
+  },
+  burrow: null,
 }
 
 export function drawWarnings(g: G, world: World, time: number) {

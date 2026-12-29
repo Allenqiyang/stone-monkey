@@ -146,7 +146,7 @@ export function floorAt(seed: number, depth: number): Floor {
     // 十五层往后，守洞的也带上词条
     if (depth > 10) affix = pickFrom(['swift', 'shell'] as const, roll)
     waves = [[{ kind: (depth / BOSS_EVERY) % 2 ? 'bell' : 'clam', x: mid + 320, ...(affix && { elite: affix }) }]]
-  } else if (omen === 'swarm') waves = [0.8, 0.95, 1.1].map((k) => crew(squad(depth, Math.min(6, budget * k), roll, ['shroom', 'puffer'])))
+  } else if (omen === 'swarm') waves = [0.8, 0.95, 1.1].map((k) => crew(squad(depth, Math.min(6, budget * k), roll, ['shroom', 'puffer', 'tadpole'])))
   else if (omen === 'elite') {
     affix = pickFrom(affixes, roll)
     const leader = pickFrom(roster.filter((m) => m.from <= depth && !m.meek), roll)

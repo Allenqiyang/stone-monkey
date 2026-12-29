@@ -2,6 +2,7 @@ import { begin } from './ai'
 import { attacks, HOOK_RANGE, type AttackId } from './attacks'
 import { enemyDefs, type Enemy, type EnemyKind } from './enemies'
 import { clamp, type Facing } from './geometry'
+import type { Puddle } from './state'
 import type { World } from './world'
 
 /** 出手前打量到的情形 */
@@ -194,6 +195,80 @@ export const brains: Record<EnemyKind, Brain | null> = {
     },
     rise: steady(14),
   },
+  tadpole: {
+    choose(w, e, { dist, melee }) {
+      // 玩家站在高台上时够不着，就在下面等
+      if (e.y < 0 || !melee || dist >= 380 || w.player.y <= e.y - 90) return null
+      // 一只刚潜下去，另一只等一拍，不会叠在一起冒出来
+      return w.enemies.some((o) => o !== e && o.act === 'lurk' && o.actFrame < o.windup + 24) ? null : 'lurk'
+    },
+    wander(_w, e, { dist, toward }) {
+      if (hopDown(e)) return
+      const { speed } = enemyDefs.tadpole
+      if (dist > 250) e.walk = toward * speed
+      else if (dist < 150) e.walk = -toward * speed * 0.8
+    },
+    // 化成一滩墨溜开
+    rise: vanish(200, 24),
+  },
+  rat: {
+    choose(w, e, { dist, facing }) {
+      if (e.y < 0) return null
+      if (!e.loot) return facing && dist < RAT_DASH && w.player.y > e.y - 60 ? 'pilfer' : null
+      const hole = holeFor(w, e)
+      if (hole) return Math.abs(hole.x - e.x) < 12 ? 'burrow' : null
+      return dist > RAT_AWAY || e.cornered > RAT_CORNERED ? 'burrow' : null
+    },
+    wander(w, e, { dist, toward }) {
+      if (hopDown(e)) return
+      const { speed } = enemyDefs.rat
+      if (e.loot) {
+        flee(w, e, dist, toward)
+        return
+      }
+      // 绕着人小步快跑，忽远忽近地找机会
+      const want = e.cooldown > 0 ? 235 + Math.sin(w.frame * 0.05 + e.id) * 50 : 200
+      if (dist > want + 16) e.walk = toward * speed
+      else if (dist < want - 30) e.walk = -toward * speed
+    },
+    rise(_w, e, away) {
+      e.vx = away * 7
+      e.vy = -5
+      e.grounded = false
+      e.cooldown = 40
+    },
+  },
+}
+
+/** 被打到高台上的墨妖自己跳下来，墨都在地上 */
+function hopDown(e: Enemy) {
+  if (e.y >= 0) return false
+  Object.assign(e, { y: e.y + 1, vy: 2, grounded: false })
+  return true
+}
+
+/** 偷油鼠从多远处起跑，正好窜得到人跟前 */
+const RAT_DASH = 245
+/** 偷油鼠得手之后跑多快；离玩家多远、被堵在场边多久，才敢停下来掏洞 */
+const RAT_FLEE = 1.25
+const RAT_AWAY = 420
+const RAT_CORNERED = 300
+
+/** 偷油鼠往哪一洼墨里钻：挑近的，要从玩家身边过的往后排 */
+export function holeFor(w: World, e: Enemy): Puddle | undefined {
+  const cost = ({ x }: Puddle) => Math.abs(x - e.x) + ((x - w.player.x) * (e.x - w.player.x) < 0 ? 240 : 0)
+  return [...w.puddles].sort((a, b) => cost(a) - cost(b))[0]
+}
+
+/** 揣着赃物逃命：有墨往墨里跑，没墨就躲得远远的 */
+function flee(w: World, e: Enemy, dist: number, toward: Facing) {
+  const speed = enemyDefs.rat.speed * RAT_FLEE
+  const hole = holeFor(w, e)
+  if (hole) e.walk = clamp(hole.x - e.x, -speed, speed)
+  else if (dist <= RAT_AWAY) e.walk = -toward * speed
+  const [next, lo, hi] = [e.x + e.walk, w.minX, w.maxX]
+  e.cornered = !hole && (next <= lo || next >= hi) ? e.cornered + 1 : 0
+  if (Math.abs(e.walk) > 0.5) e.facing = e.walk > 0 ? 1 : -1
 }
 
 const EDGE_ROOM = 90

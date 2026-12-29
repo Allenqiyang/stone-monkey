@@ -115,7 +115,8 @@ describe('楼层', () => {
         for (const s of stage.stations!) expect(s.x).toBeGreaterThan(100)
       }
     }
-    expect(met.size).toBe(10)
+    // 能进队伍的都见过，再加上两位守洞的
+    expect(met.size).toBe(Object.values(enemyDefs).filter((d) => d.squad).length + 2)
     expect([...seen].sort()).toEqual(Object.keys(omenDefs).sort())
   })
 

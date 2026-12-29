@@ -3,8 +3,10 @@ import { approach, clamp, type Facing } from './geometry'
 import type { InputFrame } from './input'
 import { THRUST_DRAG } from './moves'
 import { endMove } from './player'
+import { INK_WALK, mired, pound, SLAM_REACH, SWAT_REACH } from './puddles'
 import { stomp } from './shapeshift'
 import { perkPower, skills } from './skills'
+import { GROUND_Y } from './state'
 import { jumpPhysics } from './tuning'
 import type { World } from './world'
 
@@ -51,7 +53,7 @@ export function applyMovement(w: World, input: InputFrame, dir: number) {
     p.vx = approach(p.vx, 0, p.move === 'slam' ? 0.2 : 2)
   } else if (dir !== 0) {
     if (!def) p.facing = dir as Facing
-    const speed = (p.running ? move.runSpeed : move.walkSpeed) * (1 + w.stats.speed)
+    const speed = (p.running ? move.runSpeed : move.walkSpeed) * (1 + w.stats.speed) * (mired(w) ? INK_WALK : 1)
     p.vx = approach(p.vx, dir * speed, p.grounded ? move.groundAccel : move.airAccel)
   } else {
     p.vx = approach(p.vx, 0, p.grounded ? move.groundFriction : move.airAccel * 0.4)
@@ -118,6 +120,7 @@ function landPlayer(w: World, floor: number) {
     p.vx = 0
     p.moveFrame = Math.max(p.moveFrame, def.startup + def.active)
     stomp(w, 230, 50)
+    if (floor === GROUND_Y) pound(w, p.x, 230 * w.bulk)
     return
   }
   if (w.form && speed > 9 && !p.move) stomp(w, 110, 16)
@@ -127,6 +130,7 @@ function landPlayer(w: World, floor: number) {
     // 跳过剩余判定帧，直接进入后摇
     p.moveFrame = Math.max(p.moveFrame, def.startup + def.active)
     w.emit({ type: 'slamLand', x: p.x, y: p.y })
+    if (floor === GROUND_Y) pound(w, p.x, SLAM_REACH, SWAT_REACH)
     shock(w, p.x, p.facing, 'slam')
     ember(w)
     return

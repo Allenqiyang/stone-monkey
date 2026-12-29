@@ -295,6 +295,48 @@ export class Sfx {
     ;[[110, 1], [223, 0.6], [331, 0.4], [467, 0.28], [652, 0.16]].forEach(([f, g]) => this.tone(f * pitch, f * pitch * 0.995, 1.9 - f / 700, gain * g))
   }
 
+  // ---- 第三关 ----
+
+  /** 一滴墨落地：一声湿响 */
+  inkDrop() {
+    this.tone(420, 150, 0.09, 0.24)
+    this.burst(1100, 320, 0.12, 0.3, 'lowpass')
+  }
+
+  inkStep() {
+    this.tone(260, 120, 0.08, 0.16)
+    this.burst(800, 260, 0.11, 0.28, 'lowpass')
+  }
+
+  /** 整洼墨被砸得溅起来 */
+  inkSplash() {
+    this.tone(190, 46, 0.26, 0.7)
+    this.burst(2400, 300, 0.36, 0.8, 'lowpass')
+    this.burst(3600, 1600, 0.3, 0.2, 'bandpass', 0.8)
+  }
+
+  /** 墨包在地下拱，越近越响 */
+  gurgle(near: number) {
+    const f = 95 + Math.random() * 50
+    this.tone(f, f * 2.1, 0.12, 0.05 + 0.24 * near)
+  }
+
+  surface() {
+    this.tone(140, 520, 0.16, 0.5, 'triangle')
+    this.burst(500, 2600, 0.22, 0.7)
+  }
+
+  /** 偷油得手：吱的一声 */
+  pinch() {
+    this.tone(1900, 2900, 0.09, 0.16, 'square')
+    this.tone(2500, 1500, 0.13, 0.13, 'square', 0.08)
+  }
+
+  /** 连本带利：一串上行的铜钱声 */
+  refund() {
+    ;[988, 1175, 1480, 1760, 2349].forEach((f, i) => this.tone(f, f * 1.01, 0.22, 0.13, 'triangle', i * 0.06))
+  }
+
   // ---- 界面 ----
 
   /** 展卷 */
@@ -376,6 +418,9 @@ export class Sfx {
     gulp: (s) => s.burst(200, 900, 0.8, 0.6),
     surge: (s) => s.tone(110, 60, 0.7, 0.4),
     mirage: (s) => s.mirage(),
+    lurk: (s) => s.tone(300, 120, 0.4, 0.22, 'triangle'),
+    pilfer: (s) => [0, 0.09, 0.18].forEach((t) => s.tone(1150, 1500, 0.07, 0.17, 'triangle', t)),
+    burrow: (s) => s.burst(500, 260, 0.4, 0.5, 'lowpass'),
   }
 
   shoot() {

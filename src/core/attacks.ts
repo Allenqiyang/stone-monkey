@@ -3,6 +3,7 @@ import type { Hitbox } from './moves'
 export type AttackId =
   | 'butt' | 'orb' | 'volley' | 'snare' | 'whip' | 'slam' | 'charge' | 'drop' | 'toll' | 'clap' | 'summon'
   | 'peck' | 'dive' | 'riposte' | 'drip' | 'burst' | 'hook' | 'bless' | 'petal' | 'snap' | 'gulp' | 'pearls' | 'surge' | 'mirage'
+  | 'lurk' | 'pilfer' | 'burrow'
 
 export interface AttackDef {
   name: string
@@ -125,7 +126,36 @@ export const attacks: Record<AttackId, AttackDef> = {
     name: '蜃景', windup: 44, active: 2, recovery: 6, cooldown: 26, damage: 0, stun: 0, knockX: 0, knockY: 0,
     token: false, box: none,
   },
+  // ---- 墨蝌蚪：潜在地下追人 ----
+  lurk: {
+    // 潜行、停住、蹿出三段都算在判定里，见下面的 LURK_*
+    name: '潜墨', windup: 34, active: 120, recovery: 44, cooldown: 90, damage: 11, stun: 24, knockX: 3, knockY: -9,
+    token: true, box: { x: -34, y: -98, w: 68, h: 98 },
+  },
+  // ---- 偷油鼠：偷了就跑 ----
+  pilfer: {
+    name: '偷油', windup: 26, active: 18, recovery: 30, cooldown: 70, damage: 5, stun: 12, knockX: 2, knockY: -2,
+    token: false, box: { x: -22, y: -56, w: 48, h: 54 },
+  },
+  burrow: {
+    name: '钻洞', windup: 40, active: 2, recovery: 0, cooldown: 0, damage: 0, stun: 0, knockX: 0, knockY: 0,
+    token: false, box: none,
+  },
 }
+
+/** 潜墨：最多潜行多久、墨包停住多久、蹿出来的判定，以及每帧能追多远、多近就停 */
+export const LURK_CREEP = 90
+export const LURK_LOCK = 22
+export const LURK_BURST = 8
+export const LURK_SPEED = 5.2
+export const LURK_NEAR = 20
+/** 蹿出来之后，多少帧落回地上趴着，最高蹿多高 */
+export const LURK_FALL = 12
+export const LURK_LEAP = 58
+/** 偷油时每帧窜多远。要比后撤步快出一截，不然往后闪会被一路跟着 */
+export const PILFER_SPEED = 14
+/** 没有墨洼可钻时，原地掏洞要多久 */
+export const DIG_FRAMES = 150
 
 /** 砸地的余波：只波及站在地上的目标 */
 export const QUAKE_REACH = 175
