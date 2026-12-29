@@ -1,5 +1,7 @@
 import { Kit, legato, loose, players, type Tone } from './instruments'
+import type { World } from '../core/world'
 import type { Note, Part, Tune } from './score'
+import type { TuneId } from './tunes'
 
 /** 提前这么久（秒）把音符排进去。画面偶尔卡一下也不会断 */
 const AHEAD = 1.2
@@ -31,6 +33,14 @@ export function phrases({ voice, line }: Part, part = 0): Phrase[] {
   return out
 }
 
+/** 此刻该放哪一首。Boss 段开打就换成 Boss 战，Boss 倒下和结算时没有背景曲，留给收尾 */
+export function tuneFor({ stage, run, dive, section }: Pick<World, 'stage' | 'run' | 'dive' | 'section'>): TuneId | null {
+  if (stage.id === 'home' || stage.id === 'dojo') return stage.id
+  if (dive ? dive.phase === 'done' : run?.phase === 'ending' || run?.phase === 'won') return null
+  const fighting = (dive ?? run)?.phase === 'fight'
+  return fighting && section?.boss ? 'boss' : stage.id
+}
+
 /** 正在放的一首。谱子一遍接一遍往后排，余音自然叠进下一遍，所以没有接缝 */
 export class Deck {
   /** 直接出的声音和送去混响的，淡入淡出时一起动 */
@@ -38,16 +48,18 @@ export class Deck {
   private wet: GainNode
   private inputs: AudioNode[]
   private queue: Phrase[]
+  /** 引子之后的第一段，第二遍起从这里开始 */
+  private head: number
   private next = 0
   private lap = 0
 
-  constructor(private kit: Kit, readonly tune: Tune, private start: number, out: AudioNode) {
+  constructor(private kit: Kit, readonly tune: Tune, private start: number, out: AudioNode, send: AudioNode) {
     const { ctx } = kit
     this.dry = ctx.createGain()
     this.wet = ctx.createGain()
     this.dry.gain.value = this.wet.gain.value = 0
     this.dry.connect(out)
-    this.wet.connect(kit.room)
+    this.wet.connect(send)
     this.inputs = tune.parts.map(({ gain, pan, space }) => {
       const input = ctx.createGain()
       input.gain.value = gain
@@ -61,6 +73,17 @@ export class Deck {
       return input
     })
     this.queue = tune.parts.flatMap(phrases).sort((a, b) => a.at - b.at)
+    this.head = this.queue.findIndex((p) => p.at >= (tune.from ?? 0))
+  }
+
+  /** 只放一遍的，全部排完就算完 */
+  get done() {
+    return !!this.tune.once && this.lap > 0
+  }
+
+  /** 从头到尾要多久，加上最后的余音 */
+  get ends() {
+    return this.start + (this.tune.beats * 60) / this.tune.bpm + 4
   }
 
   /** 把 until（秒）之前该响的都排进去。patient 时，还不急的新弦留到下一次再算 */
@@ -68,10 +91,11 @@ export class Deck {
     const { kit, tune, queue } = this
     const beat = 60 / tune.bpm
     const { baked } = kit
-    while (queue.length > 0) {
+    const round = tune.beats - (tune.from ?? 0)
+    while (!this.done) {
       const phrase = queue[this.next]
       const now = kit.ctx.currentTime
-      let at = this.start + (this.lap * tune.beats + phrase.at) * beat
+      let at = this.start + (this.lap * round + phrase.at) * beat
       if (at >= until) return
       if (patient && kit.baked > baked && at - now > AHEAD / 2) return
       // 卡得太久，已经错过了：整首往后挪，不要一股脑补出来
@@ -81,7 +105,7 @@ export class Deck {
       }
       this.play(phrase, at, beat)
       if (++this.next === queue.length) {
-        this.next = 0
+        this.next = this.head
         this.lap++
       }
     }
@@ -98,6 +122,7 @@ export class Deck {
       force: n.force * (loose[voice] ? 0.9 + Math.random() * 0.15 : 1),
       bend: n.bend,
       sway: n.sway,
+      roll: n.roll,
     }))
     players[voice](this.kit, this.inputs[part], tones)
   }
@@ -108,6 +133,10 @@ export class Deck {
       gain.setValueAtTime(from, at)
       gain.linearRampToValueAtTime(to, at + seconds)
     }
+  }
+
+  get now() {
+    return this.kit.ctx.currentTime
   }
 
   /** 此刻的音量，淡入到一半就要淡出时从这里接着走 */
@@ -126,8 +155,12 @@ export class Music {
   volume = 0.5
   private kit: Kit | null = null
   private master: GainNode | null = null
+  /** 背景曲经过的纸窗，压低时又轻又闷；收尾的小段不从这里走 */
   private veil: BiquadFilterNode | null = null
+  private hush: GainNode | null = null
+  private hushWet: GainNode | null = null
   private deck: Deck | null = null
+  private coda: Deck | null = null
   private leaving: { deck: Deck; until: number }[] = []
   private wanted: Tune | null = null
   private set = { volume: -1, quiet: false }
@@ -142,8 +175,10 @@ export class Music {
     this.veil.type = 'lowpass'
     this.veil.frequency.value = OPEN_TONE
     this.veil.Q.value = 0.2
-    this.kit.room.connect(this.veil)
-    this.veil.connect(this.master).connect(ctx.destination)
+    this.hush = ctx.createGain()
+    this.hushWet = ctx.createGain()
+    this.veil.connect(this.hush).connect(this.master).connect(ctx.destination)
+    this.hushWet.connect(this.kit.room).connect(this.master)
     const tune = this.wanted
     this.wanted = null
     this.play(tune)
@@ -153,32 +188,61 @@ export class Music {
   play(tune: Tune | null) {
     if (this.wanted === tune) return
     this.wanted = tune
-    const { kit, veil } = this
-    if (!kit || !veil) return
+    const { kit, veil, hushWet } = this
+    if (!kit || !veil || !hushWet) return
     const now = kit.ctx.currentTime
-    if (this.deck) {
-      this.deck.fade(this.deck.level, 0, FADE_OUT, now)
-      this.leaving.push({ deck: this.deck, until: now + FADE_OUT })
+    const enter = tune?.enter ?? FADE_IN
+    // 要来得快的曲子，前一首也退得快
+    const leave = Math.min(FADE_OUT, enter * 2.5)
+    if (this.deck) this.retire(this.deck, leave)
+    // 换了地方，上一场的收尾没放完也该让开
+    if (tune && this.coda) {
+      this.retire(this.coda, leave)
+      this.coda = null
     }
     // 上一首退到一半，下一首才进来
-    const start = now + (this.deck ? FADE_OUT * 0.6 : 0.2)
-    this.deck = tune && new Deck(kit, tune, start, veil)
-    this.deck?.fade(0, 1, FADE_IN, start)
+    const start = now + (this.deck ? leave * 0.6 : 0.2)
+    this.deck = tune && new Deck(kit, tune, start, veil, hushWet)
+    this.deck?.fade(0, 1, enter, start)
+  }
+
+  /** 放一段收尾，叠在背景曲上面，不受压低影响 */
+  finish(tune: Tune) {
+    const { kit, master } = this
+    if (!kit || !master) return
+    if (this.coda) this.retire(this.coda, 0.3)
+    const start = kit.ctx.currentTime + 0.1
+    this.coda = new Deck(kit, tune, start, master, kit.room)
+    this.coda.fade(0, 1, tune.enter ?? 0.05, start)
+  }
+
+  private retire(deck: Deck, seconds: number) {
+    const now = deck.now
+    deck.fade(deck.level, 0, seconds, now)
+    this.leaving.push({ deck, until: now + seconds })
   }
 
   /** 每帧调用。quiet 是打开了界面或暂停，把音乐压低 */
   tick(quiet: boolean) {
-    const { kit, master, veil, set } = this
-    if (!kit || !master || !veil) return
+    const { kit, master, veil, hush, hushWet, set } = this
+    if (!kit || !master || !veil || !hush || !hushWet) return
     const now = kit.ctx.currentTime
-    if (set.volume !== this.volume || set.quiet !== quiet) {
-      // 拖动音量要跟手，压低和恢复则缓一点
-      const pace = set.quiet !== quiet ? 0.22 : 0.03
-      Object.assign(set, { volume: this.volume, quiet })
-      master.gain.setTargetAtTime(this.volume * LEVEL * (quiet ? DUCK : 1), now, pace)
+    // 拖动音量要跟手，压低和恢复则缓一点
+    if (set.volume !== this.volume) {
+      set.volume = this.volume
+      master.gain.setTargetAtTime(this.volume * LEVEL, now, 0.03)
+    }
+    if (set.quiet !== quiet) {
+      set.quiet = quiet
+      for (const { gain } of [hush, hushWet]) gain.setTargetAtTime(quiet ? DUCK : 1, now, 0.22)
       veil.frequency.setTargetAtTime(quiet ? DUCK_TONE : OPEN_TONE, now, 0.18)
     }
     this.deck?.schedule(now + AHEAD, true)
+    this.coda?.schedule(now + AHEAD, true)
+    if (this.coda?.done && now > this.coda.ends) {
+      this.coda.close()
+      this.coda = null
+    }
     this.leaving = this.leaving.filter(({ deck, until }) => {
       if (now < until) return true
       deck.close()

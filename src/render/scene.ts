@@ -24,9 +24,9 @@ import { enemyLooks, shotLooks } from './looks'
 import { ClonePool, GhostTrail, MonkeyRig } from './monkey'
 import { moodAt } from './cavern'
 import { Pit } from './pit'
-import { Music } from './music'
+import { Music, tuneFor } from './music'
 import { drawRain, drawSplashes } from './rain'
-import { tunes } from './tunes'
+import { finales, tunes, type FinaleId } from './tunes'
 import { drawBlessing, drawBolts, drawWarnings } from './warnings'
 
 /** 画布按 2 倍分辨率渲染，高清屏上不发虚 */
@@ -235,6 +235,12 @@ export class GameScene extends Phaser.Scene {
     this.music.join(this.sfx.unlock())
   }
 
+  /** 通关或倒下的一小段收尾。音乐关掉时，通关还是用音效响一声 */
+  finish(id: FinaleId) {
+    if (this.volumes.music > 0) this.music.finish(finales[id])
+    else if (id === 'victory') this.sfx.fanfare()
+  }
+
   /** 与主页里的东西打交道；在无底洞里则是跳下去或攀绳回去 */
   private visit(station: Station) {
     const { sfx, hud, homestead } = this
@@ -292,7 +298,6 @@ export class GameScene extends Phaser.Scene {
     this.shade.removeAll(true)
     this.pit = stage.id === 'abyss' ? new Pit(this, this.shade, this.orbLayer, this.signs, this.world, RENDER_SCALE * ZOOM) : null
     this.sfx.ambience(stage.id === 'ferry' ? 'rain' : stage.id === 'home' ? 'falls' : stage.id === 'abyss' ? 'cave' : null)
-    this.music.play(stage.id === 'home' ? tunes.home : null)
     if (this.homestead) this.hud.banner(stage.name, this.hooks.cleared('cloud') ? '歇歇脚，再出发' : '四处走走，按 E 打交道；山门在右手边')
     this.camX = this.cameraTarget().x
     this.camY = this.pit ? this.cameraTarget().y : 0
@@ -345,7 +350,10 @@ export class GameScene extends Phaser.Scene {
     const stopped = this.view.paused || panel
     const quiet = stopped && !this.hooks.mixing()
     this.sfx.hush(quiet)
-    this.music.tick(quiet)
+    const tune = tuneFor(this.world)
+    this.music.play(tune && tunes[tune])
+    // 倒下时背景曲也退远，把位置让给收尾
+    this.music.tick(quiet || this.world.player.dead > 0)
     if (!stopped) {
       const steps = this.clock.advance(delta * this.view.speed)
       for (let i = 0; i < steps; i++) this.tick()

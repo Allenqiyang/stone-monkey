@@ -1,9 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { floorAt } from '../src/core/abyss'
+import { stages } from '../src/core/stage'
+import { World } from '../src/core/world'
 import { pluckString } from '../src/render/instruments'
-import { phrases } from '../src/render/music'
-import { bed, chain, METER, read, rest, semitones, weave } from '../src/render/score'
-import { tunes } from '../src/render/tunes'
+import { phrases, tuneFor } from '../src/render/music'
+import { chain, notation, repeat, semitones } from '../src/render/score'
+import { finales, tunes } from '../src/render/tunes'
 import { loadVolumes, onSaveFail, saveVolumes } from '../src/ui/storage'
+
+const { read, rest, weave, bed, beat, mark } = notation(4)
 
 describe('简谱', () => {
   it('高低八度、减时线、附点和延长都读得对', () => {
@@ -33,13 +38,30 @@ describe('简谱', () => {
   it('分解和弦的余音不会拖到下一小节', () => {
     const { notes, beats } = weave('1 5', ['0.2.4.3.'])
     expect(beats).toBe(8)
-    for (const n of notes) expect(Math.floor(n.at / METER) * METER + METER).toBeCloseTo(n.at + n.beats)
+    for (const n of notes) expect(Math.floor(n.at / 4) * 4 + 4).toBeCloseTo(n.at + n.beats)
     expect(bed('1 4').notes.map((n) => n.at)).toEqual([0, 4])
+  })
+
+  it('三拍子、升号、轮指都认得', () => {
+    const three = notation(3)
+    expect(three.read('*#5 - 1 | 2 3 5').beats).toBe(6)
+    expect(three.read('*#5 - 1').notes[0]).toMatchObject({ roll: true, pitches: [8], beats: 2 })
+    expect(() => three.read('1 2 3 5')).toThrow('第 1 小节的拍数')
+  })
+
+  it('鼓点按字符等分小节，重、中、轻各不相同', () => {
+    const { notes, beats } = repeat(beat('X.x.|..o.', '1,,'), 2)
+    expect(beats).toBe(16)
+    expect(notes.map((n) => n.at)).toEqual([0, 2, 6, 8, 10, 14])
+    expect(notes[0].force).toBeGreaterThan(notes[1].force)
+    expect(notes[1].force).toBeGreaterThan(notes[2].force)
+    // 负数的段落不敲，但照样占着位置
+    expect(mark('1', 0.5, -4, 8, 2)).toMatchObject({ beats: 56, notes: [{ at: 16 }, { at: 48 }] })
   })
 })
 
 describe('曲子', () => {
-  for (const [id, tune] of Object.entries(tunes)) {
+  for (const [id, tune] of Object.entries({ ...tunes, ...finales })) {
     it(`${id}：每个声部一样长，循环才对得上`, () => {
       for (const { line } of tune.parts) {
         expect(line.beats).toBe(tune.beats)
@@ -54,7 +76,7 @@ describe('曲子', () => {
           expect(n.force).toBeGreaterThan(0)
           expect(n.force).toBeLessThanOrEqual(1)
           for (const p of n.pitches) {
-            expect(tune.tonic + p).toBeGreaterThanOrEqual(36)
+            expect(tune.tonic + p).toBeGreaterThanOrEqual(33)
             expect(tune.tonic + p).toBeLessThanOrEqual(100)
           }
         }
@@ -67,6 +89,54 @@ describe('曲子', () => {
     const part = { line, gain: 1, pan: 0, space: 0 }
     expect(phrases({ ...part, voice: 'xiao' }).map((p) => p.notes.length)).toEqual([3, 2, 2])
     expect(phrases({ ...part, voice: 'zheng' })).toHaveLength(line.notes.length)
+  })
+})
+
+describe('什么时候放哪一首', () => {
+  it('每个场景都有自己的曲子', () => {
+    const w = new World()
+    for (const id of ['home', 'dojo', 'cloud', 'ferry'] as const) {
+      w.enterStage(stages[id])
+      expect(tuneFor(w)).toBe(id)
+    }
+    w.startDive(1, 7)
+    expect(tuneFor(w)).toBe('abyss')
+  })
+
+  it('Boss 段开打才换曲，打完收住，结算时不放', () => {
+    const w = new World()
+    w.enterStage(stages.cloud)
+    w.run!.phase = 'fight'
+    expect(tuneFor(w)).toBe('cloud')
+    w.run!.section = stages.cloud.sections.findIndex((s) => s.boss)
+    w.run!.phase = 'travel'
+    expect(tuneFor(w)).toBe('cloud')
+    w.run!.phase = 'fight'
+    expect(tuneFor(w)).toBe('boss')
+    for (const phase of ['ending', 'won'] as const) {
+      w.run!.phase = phase
+      expect(tuneFor(w)).toBeNull()
+    }
+  })
+
+  it('无底洞的守洞层也换曲，清完换回来，结束时不放', () => {
+    const w = new World()
+    w.startDive(5, 7)
+    expect(floorAt(7, 5).omen).toBe('boss')
+    expect(tuneFor(w)).toBe('abyss')
+    w.dive!.phase = 'fight'
+    expect(tuneFor(w)).toBe('boss')
+    for (const phase of ['clear', 'pick', 'rest', 'sink'] as const) {
+      w.dive!.phase = phase
+      expect(tuneFor(w)).toBe('abyss')
+    }
+    w.dive!.phase = 'done'
+    expect(tuneFor(w)).toBeNull()
+  })
+
+  it('引子只放一次的曲子，循环的起点落在小节头上', () => {
+    for (const tune of Object.values(tunes)) if (tune.from) expect(tune.parts.some((p) => p.line.notes.some((n) => n.at === tune.from))).toBe(true)
+    for (const tune of Object.values(finales)) expect(tune.once).toBe(true)
   })
 })
 

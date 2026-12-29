@@ -7,7 +7,7 @@ import { enemyLooks, gradeGlow, gradeText } from './looks'
 import type { GameScene } from './scene'
 
 /** 反馈一件事要用到的人手 */
-type Stagehands = Pick<GameScene, 'world' | 'sfx' | 'effects' | 'hud' | 'monkey' | 'skin' | 'rigs' | 'floaters' | 'background' | 'hooks' | 'openPit'>
+type Stagehands = Pick<GameScene, 'world' | 'sfx' | 'effects' | 'hud' | 'monkey' | 'skin' | 'rigs' | 'floaters' | 'background' | 'hooks' | 'openPit' | 'finish'>
 
 const DENY_LINES = { dodge: '石头身子，闪不动', skill: '变身时只会 J 和 U，按 Q 变回来', cooldown: '还在喘气，等等再冲', fury: '怒气攒满才能变身' }
 
@@ -190,6 +190,7 @@ export function playCue(s: Stagehands, e: GameEvent) {
       break
     case 'playerDown':
       sfx.down()
+      s.finish('fall')
       hud.say('石猴倒下了，稍后原地重整', '#ffb9a0')
       break
     case 'retry':
@@ -405,11 +406,11 @@ export function playCue(s: Stagehands, e: GameEvent) {
       hud.say('', undefined, 0)
       break
     case 'diveOver':
-      if (e.safe) sfx.fanfare()
+      if (e.safe) s.finish('victory')
       s.hooks.diveOver()
       break
     case 'won':
-      sfx.fanfare()
+      s.finish('victory')
       s.hooks.won()
   }
 }
