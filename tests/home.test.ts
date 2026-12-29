@@ -4,7 +4,7 @@ import {
   ascendCost, canAscend, enhanceCost, extraBoost, forge, itemStats, mainStat, newBag, plusCap, plusCaps, readBag, refineCost, sandValue, slots, type Item, type Rarity,
 } from '../src/core/gear'
 import { skillIds, upgradeBlock } from '../src/core/skills'
-import { cloudTerrace, gradeRun, home, STATION_REACH, stages, sunkenFerry, type Grade } from '../src/core/stage'
+import { cloudTerrace, gradeRun, home, STATION_REACH, stages, lanternMural, sunkenFerry, type Grade, type StageDef } from '../src/core/stage'
 import { defaultTuning } from '../src/core/tuning'
 import { World, type GameEvent } from '../src/core/world'
 import { careful, frame, masher, skilled, type Bot } from './bots'
@@ -250,14 +250,15 @@ describe('灵砂收支', () => {
     return rows
   }
 
-  /** 先打一趟夜渡云台，再一直刷沉灯古渡，记下第几趟头一回全身灵品、全身仙品 */
-  const grind = (seed: number, limit = 80) => {
+  /** 前面的关各打一趟，再一直刷 last，记下第几趟头一回全身灵品、全身仙品 */
+  const route = [cloudTerrace, sunkenFerry, lanternMural]
+  const grind = (seed: number, last: StageDef = sunkenFerry, limit = 80) => {
     const w = new World(undefined, undefined, [])
     w.luck = seed
     const all = (rarity: Rarity) => slots.every((slot) => (w.bag.worn[slot]?.rarity ?? -1) >= rarity)
     let [runs, fine] = [0, 0]
     while (runs < limit && !all(3)) {
-      w.enterStage(runs++ ? sunkenFerry : cloudTerrace)
+      w.enterStage(route[Math.min(runs++, route.indexOf(last))])
       play(w, skilled(careful))
       spend(w)
       if (!fine && all(2)) fine = runs
@@ -268,10 +269,12 @@ describe('灵砂收支', () => {
   const good = journey(skilled(careful), 7)
   const rough = journey(masher, 4)
   const pace = Array.from({ length: 8 }, (_, i) => grind(i * 7919 + 1))
+  const muralPace = Array.from({ length: 8 }, (_, i) => grind(i * 7919 + 1, lanternMural))
   if (process.env.BALANCE) {
     console.table(good)
     console.table(rough)
     console.table(pace)
+    console.table(muralPace)
   }
 
   it('每闯一关都够锻几锤，但养满一身要刷不少遍', () => {
@@ -285,6 +288,13 @@ describe('灵砂收支', () => {
     expect(mean('全身仙品')).toBeGreaterThan(33)
     expect(mean('全身仙品')).toBeLessThan(47)
     expect(Math.min(...pace.map((r) => r.全身仙品))).toBeGreaterThanOrEqual(20)
+  })
+
+  it('一直刷千灯画壁快一成左右：全身仙品平均三十一到四十一趟', () => {
+    const mean = (list: typeof pace) => list.reduce((sum, r) => sum + r.全身仙品, 0) / list.length
+    expect(mean(muralPace)).toBeGreaterThan(31)
+    expect(mean(muralPace)).toBeLessThan(41)
+    expect(Math.min(...muralPace.map((r) => r.全身仙品))).toBeGreaterThanOrEqual(20)
   })
 
   it('越养越轻松：同一关后面打得比第一次快', () => {

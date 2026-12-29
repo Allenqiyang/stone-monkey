@@ -61,6 +61,15 @@ function drawBody(g: G, at: (u: number) => V, facing: number, tone: Tone, from: 
   }
 }
 
+/** 主页崖壁上的那条：颜色贴着石头，只有一双斗鸡眼看得分明。头在峰顶，尾巴顺着山势往下拖 */
+export function cliffDragon(scene: Phaser.Scene) {
+  const g = scene.add.graphics()
+  const stone: Tone = { edge: 0x5a7294, skin: 0x92aac8, belly: 0xabc0da, fin: 0x6b84a6 }
+  drawBody(g, (u) => ({ x: lerp(-WYRM_LONG, -40, u), y: 20 + Math.sin(u * 9.4) * 54 * (1 - u) ** 0.5 }), 1, stone, 0, 1)
+  const [head, eyes] = [makePart(scene, 'wyrmHeadInk').setTint(0xc4d6ee).setAlpha(0.7), makePart(scene, 'wyrmCross').setAlpha(0.85)]
+  return scene.add.container(0, 0, [g, head, eyes]).setScale(-0.5, 0.5).setRotation(1.2)
+}
+
 /** 画龙套装的那条：泥金的身子 */
 const gilded: Tone = { edge: 0x4a2c08, skin: 0xe3a83a, belly: 0xfff0b4, fin: 0x3a3260 }
 

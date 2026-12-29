@@ -2,6 +2,7 @@ import type Phaser from 'phaser'
 import { stages, type Platform, type StageDef } from '../core/stage'
 import { makePart } from './art'
 import { buildCavern, buildCavernProps, drawCavernFloor, drawMotes, drawRockLedge } from './cavern'
+import { cliffDragon } from './dragon'
 import { clamp01, lerp, poly, type G, type V } from './draw'
 import { drawCorridor, drawDraftDragon, drawScaffold, drawStrayLamps, friezeProps, Mural } from './frieze'
 
@@ -12,7 +13,7 @@ export const HORIZON = 430
 const FALLS_X = 600
 
 interface Layer {
-  g: G
+  g: { x: number }
   factor: number
 }
 
@@ -53,6 +54,8 @@ export class Background {
   private motes: G | null = null
   /** 主页的瀑布，每帧重画水线 */
   private falls: G | null = null
+  /** 主页石柱峰前面的那层云，墨龙就盘在它后面 */
+  private haze: G | null = null
   /** 打赢老蜃之后，主页的天上飘着河灯 */
   lanterns = false
   /** 闪电把天照亮的强度 */
@@ -76,7 +79,9 @@ export class Background {
       this.peaks(add(0.05), 0x9fb2d6, 300, 0.8, 3)
       this.clouds(add(0.08), 330, 0.7, 5, 0xffe2d0)
       this.peaks(add(0.15), 0x7d97b8, 372, 1.05, 8)
-      this.clouds(add(0.22), 386, 0.75, 9, 0xffdccb)
+      const haze = add(0.22)
+      this.haze = haze.g
+      this.clouds(haze, 386, 0.75, 9, 0xffdccb)
       this.veil = graphics()
       this.gorge(add(0.36))
       this.falls = graphics()
@@ -111,6 +116,16 @@ export class Background {
     this.clouds(add(0.22), 392, 0.7, 9)
     this.ridge(add(0.36), 0x474270, 385, 26, 0.013, 2.2)
     this.veil = graphics()
+  }
+
+  /** 打赢秃笔翁之后，主页远处的石柱峰上多一条淡淡的斗鸡眼墨龙。走到哑钟和池子之间看得最清楚 */
+  hangDragon(scene: Phaser.Scene) {
+    if (!this.haze) return
+    // 第十座峰最高，也最宽
+    const slab = scene.add.container(0, 0, [cliffDragon(scene).setPosition(1050, 178)])
+    const root = this.haze.parentContainer
+    root.addAt(slab, root.getIndex(this.haze))
+    this.layers.push({ g: slab, factor: 0.15 })
   }
 
   private ridge({ g, width }: { g: G; width: number }, color: number, y: number, height: number, freq: number, seed: number) {

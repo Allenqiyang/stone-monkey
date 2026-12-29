@@ -271,6 +271,9 @@ export class GameScene extends Phaser.Scene {
     } else if (station.id === 'pond') {
       if (homestead.tickle()) sfx.mirage()
       hud.say('老蜃打了个嗝，吐出几盏河灯', '#e6dcff')
+    } else if (station.id === 'easel') {
+      if (homestead.scribble()) sfx.sketch()
+      hud.say('秃笔翁蘸饱了墨，刷刷几笔', '#ffe9b8')
     } else this.hooks.visit(station.id)
   }
 
@@ -299,6 +302,7 @@ export class GameScene extends Phaser.Scene {
     this.built = stage
     this.background = new Background(this, this.skyRoot, stage)
     this.background.lanterns = this.hooks.cleared('ferry')
+    if (this.hooks.cleared('mural')) this.background.hangDragon(this)
     drawGround(this.ground, stage)
     for (const f of stage.platforms) drawPlatform(this.ground, f, stage)
     buildProps(this, this.props, stage)
