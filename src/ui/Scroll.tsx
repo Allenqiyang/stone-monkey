@@ -5,7 +5,7 @@ interface ScrollProps {
   title: string
   /** 不传则不能关闭，比如结算界面 */
   onClose?: () => void
-  size?: 'small' | 'wide'
+  size?: 'small' | 'medium' | 'wide'
   children: ReactNode
 }
 

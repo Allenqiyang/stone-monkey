@@ -14,9 +14,13 @@ import type { G } from './draw'
 
 export const FONT = '"Kaiti SC", STKaiti, KaiTi, "Songti SC", SimSun, serif'
 
+/** 字外面那圈描边有多粗 */
+const rim = (size: number) => (size > 20 ? 6 : 3)
+const RIM = '#2a1f2c'
+
 export function label(scene: Phaser.Scene, x: number, y: number, size: number, color: string, resolution: number) {
   return scene.add.text(x, y, '', {
-    fontFamily: FONT, fontSize: `${size}px`, fontStyle: 'bold', color, stroke: '#2a1f2c', strokeThickness: size > 20 ? 6 : 3,
+    fontFamily: FONT, fontSize: `${size}px`, fontStyle: 'bold', color, stroke: RIM, strokeThickness: rim(size),
   }).setResolution(resolution)
 }
 
@@ -72,9 +76,15 @@ export class Hud {
   /** 还没看过的新装备数量 */
   fresh = 0
   private bossLag = 0
+  /** 小号字，浅色底上要加粗描边 */
+  private small: { text: Phaser.GameObjects.Text; size: number }[] = []
 
   constructor(private scene: Phaser.Scene, private root: Phaser.GameObjects.Container, private resolution: number) {
-    const text = (x: number, y: number, size: number, color: string) => label(scene, x, y, size, color, resolution)
+    const text = (x: number, y: number, size: number, color: string) => {
+      const made = label(scene, x, y, size, color, resolution)
+      if (rim(size) < 6) this.small.push({ text: made, size })
+      return made
+    }
     this.g = scene.add.graphics()
     this.over = scene.add.graphics()
     root.add(this.g)
@@ -117,6 +127,11 @@ export class Hud {
 
   hit() {
     this.comboPop = 8
+  }
+
+  /** 画壁那一关整体是亮的，小号字加粗描边才看得清。颜色不变 */
+  onBright(bright: boolean) {
+    for (const { text, size } of this.small) text.setStroke(RIM, bright ? 6 : rim(size)).setShadow(0, 1, RIM, bright ? 3 : 0, bright, false)
   }
 
   gainSand() {

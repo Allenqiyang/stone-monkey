@@ -46,7 +46,7 @@ export interface Station {
 }
 
 export interface StageDef {
-  id: 'home' | 'dojo' | 'cloud' | 'ferry' | 'abyss'
+  id: 'home' | 'dojo' | 'cloud' | 'ferry' | 'mural' | 'abyss'
   name: string
   /** 无底洞的第几层 */
   depth?: number
@@ -211,10 +211,64 @@ export const sunkenFerry: StageDef = {
   ],
 }
 
-export const stages = { home, dojo, cloud: cloudTerrace, ferry: sunkenFerry }
+/** 第三关。前四段各教一样，再和学过的混编；妖怪到处留墨，地形由双方一起打出来 */
+export const lanternMural: StageDef = {
+  id: 'mural', name: '千灯画壁', width: 7700, start: 160,
+  advice: 12, power: { hp: 2, damage: 1.8 }, fortune: 0.25,
+  par: { hurt: [240, 580], frames: 60 * 480 },
+  reward: { 甲: 100, 乙: 65, 丙: 45 },
+  steles: [],
+  platforms: [
+    { x: 760, y: -108, w: 180 },
+    { x: 2020, y: -112, w: 190 }, { x: 2470, y: -112, w: 190 },
+    { x: 3480, y: -116, w: 180 }, { x: 3920, y: -116, w: 180 },
+    { x: 4950, y: -112, w: 190 }, { x: 5400, y: -112, w: 190 },
+  ],
+  spawns: [],
+  sections: [
+    {
+      title: '白描长廊', tip: '墨包拱到脚下就快走开，跳起来往下砸能把它拍出来', left: 420, right: 1460,
+      waves: [
+        [{ kind: 'tadpole', x: 1080 }, { kind: 'tadpole', x: 1200 }],
+        [{ kind: 'tadpole', x: 1100 }, { kind: 'tadpole', x: 1220 }, { kind: 'tadpole', x: 500 }],
+        [{ kind: 'tadpole', x: 1120 }, { kind: 'tadpole', x: 1240 }, { kind: 'shroom', x: 1180 }, { kind: 'shroom', x: 520 }],
+      ],
+    },
+    {
+      title: '油灯龛', tip: '偷油鼠得手就往墨洼里钻，先把墨砸干净，它就没处跑', left: 1820, right: 2880,
+      waves: [
+        [{ kind: 'rat', x: 2560 }, { kind: 'shroom', x: 2440 }],
+        [{ kind: 'rat', x: 2620 }, { kind: 'tadpole', x: 2480 }, { kind: 'tadpole', x: 1920 }],
+        [{ kind: 'rat', x: 2640 }, { kind: 'rat', x: 1900 }, { kind: 'jar', x: 2560, y: -112 }],
+      ],
+    },
+    {
+      title: '朱漆门', tip: '两扇从两边夹过来时跳开，让它们自己撞上；要一起放倒', left: 3240, right: 4340,
+      waves: [
+        [{ kind: 'guard', x: 4060 }, { kind: 'guard', x: 3300 }],
+        [{ kind: 'guard', x: 4120 }, { kind: 'guard', x: 3310 }, { kind: 'tadpole', x: 4000 }, { kind: 'tadpole', x: 3400 }],
+      ],
+    },
+    {
+      title: '临摹阁', tip: '它专抄你刚使的那一招。身外身、定身法这些太难，它一看就傻眼', left: 4700, right: 5840, leak: 420,
+      waves: [
+        [{ kind: 'copycat', x: 5500 }],
+        [{ kind: 'copycat', x: 5560 }, { kind: 'rat', x: 5400 }, { kind: 'tadpole', x: 4800 }],
+        [{ kind: 'guard', x: 5600 }, { kind: 'guard', x: 4770 }, { kind: 'copycat', x: 5480 }],
+      ],
+    },
+    {
+      // 不设平台：点睛要靠跳起来打，不能站在台子上等
+      title: '点睛台', tip: '认得他写的字，就知道往哪躲。把墨洼砸干净，他就写不出来了', left: 6360, right: 7480, boss: true,
+      waves: [[{ kind: 'brush', x: 7160 }]],
+    },
+  ],
+}
+
+export const stages = { home, dojo, cloud: cloudTerrace, ferry: sunkenFerry, mural: lanternMural }
 export type StageId = keyof typeof stages
 /** 闯关的先后顺序 */
-export const journey = ['cloud', 'ferry'] as const satisfies readonly StageId[]
+export const journey = ['cloud', 'ferry', 'mural'] as const satisfies readonly StageId[]
 export type LevelId = (typeof journey)[number]
 
 const usualPar: Par = { hurt: [120, 320], frames: 60 * 300 }

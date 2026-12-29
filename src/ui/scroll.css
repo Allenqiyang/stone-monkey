@@ -23,6 +23,7 @@
 
 .scroll { position: relative; width: 100%; color: var(--ink); }
 .scroll-wide { max-width: 1140px; }
+.scroll-medium { max-width: 750px; }
 .scroll-small { max-width: 600px; }
 
 .sheet {

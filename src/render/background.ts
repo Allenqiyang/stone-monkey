@@ -3,6 +3,7 @@ import { stages, type Platform, type StageDef } from '../core/stage'
 import { makePart } from './art'
 import { buildCavern, buildCavernProps, drawCavernFloor, drawMotes, drawRockLedge } from './cavern'
 import { clamp01, lerp, poly, type G, type V } from './draw'
+import { drawCorridor, drawDraftDragon, drawScaffold, drawStrayLamps, friezeProps, Mural } from './frieze'
 
 export const VIEW_W = 960
 export const VIEW_H = 540
@@ -38,14 +39,16 @@ const mixColor = (a: number, b: number, t: number) => {
   return part(16) | part(8) | part(0)
 }
 
-/** 原创场景：第一关是云海上的石道，第二关是雨夜里沉没的渡口。远景只画一次，天空随关卡进度变化 */
+/** 原创场景：第一关是云海上的石道，第二关是雨夜里沉没的渡口，第三关是一面越走颜色越全的画壁。远景只画一次，天空随关卡进度变化 */
 export class Background {
   private layers: Layer[] = []
   private sky: G
   private veil: G
   private stars: V[] = []
-  /** 江面上漂着的河灯，每帧重画 */
+  /** 江面上漂着的、画壁前飘着的河灯，每帧重画 */
   private lamps: G | null = null
+  /** 第三关墙上的画，颜色每帧重上 */
+  private mural: Mural | null = null
   /** 无底洞里浮动的荧光尘 */
   private motes: G | null = null
   /** 主页的瀑布，每帧重画水线 */
@@ -94,6 +97,12 @@ export class Background {
       this.veil = graphics()
       this.river(add(0.36))
       this.lamps = graphics()
+      return
+    }
+    if (stage.id === 'mural') {
+      this.mural = new Mural(stage, graphics, add, VIEW_W, VIEW_H)
+      this.lamps = graphics()
+      this.veil = graphics()
       return
     }
     this.ridge(add(0.05), 0x7b6a9e, 250, 66, 0.006, 1.3)
@@ -251,6 +260,9 @@ export class Background {
     } else if (this.stage.id === 'ferry') {
       this.drawRainSky(progress, time)
       this.drawLamps(cameraX, progress, time)
+    } else if (this.stage.id === 'mural') {
+      this.mural?.draw(this.sky, cameraX)
+      if (this.lamps) drawStrayLamps(this.lamps, cameraX, time, VIEW_W)
     } else this.drawSky(progress, time)
   }
 
@@ -343,6 +355,10 @@ export function drawGround(g: G, stage: StageDef) {
   }
   if (stage.id === 'home') {
     drawMeadow(g, width)
+    return
+  }
+  if (stage.id === 'mural') {
+    drawCorridor(g, stage)
     return
   }
   if (stage.id === 'abyss') {
@@ -473,6 +489,10 @@ export function drawPlatform(g: G, platform: Platform, stage: StageDef) {
     drawRockLedge(g, platform, stage)
     return
   }
+  if (stage.id === 'mural') {
+    drawScaffold(g, platform, stage)
+    return
+  }
   const { x, y, w } = platform
   g.fillStyle(0x2a2533, 0.75)
   g.fillRect(x + 16, y + 20, 13, -y - 20).fillRect(x + w - 29, y + 20, 13, -y - 20)
@@ -508,11 +528,19 @@ const ferryProps: Prop[] = [
 export function buildProps(scene: Phaser.Scene, layer: Phaser.GameObjects.Container, stage: StageDef) {
   layer.removeAll(true)
   if (stage.id === 'abyss') buildCavernProps(scene, layer, stage)
-  const [list, tint] = stage.id === 'cloud' ? [cloudProps, 0x77709c] : stage.id === 'ferry' ? [ferryProps, 0x6f7f9c] : [[], 0]
+  if (stage.id === 'mural') {
+    const { left, right } = stage.sections.at(-1)!
+    const draft = scene.add.graphics()
+    drawDraftDragon(draft, (left + right) / 2 - 400, -176)
+    layer.add(draft)
+  }
+  const [list, tint] = stage.id === 'cloud' ? [cloudProps, 0x77709c] : stage.id === 'ferry' ? [ferryProps, 0x6f7f9c] : stage.id === 'mural' ? [friezeProps, 0xf2e6d6] : [[], 0]
   for (const [key, x, scale, flip] of list) {
     const image = makePart(scene, key)
     // 布景压暗，突出前面的角色
     image.setPosition(x, 5).setScale(image.scaleX * scale * (flip ? -1 : 1), image.scaleY * scale).setTint(tint)
+    // 画壁前面是亮的，压暗反而脏，改成淡一点退到墙上去
+    if (stage.id === 'mural') image.setAlpha(0.8)
     layer.add(image)
   }
   for (const x of stage.steles) layer.add(makePart(scene, 'stele').setPosition(x, 4))

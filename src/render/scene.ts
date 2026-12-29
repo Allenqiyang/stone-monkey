@@ -305,6 +305,7 @@ export class GameScene extends Phaser.Scene {
     this.signs.removeAll(true)
     this.signG.clear()
     this.game.canvas.style.cursor = ''
+    this.hud.onBright(stage.id === 'mural')
     this.homestead = stage.id !== 'home' ? null : new Homestead(this, this.props, this.signs, this.world, this.effects, {
       cleared: this.hooks.cleared, fresh: () => this.hud.fresh, clink: (gain) => this.sfx.clink(gain), depth: this.hooks.depth,
     }, RENDER_SCALE * ZOOM)

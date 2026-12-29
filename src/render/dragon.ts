@@ -209,10 +209,10 @@ export class InkDragon {
     const r = lerp(74, 15, t)
     const blink = 0.75 + Math.sin(time * (0.5 + t)) * 0.25
     sky.fillStyle(0xffd75e, 0.13 + 0.12 * t).fillCircle(n.x, n.y, r)
-    sky.lineStyle(9, 0x7a4a10, 0.5).strokeCircle(n.x, n.y, r)
+    sky.lineStyle(12, 0x3d1f08, 0.8).strokeCircle(n.x, n.y, r)
     sky.lineStyle(5, 0xffd75e, blink).strokeCircle(n.x, n.y, r)
     sky.lineStyle(2, 0xfffbe0, blink).strokeCircle(n.x, n.y, r)
-    sky.lineStyle(3, 0xffd75e, 0.9).strokeCircle(n.x, n.y, 15)
+    sky.lineStyle(7, 0x3d1f08, 0.8).strokeCircle(n.x, n.y, 15).lineStyle(3, 0xffd75e, 1).strokeCircle(n.x, n.y, 15)
     const bob = Math.sin(time * 0.35) * 5
     floor.fillStyle(0xffd75e, 0.22).fillEllipse(n.x, 4, 96, 18)
     for (const [w, color] of [[17, 0x7a4a10], [13, 0xffe14d]] as const) poly(sky, [{ x: n.x - w, y: -26 + bob }, { x: n.x, y: -26 - w * 1.2 + bob }, { x: n.x + w, y: -26 + bob }], color, 0.95)

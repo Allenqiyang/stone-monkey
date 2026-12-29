@@ -22,6 +22,10 @@ const tales: Record<LevelId, { order: string; story: string; verdicts: Record<Gr
     order: '第二关', story: '钟声惊醒了河底。冒雨走过沉没的渡口，去找那只吞掉满河灯火的老蜃',
     verdicts: { 甲: '满河灯火，一盏不少', 乙: '灯都亮了，衣裳也湿透了', 丙: '呛了几口水，好歹把灯捞回来了' },
   },
+  mural: {
+    order: '第三关', story: '满河灯火飘上后山，照醒了一面画壁。穿过墨色未干的长廊，拦住那支要给龙点睛的秃笔',
+    verdicts: { 甲: '一滴墨没沾，墙上倒多了只威风的猴', 乙: '笔是拦住了，衣裳成了泼墨山水', 丙: '黑得像块墨锭，好歹没让龙飞走' },
+  },
 }
 
 interface MenuProps {
@@ -40,7 +44,7 @@ export function StageMenu({ world, store, best, depth, onEnter }: MenuProps) {
   const next = journey.find((id) => !best(id)) ?? journey[0]
 
   return (
-    <Scroll title="出行" size="small" onClose={() => store.show('none')}>
+    <Scroll title="出行" size="medium" onClose={() => store.show('none')}>
       <div className="stages">
         {journey.map((id) => {
           const { name, advice, reward } = stages[id]
@@ -49,11 +53,13 @@ export function StageMenu({ world, store, best, depth, onEnter }: MenuProps) {
             <button key={id} type="button" className="stage-option" onClick={() => onEnter(id)} autoFocus={id === next}>
               <strong>{tales[id].order}　{name}</strong>
               <span>{tales[id].story}</span>
-              <span className="prize">通关得灵砂　{(Object.entries(reward!) as [Grade, number][]).map(([grade, sand]) => `${grade} ${sand}`).join('　')}</span>
-              <em>
-                {record ? `最佳 ${record.grade}，${clock(record.frames)}` : '尚未通关'}
-                {advice && world.hero.level < advice && `　建议 ${advice} 级再来，现在 ${world.hero.level} 级`}
-              </em>
+              <span className="stage-foot">
+                <span className="prize">通关得灵砂　{(Object.entries(reward!) as [Grade, number][]).map(([grade, sand]) => `${grade} ${sand}`).join('　')}</span>
+                <em>
+                  {record ? `最佳 ${record.grade}，${clock(record.frames)}` : '尚未通关'}
+                  {advice && world.hero.level < advice && `　建议 ${advice} 级再来，现在 ${world.hero.level} 级`}
+                </em>
+              </span>
             </button>
           )
         })}

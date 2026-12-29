@@ -13,8 +13,8 @@ import { defaultMoves } from '../src/core/moves'
 import {
   INK_DODGE, INK_WALK, inkAt, LEAK_FRAMES, mired, pour, PUDDLE_HALF, PUDDLE_LIFE, PUDDLE_MAX, PUDDLE_MERGE, SLAM_REACH, SPLASH_DAMAGE, SPLASH_REACH, SWAT_REACH,
 } from '../src/core/puddles'
-import { maxHp, type SkillId } from '../src/core/skills'
-import { dojo, type StageDef } from '../src/core/stage'
+import { maxHp, skillIds, upgradeBlock, type SkillId } from '../src/core/skills'
+import { cloudTerrace, dojo, gradeRun, journey, lanternMural, stages, sunkenFerry, type StageDef } from '../src/core/stage'
 import { isBrewing, isFlat, isSunk, RESPAWN_FRAMES, untouchable, World, type GameEvent } from '../src/core/world'
 import { BITE, BITE_DAZE, CROSSED_LIFE, DOT_HEIGHT, HIGH_BAND, isRinged, LOW_BAND, PASS_WARN, PASSES, RING_AT, WYRM_FUSE, wyrmBox } from '../src/core/wyrm'
 import { careful, frame, masher, skilled, veteran, type Bot } from './bots'
@@ -1601,5 +1601,71 @@ describe('第三关套装', () => {
     const names = themes.flatMap((t) => Object.values(themeDefs[t].items))
     expect(new Set(names).size).toBe(names.length)
     expect(new Set(themes.map((t) => themeDefs[t].name)).size).toBe(themes.length)
+  })
+})
+
+describe('第三关：千灯画壁', () => {
+  it('接在沉灯古渡后面；五段依次是各教一样，再打秃笔翁', () => {
+    expect(journey.at(-1)).toBe('mural')
+    expect(stages.mural).toBe(lanternMural)
+    const { sections, power, par } = lanternMural
+    expect(sections.map((s) => s.title)).toEqual(['白描长廊', '油灯龛', '朱漆门', '临摹阁', '点睛台'])
+    expect(sections.map((s) => s.waves[0][0].kind)).toEqual(['tadpole', 'rat', 'guard', 'copycat', 'brush'])
+    // 渗墨只用在第四段；打 Boss 的地方没有平台
+    expect(sections.map((s) => !!s.leak)).toEqual([false, false, false, true, false])
+    const arena = sections.at(-1)!
+    expect(lanternMural.platforms.filter((f) => f.x + f.w > arena.left && f.x < arena.right)).toHaveLength(0)
+    // 比第二关更硬更疼，评价也放得更宽
+    expect(power!.hp).toBeGreaterThan(sunkenFerry.power!.hp)
+    expect(power!.damage).toBeGreaterThan(sunkenFerry.power!.damage)
+    expect(par!.hurt[0]).toBeGreaterThan(sunkenFerry.par!.hurt[0])
+  })
+
+  /** 从第一关按顺序打过来。ferries 是中间刷几趟沉灯古渡 */
+  function trek(bot: Bot, geared: boolean, seed: number, ferries = 1) {
+    const w = new World(undefined, undefined, [])
+    w.luck = seed * 7919
+    const go = (stage: StageDef, minutes: number) => {
+      w.enterStage(stage)
+      for (let t = 0; t < 3600 * minutes && w.run!.phase !== 'won'; t++) {
+        const fighting = w.enemies.some((e) => e.state !== 'dead')
+        w.step(fighting ? bot(w, t) : frame(t % 90 === 0 ? ['jump'] : [], ['right', 'jump']))
+        for (const id of skillIds) if (!upgradeBlock(w.hero, id)) w.upgradeSkill(id)
+      }
+      if (geared) {
+        for (const slot of slots) {
+          const best = [...w.bag.items, w.bag.worn[slot]].filter((i) => i?.slot === slot).sort((a, b) => b!.rarity - a!.rarity || b!.main - a!.main)[0]
+          if (best && best !== w.bag.worn[slot]) w.equip(best.id)
+        }
+      }
+      return { ...w.run!, grade: gradeRun(w.run!, stage.par) }
+    }
+    go(cloudTerrace, 15)
+    for (let i = 0; i < ferries; i++) go(sunkenFerry, 20)
+    const { level } = w.hero
+    return { ...go(lanternMural, 20), level }
+  }
+  const smart = [1, 2, 3, 4, 5, 6, 7, 8].map((seed) => trek(skilled(careful), true, seed))
+
+  it('按顺序打过来正好十二级上下；会躲会放技能的都能过，大半拿甲', () => {
+    for (const r of smart) {
+      expect(r.phase).toBe('won')
+      expect(Math.abs(r.level - lanternMural.advice!)).toBeLessThanOrEqual(1)
+    }
+    expect(smart.filter((r) => r.grade === '甲').length).toBeGreaterThanOrEqual(6)
+  })
+
+  it('只会躲、不穿装备的也能过，倒下不超过四次', () => {
+    for (const seed of [1, 2]) {
+      const r = trek(careful, false, seed)
+      expect(r.phase).toBe('won')
+      expect(r.deaths).toBeLessThanOrEqual(4)
+    }
+  })
+
+  it('乱按的惨得多；多刷几趟沉灯古渡再来，就过得去', () => {
+    const mean = smart.reduce((sum, r) => sum + r.damageTaken, 0) / smart.length
+    expect(trek(masher, true, 3).damageTaken).toBeGreaterThan(mean * 3)
+    expect(trek(masher, true, 1, 3).phase).toBe('won')
   })
 })

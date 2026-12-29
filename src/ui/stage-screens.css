@@ -22,6 +22,7 @@
 .stage-option:hover { border-color: var(--cinnabar); background: rgb(169 42 28 / 14%); }
 .stage-option:focus-visible { outline: 2px dashed var(--cinnabar); outline-offset: 3px; }
 
+.stage-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 18px; }
 .stage-option .prize { color: #7a3aa8; font-size: 16px; }
 
 .pause { display: grid; justify-items: start; gap: 11px; padding-top: 20px; }

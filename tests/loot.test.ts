@@ -61,6 +61,14 @@ describe('掉落产出', () => {
     expect(all[3]).toBeLessThan(0.13)
   })
 
+  it('千灯画壁约八趟一件仙品，比沉灯古渡略多', () => {
+    const { all } = levelOf('mural')
+    expect(all[3]).toBeGreaterThan(levelOf('ferry').all[3])
+    expect(all[3]).toBeGreaterThan(0.11)
+    expect(all[3]).toBeLessThan(0.13)
+    expect(all.reduce((a, b) => a + b)).toBeCloseTo(13.8, 0)
+  })
+
   it.each(levels)('$name 的产出不超过上限', ({ all }) => {
     expect(all[3]).toBeLessThan(0.13)
     expect(all[2]).toBeLessThan(4)

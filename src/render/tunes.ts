@@ -576,7 +576,8 @@ const fall: Tune = {
 }
 
 /** 各处的背景曲，进场时换。Boss 战不分地方，都用同一首 */
-export const tunes = { home, dojo, cloud, ferry, abyss, boss }
+// 第三关的曲子还没写，先用第一关的顶着
+export const tunes = { home, dojo, cloud, ferry, mural: cloud, abyss, boss }
 /** 收尾的小段，叠在背景曲上面放一遍 */
 export const finales = { victory, fall }
 export type TuneId = keyof typeof tunes

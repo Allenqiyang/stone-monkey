@@ -1,5 +1,5 @@
 import { anchorAt, isShut } from '../src/core/ai'
-import { attacks, BLAST_RADIUS, BOLT_HALF, BOLT_WARN } from '../src/core/attacks'
+import { attacks, BLAST_RADIUS, BOLT_HALF, BOLT_WARN, LURK_CREEP, LURK_LOCK } from '../src/core/attacks'
 import { glyphs, HENG, penAt, SHU, strokeFrames, strokesLocked } from '../src/core/brush'
 import { LEAP_FRAMES } from '../src/core/copying'
 import type { Enemy } from '../src/core/enemies'
@@ -88,10 +88,12 @@ function faceWyrm(w: World, e: Enemy | undefined): InputFrame | null {
   if (wyrm?.phase === 'alive') {
     const gap = (p.x - wyrm.x) * wyrm.facing
     const wait = Math.max(0, PASS_WARN - wyrm.age) + gap / WYRM_SPEED
-    if (gap > -260 && wait < 16) {
+    // 远远看见就停手，免得它到跟前时棍子还收不回来
+    if (gap > -260 && wait < 26) {
       if (wyrm.high) return p.grounded ? frame() : frame([], ['down'])
-      if (wait < 9 && p.grounded) return p.move ? frame(['dodge']) : frame(['jump'], ['jump'])
-      return frame([], ['jump'])
+      if (!p.grounded) return frame([], ['jump'])
+      if (p.move) return wait < 3 ? frame(['dodge'], [wyrm.facing > 0 ? 'left' : 'right']) : frame()
+      return wait < 9 ? frame(['jump'], ['jump']) : frame()
     }
   }
   if (e?.act !== 'dot' || !wyrm || e.actFrame > e.windup) return null
@@ -152,7 +154,11 @@ export const careful: Bot = (w, t) => {
   if (w.enemies.some((e) => e.act === 'pilfer' && e.actFrame > e.windup && near(e.x, 75))) return p.dodge > 0 ? frame() : frame(['dodge'])
   // 墨包停在脚边就走开
   const bulge = w.enemies.find((e) => isBrewing(e) && near(e.x, 66))
-  if (bulge && p.grounded) return frame([], [bulge.x > p.x ? 'left' : 'right'])
+  if (bulge && p.grounded) {
+    const left = bulge.windup + LURK_CREEP + LURK_LOCK - bulge.actFrame
+    // 脚下有墨走不快，就等它蹿出来的一瞬闪开
+    return frame(left <= 2 && near(bulge.x, 54) ? ['dodge'] : [], [bulge.x > p.x ? 'left' : 'right'])
+  }
   // 脚下有墨，旁边又有妖怪或者老鼠，就跳起来砸干净
   if (inkAt(w, p.x) && !p.move && p.dodge === 0 && p.hurt === 0 && w.enemies.some((e) => e.state !== 'dead' && (e.kind === 'rat' || near(e.x, SPLASH_REACH)))) {
     if (p.grounded) return frame(['jump'], ['jump'])

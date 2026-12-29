@@ -92,8 +92,8 @@ function shuMark(g: G, sky: G, x: number, k: number, locked: boolean, time: numb
   }
   g.fillStyle(0xff4a36, 0.35 + 0.35 * k).fillEllipse(x, 4, w, 24)
   g.lineStyle(3.4, 0xffe14d, 0.95).strokeEllipse(x, 4, w + 4, 27)
-  sky.fillStyle(0xff4a36, 0.05 + 0.13 * k).fillRect(x - SHU.half, -430, w, 434)
-  sky.lineStyle(1.6, 0xff6a50, 0.25 + 0.35 * k).lineBetween(x - SHU.half, -430, x - SHU.half, 0).lineBetween(x + SHU.half, -430, x + SHU.half, 0)
+  sky.fillStyle(0xff4a36, 0.08 + 0.16 * k).fillRect(x - SHU.half, -430, w, 434)
+  sky.lineStyle(2, 0xe8402c, 0.35 + 0.4 * k).lineBetween(x - SHU.half, -430, x - SHU.half, 0).lineBetween(x + SHU.half, -430, x + SHU.half, 0)
 }
 
 /** 地上扫过去的一横：一道带飞白的浓墨 */
