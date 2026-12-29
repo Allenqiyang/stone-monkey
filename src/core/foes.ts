@@ -1,16 +1,18 @@
 import { daze, interrupt, rise, stepAi } from './ai'
 import { attacks } from './attacks'
 import { boonPower } from './boons'
+import { kill } from './combat'
 import { enemyDefs, spawnEnemy, type Enemy, type Spawn } from './enemies'
 import { blast, burstCorpse } from './foe-attacks'
 import { approach, clamp, overlaps } from './geometry'
-import { GROUND_Y, hurtbox, isDead, RESPAWN_FRAMES, untouchable } from './state'
+import { pairUp } from './guards'
+import { GROUND_Y, hurtbox, isDead, isFlat, RESPAWN_FRAMES, untouchable } from './state'
 import type { World } from './world'
 
 /** 老蜃醒来后，这段时间里韧性掉得很慢 */
 const STEADY_FRAMES = 260
 /** 这些招式全程自己控制高度，不受重力影响 */
-const steersItself = (e: Enemy) => e.act === 'drop' || e.act === 'dive' || (e.act === 'lurk' && !e.grounded)
+const steersItself = (e: Enemy) => e.act === 'drop' || e.act === 'dive' || ((e.act === 'lurk' || (e.act === 'copy' && e.copy === 'plunge')) && !e.grounded)
 
 export function stepEnemy(w: World, e: Enemy) {
   const t = w.tuning.enemy
@@ -19,9 +21,15 @@ export function stepEnemy(w: World, e: Enemy) {
   if (pace > 1 && e.cooldown > 1) e.cooldown--
   if (e.state === 'dead') {
     if (--e.deadTimer <= 0 && !w.run) {
-      Object.assign(e, spawnEnemy(e.id, { kind: e.kind, x: e.home }))
+      // 门神重生后还认得原来那一扇
+      Object.assign(e, spawnEnemy(e.id, { kind: e.kind, x: e.home }), { mate: e.mate })
       w.emit({ type: 'respawn', x: e.x })
     }
+    return
+  }
+  if (isFlat(e)) {
+    // 等了太久没人来补，这才真正倒下
+    if (--e.outline <= 0) kill(w, e, 1)
     return
   }
   if (e.bound > 0) {
@@ -153,6 +161,7 @@ export function addEnemy(w: World, spawn: Spawn) {
   e.cooldown = 40
   e.safe = 16
   w.enemies.push(e)
+  pairUp(w.enemies)
   w.emit({ type: 'spawn', x: e.x, y: e.y })
   return e
 }

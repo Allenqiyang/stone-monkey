@@ -1,14 +1,16 @@
 import Phaser from 'phaser'
 import { attackPhase } from '../core/ai'
 import { attacks, BOLT_WARN } from '../core/attacks'
+import { mimicAt } from '../core/copying'
 import { boonDefs, type BoonId } from '../core/boons'
 import { FixedClock } from '../core/clock'
-import type { FormMove } from '../core/moves'
+import { isSecond } from '../core/guards'
+import { isActive, type FormMove } from '../core/moves'
 import { enemyDefs, spawnEnemy, type Enemy } from '../core/enemies'
 import { FORM_INTRO } from '../core/forms'
 import { emptyInput } from '../core/input'
 import type { LevelId, StageDef, Station, StationId } from '../core/stage'
-import { hurtbox, isBrewing, isSunk, SINK_FRAMES, placeBox, type World } from '../core/world'
+import { hurtbox, isBrewing, isFlat, isSunk, SINK_FRAMES, placeBox, type World } from '../core/world'
 import { makePart, registerArt } from './art'
 import { Sfx } from './audio'
 import { Background, buildProps, drawGround, drawPlatform, HORIZON, VIEW_H, VIEW_W } from './background'
@@ -27,6 +29,7 @@ import { moodAt } from './cavern'
 import { Pit } from './pit'
 import { Music, tuneFor } from './music'
 import { drawRain, drawSplashes } from './rain'
+import { drawOutlines } from './sketch'
 import { finales, tunes, type FinaleId } from './tunes'
 import { drawBlessing, drawBolts, drawWarnings } from './warnings'
 
@@ -372,7 +375,7 @@ export class GameScene extends Phaser.Scene {
     this.emitMoveEffects()
     this.tickForm()
     this.monkey.tick(this.world)
-    for (const e of this.world.enemies) this.rigs.get(e.id)?.tick(e, this.world.slow > 0)
+    for (const e of this.world.enemies) this.rigs.get(e.id)?.tick(e, this.world.slow > 0, this.world.moves)
     this.ghosts.tick()
     this.floaters.tick()
     this.effects.tick()
@@ -430,7 +433,7 @@ export class GameScene extends Phaser.Scene {
     }
     for (const e of this.world.enemies) {
       if (this.rigs.has(e.id)) continue
-      const rig = new EnemyRig(this, e.kind)
+      const rig = new EnemyRig(this, e.kind, false, isSecond(e))
       this.rigs.set(e.id, rig)
       this.enemyLayer.add(rig.root)
     }
@@ -582,14 +585,17 @@ export class GameScene extends Phaser.Scene {
     this.overlay.clear()
     // 墨在最底下，影子和预警都盖在它上面
     drawInk(this.shadows, world, this.time0, (id, x) => near(o.enemies.get(id)?.x ?? x, x))
+    drawOutlines(this.shadows, this.overlay, world, this.time0)
     world.enemies.forEach((e, i) => {
       const from = o.enemies.get(e.id) ?? e
       const x = near(from.x, e.x)
       const y = near(from.y, e.y)
       // 幻身没有影子，这是分辨真假的线索
-      if (e.state !== 'dead' && !e.phantom && !isSunk(e)) this.shadow(x, y, enemyDefs[e.kind].body.w)
+      if (e.state !== 'dead' && !e.phantom && !isSunk(e) && !isFlat(e)) this.shadow(x, y, enemyDefs[e.kind].body.w)
       if (e.veil > 0 && !e.phantom) this.shadow(x, y, enemyDefs[e.kind].body.w * 1.2)
-      this.rigs.get(e.id)?.draw(e, x, y)
+      const rig = this.rigs.get(e.id)
+      rig?.draw(e, x, y)
+      rig?.drawTrail(this.overlay)
       this.drawRune(this.runes[i], e, x, y)
       this.healthBar(e, x, y)
     })
@@ -714,7 +720,7 @@ export class GameScene extends Phaser.Scene {
   private healthBar(e: Enemy, x: number, y: number) {
     const def = enemyDefs[e.kind]
     // Boss 的血条画在屏幕顶部
-    if (def.boss || e.state === 'dead' || isSunk(e) || !Number.isFinite(def.hp) || (e.hp >= e.maxHp && e.shield <= 0)) return
+    if (def.boss || e.state === 'dead' || isSunk(e) || isFlat(e) || !Number.isFinite(def.hp) || (e.hp >= e.maxHp && e.shield <= 0)) return
     const w = def.body.w * e.size + 8
     const top = y - def.body.h * e.size - 20 - (enemyLooks[e.kind].crest ?? 0)
     const ratio = (v: number) => clamp01(v / e.maxHp) * w
@@ -737,8 +743,13 @@ export class GameScene extends Phaser.Scene {
     g.lineStyle(1.5, 0x5ab8ff, 1).strokeRect(own.x, own.y, own.w, own.h)
     for (const e of this.world.enemies) {
       const phase = attackPhase(e)
-      if (!e.act || phase?.phase !== 'active' || !attacks[e.act].box.w) continue
-      const b = placeBox(attacks[e.act].box, e.x, e.y, e.facing)
+      if (!e.act || phase?.phase !== 'active') continue
+      // 临摹生的判定范围跟着抄来的招走
+      const at = mimicAt(e, this.world.moves)
+      const def = at && this.world.moves[at.move]
+      const box = def ? (isActive(def, at.frame) ? def.hitbox : null) : attacks[e.act].box
+      if (!box?.w) continue
+      const b = placeBox(box, e.x, e.y, e.facing)
       g.lineStyle(2, 0xffb02e, 1).strokeRect(b.x, b.y, b.w, b.h)
     }
     const hit = this.world.playerHitbox

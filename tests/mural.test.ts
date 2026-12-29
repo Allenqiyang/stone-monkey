@@ -1,15 +1,19 @@
 import { describe, expect, it } from 'vitest'
 import { floorAt } from '../src/core/abyss'
-import { attackPhase } from '../src/core/ai'
-import { attacks, DIG_FRAMES, LURK_CREEP, LURK_LOCK, type AttackId } from '../src/core/attacks'
+import { attackPhase, begin } from '../src/core/ai'
+import { attacks, DIG_FRAMES, LURK_CREEP, LURK_LOCK, SHUT_DAZE, type AttackId } from '../src/core/attacks'
+import { BAFFLE_DAZE, BAFFLE_REST, copies, copySpan, LEAP_FRAMES, MEMO_FRAMES, WATCH_RANGE, type CopyId } from '../src/core/copying'
 import { enemyDefs, type Enemy, type EnemyKind, type Spawn } from '../src/core/enemies'
 import { PINCH, REFUND_TIMES } from '../src/core/foe-attacks'
+import { MEND_HP, OUTLINE_FRAMES } from '../src/core/guards'
+import type { Button } from '../src/core/input'
+import { defaultMoves } from '../src/core/moves'
 import {
   INK_DODGE, INK_WALK, inkAt, LEAK_FRAMES, mired, pour, PUDDLE_HALF, PUDDLE_LIFE, PUDDLE_MAX, PUDDLE_MERGE, SLAM_REACH, SPLASH_DAMAGE, SPLASH_REACH, SWAT_REACH,
 } from '../src/core/puddles'
 import { maxHp } from '../src/core/skills'
 import { dojo, type StageDef } from '../src/core/stage'
-import { isBrewing, isSunk, untouchable, World, type GameEvent } from '../src/core/world'
+import { isBrewing, isFlat, isSunk, RESPAWN_FRAMES, untouchable, World, type GameEvent } from '../src/core/world'
 import { frame } from './bots'
 
 function run(w: World, n: number, input = frame()) {
@@ -417,6 +421,449 @@ describe('偷油鼠：偷了就跑', () => {
   })
 })
 
+describe('双门神：两边夹过来', () => {
+  /** 玩家站在 1000，两扇门一左一右，都歇着不出手 */
+  function gate(left = 150, right = 150, extra: Spawn[] = []) {
+    const w = new World(undefined, undefined, [{ kind: 'guard', x: 1000 - left }, { kind: 'guard', x: 1000 + right }, ...extra])
+    w.player.x = 1000
+    const [a, b] = w.enemies
+    for (const e of w.enemies) Object.assign(e, { cooldown: 9999, alert: true, facing: e.x > 1000 ? -1 : 1 })
+    return { w, a, b }
+  }
+  const ready = (...list: Enemy[]) => list.forEach((e) => (e.cooldown = 0))
+  /** 起手到判定开始前几帧 */
+  const windup = (w: World, e: Enemy, before: number) => until(w, () => e.act === 'shut' && e.windup - e.actFrame <= before, 80)
+  /** 一扇被打到只剩轮廓 */
+  function felled(left = 150, right = 150) {
+    const g = gate(left, right)
+    g.a.hp = 1
+    g.w.player.x = g.a.x + 60
+    g.w.player.facing = -1
+    const events = run(g.w, 1, frame(['attack'])).concat(until(g.w, () => isFlat(g.a), 20))
+    return { ...g, events }
+  }
+
+  it('开场和重生后都是一对；单独一扇没有伴', () => {
+    const { w, a, b } = gate()
+    expect([a.mate, b.mate]).toEqual([b.id, a.id])
+    w.aggro = false
+    Object.assign(a, { state: 'dead', deadTimer: 3 })
+    run(w, 5)
+    expect(a.state).toBe('idle')
+    expect([a.mate, b.mate]).toEqual([b.id, a.id])
+    expect(face('guard', 200).e.mate).toBe(0)
+  })
+
+  it('同一波里先后登场的两扇配成一对', () => {
+    const stage: StageDef = { ...dojo, width: 1300, start: 300, spawns: [], sections: [{ title: '', tip: '', left: 0, right: 1300, waves: [[{ kind: 'guard', x: 1000 }, { kind: 'tadpole', x: 900 }, { kind: 'guard', x: 200 }]] }] }
+    const w = new World(undefined, undefined, [])
+    w.enterStage(stage)
+    until(w, () => w.enemies.length > 0, 300)
+    const [a, , b] = w.enemies
+    expect([a.mate, b.mate]).toEqual([b.id, a.id])
+  })
+
+  it('玩家夹在中间，两扇一起亮一起冲；站着不动挨一下，它们就不晕', () => {
+    const { w, a, b } = gate(120, 190)
+    ready(a, b)
+    windup(w, a, 0)
+    expect(b.act).toBe('shut')
+    expect(Math.abs(a.actFrame - b.actFrame)).toBeLessThanOrEqual(1)
+    expect(Math.abs(a.aimX - 1035)).toBeLessThan(3)
+    const events = until(w, () => attackPhase(a)?.phase === 'recovery' && attackPhase(b)?.phase === 'recovery', 60)
+    expect(count(events, 'playerHit')).toBe(1)
+    expect(maxHp(1) - w.player.hp).toBe(attacks.shut.damage)
+    expect(has(events, 'doorSlam')).toBe(false)
+    expect([a.dizzy, b.dizzy]).toEqual([0, 0])
+  })
+
+  it.each([90, 150, 228])('各离玩家 %i 时跳起来：正好在中间合上，两扇都撞晕', (gap) => {
+    const { w, a, b } = gate(gap, gap)
+    ready(a, b)
+    windup(w, a, 5)
+    const events = run(w, 1, frame(['jump'])).concat(until(w, () => a.dizzy > 0, 60, frame([], ['jump'])))
+    expect(has(events, 'doorSlam')).toBe(true)
+    expect(w.player.hp).toBe(maxHp(1))
+    for (const e of [a, b]) expect(e.dizzy).toBeGreaterThanOrEqual(SHUT_DAZE - 1)
+    expect(b.x - a.x).toBeGreaterThan(50)
+    expect(b.x - a.x).toBeLessThan(80)
+  })
+
+  it('往外闪身穿过去，也让它们撞在一起', () => {
+    const { w, a, b } = gate()
+    ready(a, b)
+    until(w, () => a.act === 'shut' && b.x - w.player.x < 105, 90)
+    const events = run(w, 1, frame(['dodge'], ['right'])).concat(until(w, () => a.dizzy > 0, 40))
+    expect(w.player.hp).toBe(maxHp(1))
+    expect(w.player.x).toBeGreaterThan(b.x)
+    expect(has(events, 'doorSlam')).toBe(true)
+    expect(b.dizzy).toBeGreaterThanOrEqual(SHUT_DAZE - 1)
+  })
+
+  it('夹不住人的时候不关门：离得太远、另一扇晕着、只剩一扇，靠近了只会劈锏', () => {
+    const acts = (left: number, right: number, setup: (w: World, b: Enemy) => void = () => {}) => {
+      const { w, a, b } = gate(left, right)
+      ready(a, b)
+      setup(w, b)
+      const seen = new Set<string>()
+      for (let i = 0; i < 50; i++) {
+        // 钉在原地，只看它们怎么选
+        Object.assign(a, { x: 1000 - left })
+        Object.assign(b, { x: 1000 + right })
+        w.step(frame())
+        for (const e of w.enemies) if (e.act) seen.add(e.act)
+      }
+      return [...seen]
+    }
+    expect(acts(100, 300)).toEqual(['swat'])
+    expect(acts(300, 300)).toEqual([])
+    expect(acts(110, 150, (_w, b) => (b.dizzy = 999))).toEqual(['swat'])
+    expect(acts(110, 150, (w) => void w.enemies.splice(1, 1))).toEqual(['swat'])
+    expect(acts(110, 150)).toEqual(['shut'])
+  })
+
+  it.each([['被人贴着打，先往后飘开', 70, 150], ['两扇挤在一边，近的那扇从头顶翻到背后', -90, 170]])('%s，腾出地方再关门', (_name, left, right) => {
+    const { w, a, b } = gate(left, right)
+    ready(a, b)
+    const events = until(w, () => a.act !== null, 90)
+    expect(count(events, 'drift')).toBe(1)
+    expect(a.act).toBe('shut')
+    expect(b.act).toBe('shut')
+    expect(Math.abs(1000 - a.x - 150)).toBeLessThan(35)
+  })
+
+  it('刚腾挪过一回还凑不成，就老老实实劈锏，不会一直躲', () => {
+    const { w, a, b } = gate(70, 150)
+    ready(a, b)
+    a.count = 1
+    until(w, () => a.act !== null, 30)
+    expect(a.act).toBe('swat')
+  })
+
+  it('一扇倒地起身，另一扇正守在对面：不等歇够，趁势就关门', () => {
+    const { w, a, b } = gate(140, 150)
+    b.cooldown = 70
+    Object.assign(a, { state: 'down', stun: 2 })
+    const events = until(w, () => a.act !== null, 40)
+    expect(events.filter((e) => e.type === 'windup' && e.attack === 'shut')).toHaveLength(2)
+  })
+
+  it('前摇里打断一扇，另一扇也收手；一扇挨打停顿，另一扇就等它', () => {
+    const { w, a, b } = gate()
+    ready(a, b)
+    windup(w, a, 20)
+    a.hitstop = 9
+    run(w, 9)
+    expect(Math.abs(a.actFrame - b.actFrame)).toBeLessThanOrEqual(1)
+    Object.assign(a, { act: null, state: 'stun', stun: 60 })
+    run(w, 2)
+    expect(b.act).toBeNull()
+    expect(b.dizzy).toBe(0)
+  })
+
+  it('劈锏打得到身前，闪开就没事', () => {
+    const { w, e } = face('guard', 100)
+    use(e, 'swat')
+    run(w, 26)
+    expect(maxHp(1) - w.player.hp).toBe(attacks.swat.damage)
+    const v = face('guard', 135)
+    use(v.e, 'swat')
+    run(v.w, 40)
+    expect(v.w.player.hp).toBe(maxHp(1))
+  })
+
+  it('倒下先变成一圈轮廓：打不到，不给经验，也不算清掉；一趟只提点一次', () => {
+    const { w, a, events } = felled()
+    expect(events.find((e) => e.type === 'outline')).toMatchObject({ first: true })
+    expect(has(events, 'kill')).toBe(false)
+    expect(w.hero.xp).toBe(0)
+    expect(untouchable(a)).toBe(true)
+    expect(a.state).not.toBe('dead')
+    const { hp } = a
+    run(w, 1, frame(['attack']))
+    run(w, 12)
+    expect(a.hp).toBe(hp)
+    expect(w.told.has('pair')).toBe(true)
+  })
+
+  it('另一扇走过来把它描回去，回复四成半体力；补过一次，再倒就是真倒', () => {
+    const { w, a, b } = felled(150, 260)
+    w.player.x = 1700
+    w.immortal = true
+    const events = until(w, () => a.state === 'idle', OUTLINE_FRAMES)
+    expect(events.find((e) => e.type === 'mended')).toMatchObject({ enemy: a.id })
+    expect(a.hp).toBe(Math.round(a.maxHp * MEND_HP))
+    expect(b.act).toBe('repaint')
+    run(w, 40)
+    b.cooldown = 9999
+    Object.assign(a, { hp: 1, act: null, state: 'idle', cooldown: 9999 })
+    w.player.x = a.x - 60
+    w.player.facing = 1
+    const fall = run(w, 1, frame(['attack'])).concat(run(w, 10))
+    expect(count(fall, 'kill')).toBe(1)
+    expect(has(fall, 'outline')).toBe(false)
+    expect(w.hero.xp).toBe(enemyDefs.guard.xp)
+  })
+
+  it.each<[string, (w: World, b: Enemy) => void]>([
+    ['挑山挑飞', (w) => void run(w, 1, frame(['launcher']))],
+    ['定身', (w) => {
+      Object.assign(w.hero.ranks, { bind: 1 })
+      run(w, 1, frame(['bind']))
+    }],
+    ['打空韧性', (w, b) => {
+      b.poise = 1
+      run(w, 1, frame(['attack']))
+    }],
+  ])('补画的时候%s，就断了', (_name, act) => {
+    const { w, a, b } = felled()
+    w.player.x = 1600
+    until(w, () => b.act === 'repaint' && b.actFrame > 30, 300)
+    w.player.x = b.x + 60
+    w.player.facing = -1
+    act(w, b)
+    run(w, 14)
+    expect(b.act).toBeNull()
+    expect(isFlat(a)).toBe(true)
+    expect(b.hp).toBeGreaterThan(0)
+  })
+
+  it('等到最后也没补成，这才真正倒下，经验只给一次', () => {
+    const { w, a, b } = felled()
+    b.bound = 9999
+    const events = run(w, OUTLINE_FRAMES + 20)
+    expect(a.state).toBe('dead')
+    expect(count(events, 'kill')).toBe(1)
+    expect(count(events, 'vanish')).toBe(1)
+    expect(w.hero.xp).toBe(enemyDefs.guard.xp)
+  })
+
+  it('两扇都归零就一起倒下：经验、灵砂各给两份，不多给，这一波跟着结束', () => {
+    const stage: StageDef = { ...dojo, width: 1300, start: 300, spawns: [], sections: [{ title: '', tip: '', left: 0, right: 1300, waves: [[{ kind: 'guard', x: 900 }, { kind: 'guard', x: 1100 }]] }] }
+    const w = new World(undefined, undefined, [])
+    w.enterStage(stage)
+    until(w, () => w.enemies.length > 0, 300)
+    const events: GameEvent[] = []
+    const finish = (e: Enemy) => {
+      Object.assign(e, { hp: 1, safe: 0, cooldown: 9999 })
+      w.player.x = e.x - 60
+      w.player.facing = 1
+      events.push(...run(w, 1, frame(['attack'])), ...run(w, 25))
+    }
+    const [a, b] = w.enemies
+    finish(a)
+    expect(isFlat(a)).toBe(true)
+    expect(w.run!.phase).toBe('fight')
+    expect(w.run!.kills).toBe(0)
+    finish(b)
+    events.push(...until(w, () => w.run!.section > 0, 200))
+    expect(count(events, 'kill')).toBe(2)
+    expect(w.run!.kills).toBe(2)
+    expect(w.run!.sand).toBe(enemyDefs.guard.bounty * 2)
+    expect(events.filter((e) => e.type === 'kill').reduce((sum, e) => sum + (e.type === 'kill' ? e.xp : 0), 0)).toBe(enemyDefs.guard.xp * 2)
+  })
+
+  it('三昧真火烧倒的、收妖葫芦收走的，也先变成轮廓', () => {
+    const inPit = () => {
+      const { w, a, b } = gate()
+      w.startDive(1, 5)
+      w.dive!.phase = 'fight'
+      w.enemies = [a, b]
+      Object.assign(w.player, { x: a.x + 60, y: 0, grounded: true, facing: -1 })
+      return { w, a }
+    }
+    const fire = inPit()
+    fire.w.dive!.boons = { burn: 1 }
+    Object.assign(fire.a, { hp: 1, burn: 26 })
+    run(fire.w, 3)
+    expect(isFlat(fire.a)).toBe(true)
+    run(fire.w, 60)
+    expect(isFlat(fire.a)).toBe(true)
+    const reap = inPit()
+    reap.w.dive!.boons = { reap: 1 }
+    reap.a.hp = 20
+    const events = run(reap.w, 1, frame(['attack'])).concat(run(reap.w, 10))
+    expect(has(events, 'reap')).toBe(true)
+    expect(isFlat(reap.a)).toBe(true)
+  })
+
+  it('练武场里倒光了会重生，还是一对，又能再补一次', () => {
+    const { w, a, b } = felled()
+    b.hp = 1
+    b.cooldown = 9999
+    w.player.x = b.x - 60
+    w.player.facing = 1
+    run(w, 1, frame(['attack']))
+    until(w, () => b.state === 'dead', 120)
+    expect(a.state).toBe('dead')
+    w.player.x = 3000
+    run(w, RESPAWN_FRAMES + 5)
+    expect([a.state, b.state]).toEqual(['idle', 'idle'])
+    expect([a.mate, b.mate]).toEqual([b.id, a.id])
+    expect(a.mended).toBe(false)
+  })
+})
+
+describe('临摹生：抄你刚使的那一招', () => {
+  const learnt = (gap = 200) => {
+    const { w, e } = face('copycat', gap)
+    w.freeCast = true
+    for (const id of ['cloud', 'clones', 'bind', 'pillar'] as const) w.hero.ranks[id] = 1
+    return { w, e }
+  }
+  const press = (w: World, buttons: Button[], held = buttons) => run(w, 1, frame(buttons, held))
+  /** 让它当场抄这一招 */
+  const copy = (id: CopyId, gap: number) => {
+    const { w, e } = face('copycat', gap)
+    e.memo = id
+    e.memoLeft = MEMO_FRAMES
+    begin(w, e, 'copy')
+    return { w, e }
+  }
+
+  it.each<[string, CopyId, (w: World) => void]>([
+    ['普攻', 'chain', (w) => void press(w, ['attack'])],
+    ['空中普攻', 'chain', (w) => {
+      press(w, ['jump'])
+      run(w, 8, frame([], ['jump']))
+      press(w, ['attack'])
+    }],
+    ['如意砸', 'smash', (w) => {
+      for (let i = 0; i < 200 && w.player.move !== 'light5'; i++) w.step(frame(i % 5 ? [] : ['attack']))
+    }],
+    ['突刺', 'stab', (w) => {
+      press(w, ['right'])
+      run(w, 3)
+      press(w, ['right'])
+      press(w, ['attack'], ['attack', 'right'])
+    }],
+    ['下砸', 'plunge', (w) => {
+      press(w, ['jump'])
+      run(w, 10, frame([], ['jump']))
+      press(w, ['attack'], ['attack', 'down'])
+    }],
+    ['挑山', 'lift', (w) => void press(w, ['launcher'])],
+    ['风火棍', 'spin', (w) => void press(w, ['whirl'])],
+    ['筋斗云', 'cloud', (w) => void press(w, ['cloud'], ['cloud', 'left'])],
+  ])('看见%s就记下来，过一阵才忘；离得太远看不清', (_name, id, act) => {
+    const near = learnt()
+    act(near.w)
+    expect(near.e.memo).toBe(id)
+    run(near.w, MEMO_FRAMES + 40)
+    expect(near.e.memo).toBeNull()
+    const far = learnt(WATCH_RANGE + 400)
+    act(far.w)
+    expect(far.e.memo).toBeNull()
+  })
+
+  it('举起画稿再使出来；没得抄时使普攻前三棍', () => {
+    const { w, e } = face('copycat', 90)
+    e.cooldown = 0
+    until(w, () => e.act === 'copy', 10)
+    expect(e.copy).toBe('chain')
+    expect(e.windup).toBe(attacks.copy.windup)
+    expect(copies.chain.glyph).toBe('连')
+  })
+
+  it.each<[CopyId, number, number]>([
+    ['chain', 80, 21], ['smash', 120, 16], ['stab', 200, 14], ['plunge', 150, 15], ['lift', 70, 13], ['spin', 100, 20], ['cloud', 200, 12],
+  ])('抄来的「%s」打得实：隔着 %i 共伤 %i，不吃玩家的加成', (id, gap, damage) => {
+    const { w, e } = copy(id, gap)
+    w.stats.attack = 5
+    const events = until(w, () => attackPhase(e)?.phase === 'recovery', 160)
+    expect(maxHp(1) - w.player.hp).toBe(damage)
+    expect(events.some((n) => n.type === 'mimic' && copies[id].moves.includes(n.move))).toBe(true)
+    expect(count(events, 'playerHit')).toBe(Math.round(damage / copies[id].damage))
+  })
+
+  it.each(Object.keys(copies) as CopyId[])('抄「%s」时起势就闪开，一下也挨不着', (id) => {
+    const { w, e } = copy(id, id === 'stab' || id === 'cloud' ? 160 : 80)
+    until(w, () => e.windup - e.actFrame <= (id === 'plunge' ? LEAP_FRAMES - 4 : 2), 60)
+    run(w, 1, frame(['dodge'], ['left']))
+    until(w, () => attackPhase(e)?.phase === 'recovery', 160, frame([], ['left']))
+    expect(w.player.hp).toBe(maxHp(1))
+  })
+
+  it('判定照搬原招，收招慢上一大截，这时候打它', () => {
+    const smash = copySpan(defaultMoves, 'smash')
+    expect(smash).toEqual({ active: defaultMoves.light5.active, recovery: Math.round(defaultMoves.light5.recovery * 1.6) + 10 })
+    // 三棍连着使，每一棍从前一棍能接招的那一帧接上
+    const { light1, light2, light3 } = defaultMoves
+    expect(copySpan(defaultMoves, 'chain').active).toBe(light1.cancelFrom - 1 - light1.startup + light2.cancelFrom - 1 + light3.startup + light3.active)
+    const { w, e } = copy('smash', 300)
+    until(w, () => attackPhase(e)?.phase === 'recovery', 80)
+    let frames = 1
+    while (e.act) {
+      run(w, 1)
+      frames++
+    }
+    expect(Math.abs(frames - smash.recovery)).toBeLessThanOrEqual(2)
+  })
+
+  it.each<[string, Button]>([['身外身', 'clones'], ['定身法', 'bind'], ['擎天柱', 'pillar'], ['变身', 'shift']])('看见%s就傻眼，醒来一阵子之内不会再傻', (_name, button) => {
+    const { w, e } = learnt(300)
+    const events = press(w, [button])
+    expect(has(events, 'baffled')).toBe(true)
+    expect(e.dizzy).toBeGreaterThanOrEqual(BAFFLE_DAZE - 1)
+    const again = () => {
+      Object.assign(e, { dizzy: 0, bound: 0, state: 'idle', x: w.player.x + 300, y: 0, cooldown: 9999 })
+      w.form = null
+      Object.assign(w.player, { move: null, hurt: 0 })
+      return press(w, [button])
+    }
+    run(w, BAFFLE_DAZE + BAFFLE_REST - 60)
+    expect(has(again(), 'baffled')).toBe(false)
+    run(w, 100)
+    expect(has(again(), 'baffled')).toBe(true)
+  })
+
+  it('傻眼会打断它手里的招', () => {
+    const { w, e } = copy('smash', 200)
+    w.freeCast = true
+    w.hero.ranks.clones = 1
+    run(w, 20)
+    press(w, ['clones'])
+    expect(e.act).toBeNull()
+    expect(e.dizzy).toBeGreaterThan(100)
+  })
+
+  it('变身后的招式抄不会，接着用刚才记下的', () => {
+    const { w, e } = learnt(300)
+    press(w, ['launcher'])
+    run(w, 40)
+    press(w, ['shift'])
+    run(w, 40)
+    e.memoLeft = MEMO_FRAMES
+    press(w, ['attack'])
+    expect(w.player.move).toBe('stone1')
+    expect(e.memo).toBe('lift')
+  })
+
+  it('抄来的下砸也能把墨溅干净，但墨浪不伤人', () => {
+    const { w, e } = copy('plunge', 180)
+    until(w, () => e.windup - e.actFrame < LEAP_FRAMES, 60)
+    pour(w, e.aimX)
+    // 让开落点，但还在墨浪的范围里
+    w.player.x = e.aimX - 90
+    const events = until(w, () => e.grounded && attackPhase(e)?.phase === 'recovery', 60)
+    expect(has(events, 'splash')).toBe(true)
+    expect(w.puddles).toHaveLength(0)
+    expect(w.player.hp).toBe(maxHp(1))
+    expect(e.y).toBe(0)
+  })
+
+  it('跃到半空时能打下来', () => {
+    const { w, e } = copy('plunge', 60)
+    until(w, () => e.y < -90, 60)
+    Object.assign(e, { x: 1050 })
+    Object.assign(w.player, { y: -90, grounded: false, vy: 0, facing: 1 })
+    run(w, 1, frame(['attack']))
+    run(w, 8)
+    expect(e.act).toBeNull()
+    until(w, () => e.grounded, 120)
+  })
+})
+
 describe('墨妖出场', () => {
   it('无底洞里墨蝌蚪从第七层、偷油鼠从第八层起出现；还没有装备可掉，先不当妖将', () => {
     const first: Partial<Record<EnemyKind, number>> = {}
@@ -430,12 +877,37 @@ describe('墨妖出场', () => {
     }
     expect(first.tadpole).toBe(7)
     expect(first.rat).toBe(8)
+    expect(first.guard).toBeGreaterThanOrEqual(10)
+    expect(first.guard).toBeLessThanOrEqual(11)
+    expect(first.copycat).toBe(12)
   })
 
-  it('练武场里两种都有', () => {
+  it('无底洞里门神总是一次来两扇，一左一右；临摹生一波最多一个', () => {
+    let pairs = 0
+    for (let s = 0; s < 60; s++) {
+      for (let d = 1; d <= 30; d++) {
+        const { stage } = floorAt(s * 977 + 5, d)
+        for (const wave of stage.sections[0].waves) {
+          expect(wave.length).toBeLessThanOrEqual(5)
+          expect(wave.filter((n) => n.kind === 'copycat').length).toBeLessThanOrEqual(1)
+          const doors = wave.filter((n) => n.kind === 'guard')
+          expect([0, 2]).toContain(doors.length)
+          if (doors.length === 0) continue
+          pairs++
+          expect((doors[0].x - stage.width / 2) * (doors[1].x - stage.width / 2)).toBeLessThan(0)
+        }
+      }
+    }
+    expect(pairs).toBeGreaterThan(30)
+  })
+
+  it('练武场里四种都有，两扇门神开场就是一对', () => {
     const kinds = dojo.spawns.map((s) => s.kind)
     expect(kinds).toContain('tadpole')
     expect(kinds).toContain('rat')
+    expect(kinds).toContain('copycat')
+    const doors = new World().enemies.filter((e) => e.kind === 'guard')
+    expect(doors.map((e) => e.mate)).toEqual([doors[1].id, doors[0].id])
     for (const s of dojo.spawns) expect(s.x).toBeLessThan(dojo.width - 100)
   })
 

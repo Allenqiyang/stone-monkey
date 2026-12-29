@@ -1,7 +1,9 @@
 import { attackPhase } from '../core/ai'
 import { attacks, BLAST_RADIUS, BOLT_HALF, BOLT_LOCK, BOLT_WARN, DIVE_LOCK, DROP_LOCK, DROP_REACH, GULP_REACH, HOOK_HEIGHT, HOOK_RANGE, QUAKE_REACH, SNARE_LOCK, SNARE_RADIUS, type AttackId } from '../core/attacks'
+import { copies, LEAP_FRAMES } from '../core/copying'
 import { enemyDefs, type Enemy } from '../core/enemies'
 import { placeBox } from '../core/geometry'
+import { CLOUD_SPEED } from '../core/moves'
 import type { World } from '../core/world'
 import { lerp, type G } from './draw'
 
@@ -104,6 +106,39 @@ const painters: Record<AttackId, Painter | null> = {
     g.fillStyle(0xff4a36, 0.18 + 0.4 * k).fillTriangle(e.x + e.facing * 18, -2, e.x + e.facing * 18, 10, e.x + e.facing * (18 + 250 * k), 4)
   },
   burrow: null,
+  shut(g, e, k, time) {
+    // 从两边指向正中间的箭头，合上的地方画一道门缝
+    const dir = e.facing
+    const from = e.x + dir * 40
+    const long = Math.abs(e.aimX - from)
+    g.fillStyle(0xff4a36, 0.12 + 0.2 * k).fillRect(Math.min(from, e.aimX), -2, long, 12)
+    for (let i = 0; i * 34 < long - 8; i++) {
+      const x = from + dir * i * 34
+      const lit = (time * 0.2 - i) % 5
+      g.fillStyle(0xff4a36, lit >= 0 && lit < 2 ? 0.9 : 0.3).fillTriangle(x, -6, x, 14, x + dir * 24, 4)
+    }
+    g.fillStyle(0xffe14d, 0.35 + 0.6 * k).fillRect(e.aimX - 1.6, -10, 3.2, 20)
+  },
+  swat: reachMark,
+  repaint: null,
+  copy(g, e, k, _time, world) {
+    const id = e.copy ?? 'chain'
+    const tone = 0.22 + 0.42 * k
+    if (id === 'plunge') {
+      // 起跳时落点就定死了
+      const locked = e.windup - e.actFrame < LEAP_FRAMES
+      g.fillStyle(0xff4a36, locked ? 0.6 : 0.24).fillEllipse(e.aimX, 4, 96 * (0.4 + k * 0.6), 19)
+      if (locked) g.lineStyle(3, 0xffe14d, 0.95).strokeEllipse(e.aimX, 4, 100, 22)
+    } else if (id === 'stab' || id === 'cloud') {
+      // 一口气冲多远
+      const far = id === 'stab' ? copies.stab.reach + 20 : CLOUD_SPEED * world.moves.cloud.active + 46
+      g.fillStyle(0xff4a36, tone).fillTriangle(e.x + e.facing * 18, -4, e.x + e.facing * 18, 12, e.x + e.facing * (18 + far * k), 4)
+    } else if (id === 'spin') g.fillStyle(0xff4a36, tone).fillEllipse(e.x, 4, 260 * (0.4 + 0.6 * k), 22)
+    else {
+      const far = id === 'chain' ? 150 : id === 'smash' ? 205 : 105
+      g.fillStyle(0xff4a36, tone).fillEllipse(e.x + e.facing * (far / 2 - 6), 4, far * k, 20 * k)
+    }
+  },
 }
 
 export function drawWarnings(g: G, world: World, time: number) {

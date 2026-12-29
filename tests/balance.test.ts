@@ -40,6 +40,8 @@ const groups: [string, EnemyKind[]][] = [
   ['莲灯婆护着菇伞童', ['lotus', 'shroom']],
   ['两只墨蝌蚪', ['tadpole', 'tadpole']],
   ['偷油鼠', ['rat']],
+  ['两扇门神', ['guard', 'guard']],
+  ['临摹生', ['copycat']],
 ]
 
 describe('难度', () => {

@@ -3,7 +3,7 @@ import type { Hitbox } from './moves'
 export type AttackId =
   | 'butt' | 'orb' | 'volley' | 'snare' | 'whip' | 'slam' | 'charge' | 'drop' | 'toll' | 'clap' | 'summon'
   | 'peck' | 'dive' | 'riposte' | 'drip' | 'burst' | 'hook' | 'bless' | 'petal' | 'snap' | 'gulp' | 'pearls' | 'surge' | 'mirage'
-  | 'lurk' | 'pilfer' | 'burrow'
+  | 'lurk' | 'pilfer' | 'burrow' | 'shut' | 'swat' | 'repaint' | 'copy'
 
 export interface AttackDef {
   name: string
@@ -141,7 +141,34 @@ export const attacks: Record<AttackId, AttackDef> = {
     name: '钻洞', windup: 40, active: 2, recovery: 0, cooldown: 0, damage: 0, stun: 0, knockX: 0, knockY: 0,
     token: false, box: none,
   },
+  // ---- 双门神：两边夹过来 ----
+  shut: {
+    // 判定比身子矮，跳起来躲得过
+    name: '关门', windup: 46, active: 22, recovery: 40, cooldown: 140, damage: 16, stun: 28, knockX: 3, knockY: -9,
+    token: true, box: { x: -20, y: -80, w: 60, h: 80 },
+  },
+  swat: {
+    name: '劈锏', windup: 34, active: 5, recovery: 38, cooldown: 90, damage: 13, stun: 24, knockX: 8, knockY: -4,
+    token: true, box: { x: 0, y: -104, w: 118, h: 102 },
+  },
+  repaint: {
+    name: '补画', windup: 96, active: 2, recovery: 20, cooldown: 60, damage: 0, stun: 0, knockX: 0, knockY: 0,
+    token: false, box: none,
+  },
+  // ---- 临摹生：抄玩家刚使的一招，判定和收招另算，见 copying.ts ----
+  copy: {
+    name: '抄招', windup: 40, active: 12, recovery: 30, cooldown: 110, damage: 7, stun: 22, knockX: 4, knockY: -5,
+    token: true, box: none,
+  },
 }
+
+/** 关门：两扇各离玩家多远才起手，平时守在多远的地方，每帧最快冲多远，合上时各自离门缝多远，撞晕多久 */
+export const SHUT_NEAR = 90
+export const SHUT_FAR = 230
+export const SHUT_POST = 150
+export const SHUT_SPEED = 11
+export const SHUT_GAP = 32
+export const SHUT_DAZE = 130
 
 /** 潜墨：最多潜行多久、墨包停住多久、蹿出来的判定，以及每帧能追多远、多近就停 */
 export const LURK_CREEP = 90

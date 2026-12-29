@@ -3,9 +3,11 @@ import {
   type AttackId,
 } from './attacks'
 import { brains, holeFor, needy, sizeUp } from './brains'
+import { copySpan, perform, rehearse } from './copying'
 import { enemyDefs, type Enemy } from './enemies'
 import { bless, deflect, inhale, mirage, pinch, reel, selfDestruct, shoot, strike, summon, surge, trample, wave } from './foe-attacks'
 import { approach, clamp, placeBox, type Facing, type Rect } from './geometry'
+import { fallenMate, mateOf, mend, outOfStep, shut, shutBroken, shutTogether } from './guards'
 import { hurtPlayer } from './player'
 import { pour } from './puddles'
 import { RESPAWN_FRAMES } from './state'
@@ -16,10 +18,13 @@ const LOSE_RANGE = 640
 
 export type AttackPhase = 'windup' | 'active' | 'recovery'
 
+/** 这一招的判定和收招各有多长。临摹生抄来的招跟着原招走 */
+const spanOf = (e: Enemy) => e.span ?? attacks[e.act!]
+
 /** 当前出招阶段和进度，画面表现也用它 */
 export function attackPhase(e: Enemy): { phase: AttackPhase; k: number } | null {
   if (!e.act) return null
-  const d = attacks[e.act]
+  const d = spanOf(e)
   if (e.actFrame <= e.windup) return { phase: 'windup', k: e.actFrame / e.windup }
   const t = e.actFrame - e.windup
   if (t <= d.active) return { phase: 'active', k: t / d.active }
@@ -64,7 +69,8 @@ export function stepAi(w: World, e: Enemy) {
   // 关卡锁屏后，场上的小怪都知道玩家在哪
   // 刚变身时小怪把玩家当同伙，Boss 骗不过
   const fooled = w.disguised && !enemyDefs[e.kind].boss
-  const sees = w.aggro && p.dead === 0 && !fooled && (w.locked || dist < (e.alert ? LOSE_RANGE : w.tuning.foe.sight))
+  // 门神的另一扇还躺在地上，人跑远了也要先把它补回来
+  const sees = w.aggro && p.dead === 0 && !fooled && (w.locked || dist < (e.alert ? LOSE_RANGE : w.tuning.foe.sight) || !!fallenMate(w, e))
   if (!sees) {
     e.alert = false
     goHome(e)
@@ -75,6 +81,9 @@ export function stepAi(w: World, e: Enemy) {
     // 刚发现玩家时先愣一下，不会立刻出手
     e.cooldown = Math.max(e.cooldown, 30)
     w.emit({ type: 'alert', enemy: e.id, x: e.x, y: e.y })
+    // 门神一扇醒了，另一扇跟着醒
+    const mate = mateOf(w, e)
+    if (mate && !mate.alert) Object.assign(mate, { alert: true, cooldown: Math.max(mate.cooldown, 30) })
   }
 
   turnTo(e, p.x > e.x ? 1 : -1)
@@ -117,6 +126,12 @@ export function begin(w: World, e: Enemy, id: AttackId) {
   e.act = id
   e.actFrame = 0
   e.windup = Math.max(8, Math.round(attacks[id].windup * w.tuning.foe.windupScale * (e.rage ? 0.84 : 1)))
+  e.span = null
+  if (id === 'copy') {
+    // 没得抄时，使普攻前三棍
+    e.copy = e.memo ?? 'chain'
+    e.span = copySpan(w.moves, e.copy)
+  }
   if (id === 'summon') e.summons++
   if (id === 'bless') e.ally = needy(w, e)?.id ?? 0
   if (id === 'burrow') {
@@ -128,6 +143,8 @@ export function begin(w: World, e: Enemy, id: AttackId) {
   e.struck = false
   e.trampled = []
   e.aimX = w.player.x
+  if (id === 'shut') shutTogether(w, e)
+  if (id === 'repaint') e.facing = (fallenMate(w, e)?.x ?? e.x) >= e.x ? 1 : -1
   w.emit({ type: 'windup', enemy: e.id, attack: id, x: e.x, y: e.y })
 }
 
@@ -151,7 +168,8 @@ export function interrupt(e: Enemy, cooldown: number) {
 
 function runAttack(w: World, e: Enemy) {
   const id = e.act!
-  const d = attacks[id]
+  if (id === 'shut' && outOfStep(w, e)) return
+  const d = spanOf(e)
   const f = ++e.actFrame
   if (f <= e.windup) {
     // 施法途中被近身，立刻改用藤鞭把人抽开
@@ -171,6 +189,12 @@ function runAttack(w: World, e: Enemy) {
       interrupt(e, 0)
       return
     }
+    // 另一扇被打断，门就关不成；地上的轮廓散了，也没什么可补的
+    if ((id === 'shut' && shutBroken(w, e)) || (id === 'repaint' && !fallenMate(w, e))) {
+      interrupt(e, 50)
+      return
+    }
+    if (id === 'copy') rehearse(w, e, f)
     // 搓着手一直盯着玩家，窜出去前才定下方向
     if (id === 'pilfer' && f < e.windup - 6) e.facing = w.player.x > e.x ? 1 : -1
     // 鼓气时一路追着玩家
@@ -272,6 +296,7 @@ function release(w: World, e: Enemy, id: AttackId) {
   else if (id === 'burst') selfDestruct(w, e)
   else if (id === 'bless') bless(w, e)
   else if (id === 'lurk') pour(w, e.x)
+  else if (id === 'repaint') mend(w, e)
   else if (id === 'burrow') {
     // 钻得没影了，偷走的也追不回来
     Object.assign(e, { state: 'dead', deadTimer: RESPAWN_FRAMES, act: null })
@@ -292,7 +317,7 @@ function release(w: World, e: Enemy, id: AttackId) {
 function during(w: World, e: Enemy, id: AttackId, t: number) {
   const d = attacks[id]
   const box = placeBox(d.box, e.x, e.y, e.facing)
-  if (id === 'butt' || id === 'whip' || id === 'riposte' || id === 'snap') strike(w, e, box, d)
+  if (id === 'butt' || id === 'whip' || id === 'riposte' || id === 'snap' || id === 'swat') strike(w, e, box, d)
   else if (id === 'peck') {
     e.walk = e.facing * 11
     strike(w, e, box, d)
@@ -304,6 +329,8 @@ function during(w: World, e: Enemy, id: AttackId, t: number) {
     e.actFrame = e.windup + d.active
     w.emit({ type: 'stab', x: e.x })
   } else if (id === 'lurk') lurk(w, e, t)
+  else if (id === 'shut') shut(w, e, t)
+  else if (id === 'copy') perform(w, e, t)
   else if (id === 'pilfer') {
     e.walk = e.facing * PILFER_SPEED
     pinch(w, e, box)

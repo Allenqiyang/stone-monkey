@@ -1,8 +1,8 @@
-import type Phaser from 'phaser'
+import Phaser from 'phaser'
 import type { Theme } from '../core/gear'
-import { isFormMove, totalFrames, type MoveId } from '../core/moves'
+import { isFormMove, totalFrames, type HeroMove, type MoveDef, type MoveId } from '../core/moves'
 import { DEATH_FRAMES, type World } from '../core/world'
-import { dyed, makePart, PART_SCALE } from './art'
+import { dyed, inkKey, makePart, PART_SCALE } from './art'
 import { easeInOut, joint, lerp, lerpAngle, limb, poly, transform, type G, type V } from './draw'
 import { crouchPose, dodgePose, downPose, fallPose, hurtPose, idlePose, isSwinging, mix, movePose, risePose, stridePose, type Pose } from './poses'
 
@@ -17,6 +17,8 @@ const FLIP_FRAMES = 20
 /** 翻身时的旋转中心高度 */
 const BODY_PIVOT = -42
 const LINE = 0x1c1728
+/** 身后那一侧的肢体 */
+const BACK_LIMBS = ['armB', 'foreB', 'flapB', 'thighB', 'shinB', 'footB']
 
 const TRAIL_COLORS: Partial<Record<MoveId, number>> = {
   light3: 0xff9a3c, light5: 0xff6a35, thrust: 0xffb84a, air3: 0xff9a3c, whirl: 0xff7a2c, launcher: 0x6fdcff, slam: 0xffb03c,
@@ -33,6 +35,63 @@ const pointOnStaff = (s: Pose, offset: number): V => ({
   y: s.staffY + Math.sin(s.staffA) * offset,
 })
 
+/** 平滑地过渡到新姿势。翻滚和转身必须严格跟帧，不能平滑 */
+export function blendPose(from: Pose, to: Pose, t: number): Pose {
+  return { ...mix(from, to, t), staffA: lerpAngle(from.staffA, to.staffA, t), spin: to.spin, turn: to.turn }
+}
+
+/** 挥棍留下的光带。一帧里补几个点，转得再快也不断 */
+export class StaffTrail {
+  private points: (TrailPoint | null)[] = []
+
+  private push(point: TrailPoint | null) {
+    this.points.unshift(point)
+    if (this.points.length > TRAIL_LENGTH) this.points.pop()
+  }
+
+  /** 这一帧没有在挥 */
+  rest() {
+    for (let i = 0; i < TRAIL_SUBSTEPS; i++) this.push(null)
+  }
+
+  sweep(o: { id: HeroMove; def: MoveDef; frame: number; grounded: boolean; from: V; to: V; facing: number; color: number; reach?: number; size?: number }) {
+    const { reach = 1, size = 1 } = o
+    for (let i = 1; i <= TRAIL_SUBSTEPS; i++) {
+      const t = i / TRAIL_SUBSTEPS
+      const f = o.frame - 1 + t
+      if (!isSwinging(o.id, o.def, f)) {
+        this.push(null)
+        continue
+      }
+      const s = movePose(o.id, o.def, f, o.grounded)
+      const [x, y] = [lerp(o.from.x, o.to.x, t), lerp(o.from.y, o.to.y, t)]
+      const at = transform(0, 0, o.facing, s.spin, s.turn, BODY_PIVOT)
+      const place = (offset: number): V => {
+        const n = pointOnStaff(s, offset)
+        const q = at(n.x, n.y)
+        return { x: x + q.x * size, y: y + q.y * size }
+      }
+      this.push({ tip: place((s.staffLen / 2) * reach), inner: place(s.staffLen * 0.08), color: o.color })
+    }
+  }
+
+  /** 靠近棍尖的一侧更亮，越旧越淡。edge 是最外面那道细线的颜色 */
+  draw(g: G, edge = 0xfff6d6) {
+    const bands = [[0, 0.45, 0.1], [0.45, 0.78, 0.26], [0.78, 1, 0.6]]
+    const { points } = this
+    for (let i = 0; i < points.length - 1; i++) {
+      const a = points[i]
+      const b = points[i + 1]
+      if (!a || !b) continue
+      const fade = (1 - i / points.length) ** 1.4
+      const on = (q: TrailPoint, t: number): V => ({ x: lerp(q.inner.x, q.tip.x, t), y: lerp(q.inner.y, q.tip.y, t) })
+      for (const [from, to, alpha] of bands) poly(g, [on(a, to), on(b, to), on(b, from), on(a, from)], a.color, alpha * fade)
+      g.lineStyle(1 + 4 * fade, edge, 0.95 * fade)
+      g.lineBetween(a.tip.x, a.tip.y, b.tip.x, b.tip.y)
+    }
+  }
+}
+
 /** 尾巴的一串节点，越往尖上卷得越弯 */
 function tailCurve(hip: V, vx: number, vy: number, time: number, link = 6.5): V[] {
   const points: V[] = [{ x: hip.x - 6, y: hip.y }]
@@ -44,6 +103,11 @@ function tailCurve(hip: V, vx: number, vy: number, time: number, link = 6.5): V[
   }
   return points
 }
+
+/** 尾巴的描边、毛色、尾尖和反光 */
+type TailTones = [line: number, fur: number, tip: number, shine: number]
+const FUR_TAIL: TailTones = [LINE, 0x7c8a98, 0xffc04d, 0xc3d0da]
+const INK_TAIL: TailTones = [0x1e192d, 0x7a729e, 0xd8d2ee, 0xd8d2ee]
 
 /** 变身之后围巾系在哪、尾巴从哪露出来 */
 export interface Disguise {
@@ -58,8 +122,10 @@ export class MonkeyPuppet {
   private tail: G
   private img: Record<string, Img> = {}
   private images: Img[] = []
+  private tailTones = FUR_TAIL
 
-  constructor(scene: Phaser.Scene) {
+  /** inked 是临摹生：同一副骨架洗成淡墨，脸上贴张纸面具 */
+  constructor(scene: Phaser.Scene, inked = false) {
     this.tail = scene.add.graphics()
     this.inner = scene.add.container(0, -BODY_PIVOT, [this.tail])
     this.root = scene.add.container(0, 0, [this.inner])
@@ -76,13 +142,27 @@ export class MonkeyPuppet {
       this.img[name] = image
       this.images.push(image)
       this.inner.add(image)
+      if (inked) image.setTexture(inkKey(key))
     }
     // 后侧肢体压暗，拉开前后层次
-    for (const name of ['armB', 'foreB', 'flapB', 'thighB', 'shinB', 'footB']) this.img[name].setTint(0x9a93b8)
+    for (const name of BACK_LIMBS) this.img[name].setTint(0x9a93b8)
+    if (!inked) return
+    this.tailTones = INK_TAIL
+    const mask = makePart(scene, 'paperMask')
+    this.img.mask = mask
+    this.images.push(mask)
+    // 贴在脸上，棍子和前手仍从面具前面过
+    this.inner.addAt(mask, this.inner.getIndex(this.img.shout) + 1)
   }
 
   tint(color: number) {
     for (const image of this.images) image.setTint(color)
+  }
+
+  /** 前后肢体分两种深浅上色；fill 是受击时整个闪白 */
+  paint(light: number, dark: number, fill: boolean) {
+    const mode = fill ? Phaser.TintModes.FILL : Phaser.TintModes.MULTIPLY
+    for (const [name, image] of Object.entries(this.img)) image.setTint(BACK_LIMBS.includes(name) ? dark : light).setTintMode(mode)
   }
 
   /** 换上装备后的外观：衣甲改衣色，兵器改棍箍 */
@@ -118,6 +198,7 @@ export class MonkeyPuppet {
     this.place('shout', { x: neck.x, y: neck.y - 1 }, nod)
     this.img.head.setVisible(!motion.shout)
     this.img.shout.setVisible(motion.shout)
+    if (this.img.mask) this.place('mask', { x: neck.x, y: neck.y - 1 }, nod + Math.sin(time * 0.05) * 0.04)
 
     const half = s.staffLen / 2
     const a = pointOnStaff(s, -half + 8)
@@ -159,14 +240,14 @@ export class MonkeyPuppet {
     const g = this.tail
     g.clear()
     const points = tailCurve(hip, vx, vy, time)
-    paintTail(g, points)
+    paintTail(g, points, this.tailTones)
   }
 }
 
-function paintTail(g: G, points: V[]) {
-  for (let i = 1; i < points.length; i++) limb(g, points[i - 1], points[i], 10.4 - i * 0.35, LINE)
-  for (let i = 1; i < points.length; i++) limb(g, points[i - 1], points[i], 7 - i * 0.35, i > 7 ? 0xffc04d : 0x7c8a98)
-  for (let i = 1; i < 8; i++) limb(g, { x: points[i - 1].x, y: points[i - 1].y - 1.4 }, { x: points[i].x, y: points[i].y - 1.4 }, 2, 0xc3d0da, 0.7)
+function paintTail(g: G, points: V[], [line, fur, tip, shine] = FUR_TAIL) {
+  for (let i = 1; i < points.length; i++) limb(g, points[i - 1], points[i], 10.4 - i * 0.35, line)
+  for (let i = 1; i < points.length; i++) limb(g, points[i - 1], points[i], 7 - i * 0.35, i > 7 ? tip : fur)
+  for (let i = 1; i < 8; i++) limb(g, { x: points[i - 1].x, y: points[i - 1].y - 1.4 }, { x: points[i].x, y: points[i].y - 1.4 }, 2, shine, 0.7)
 }
 
 export class MonkeyRig {
@@ -176,7 +257,7 @@ export class MonkeyRig {
   private squash = 0
   private flip = 0
   private scarf: (V & { px: number; py: number })[] = []
-  private trail: (TrailPoint | null)[] = []
+  private trail = new StaffTrail()
   private time = 0
   private last = { x: 0, y: 0 }
   private shout = false
@@ -222,8 +303,8 @@ export class MonkeyRig {
     if (this.disguise) {
       this.flip = 0
       this.shout = false
-      this.blend(idlePose(this.time), 0.5)
-      for (let i = 0; i < TRAIL_SUBSTEPS; i++) this.pushTrail(null)
+      this.pose = blendPose(this.pose, idlePose(this.time), 0.5)
+      this.trail.rest()
     } else if (p.dead > 0 || p.hurt > 0 || p.dodge > 0) {
       this.flip = 0
       this.shout = p.dodge === 0
@@ -231,27 +312,15 @@ export class MonkeyRig {
         p.dead > 0 ? downPose(fallen)
           : p.hurt > 0 ? hurtPose(this.hurtFrames / (this.hurtFrames + p.hurt), !p.grounded)
             : dodgePose(p.dodge / world.tuning.dodge.frames, p.dodgeDir === p.facing)
-      this.blend(target, 0.6)
-      for (let i = 0; i < TRAIL_SUBSTEPS; i++) this.pushTrail(null)
+      this.pose = blendPose(this.pose, target, 0.6)
+      this.trail.rest()
     } else if (p.move && !isFormMove(p.move)) {
       this.flip = 0
       const id = p.move
       const def = world.moves[id]
       this.shout = p.moveFrame > def.startup * 0.6 && p.moveFrame <= def.startup + def.active + 5
-      this.blend(movePose(id, def, Math.min(p.moveFrame, totalFrames(def)), p.grounded), Math.min(1, 0.45 + p.moveFrame * 0.2))
-      for (let i = 1; i <= TRAIL_SUBSTEPS; i++) {
-        const t = i / TRAIL_SUBSTEPS
-        const f = p.moveFrame - 1 + t
-        if (!isSwinging(id, def, f)) {
-          this.pushTrail(null)
-          continue
-        }
-        const sub = movePose(id, def, f, p.grounded)
-        const at = transform(lerp(this.last.x, p.x, t), lerp(this.last.y, p.y, t), p.facing, sub.spin, sub.turn, BODY_PIVOT)
-        const tip = pointOnStaff(sub, (sub.staffLen / 2) * this.reach)
-        const inner = pointOnStaff(sub, sub.staffLen * 0.08)
-        this.pushTrail({ tip: at(tip.x, tip.y), inner: at(inner.x, inner.y), color: TRAIL_COLORS[id] ?? 0xffc860 })
-      }
+      this.pose = blendPose(this.pose, movePose(id, def, Math.min(p.moveFrame, totalFrames(def)), p.grounded), Math.min(1, 0.45 + p.moveFrame * 0.2))
+      this.trail.sweep({ id, def, frame: p.moveFrame, grounded: p.grounded, from: this.last, to: p, facing: p.facing, color: TRAIL_COLORS[id] ?? 0xffc860, reach: this.reach })
     } else {
       this.shout = false
       const speed = Math.abs(p.vx)
@@ -262,27 +331,13 @@ export class MonkeyRig {
         target = stridePose(this.stride, p.running)
       } else target = idlePose(this.time)
       if (p.grounded && this.squash > 0) target = mix(target, crouchPose, Math.min(1, this.squash / 6))
-      this.blend(target, 0.36)
+      this.pose = blendPose(this.pose, target, 0.36)
       this.pose.turn = 0
       this.pose.spin = this.flip > 0 ? Math.PI * 2 * easeInOut(1 - this.flip / FLIP_FRAMES) : 0
-      for (let i = 0; i < TRAIL_SUBSTEPS; i++) this.pushTrail(null)
+      this.trail.rest()
     }
     this.last = { x: p.x, y: p.y }
     this.tickScarf(p.x, p.y, p.facing, p.vx)
-  }
-
-  private blend(target: Pose, t: number) {
-    const angle = lerpAngle(this.pose.staffA, target.staffA, t)
-    this.pose = mix(this.pose, target, t)
-    this.pose.staffA = angle
-    // 翻滚和转身必须严格跟帧，不能平滑
-    this.pose.spin = target.spin
-    this.pose.turn = target.turn
-  }
-
-  private pushTrail(point: TrailPoint | null) {
-    this.trail.unshift(point)
-    if (this.trail.length > TRAIL_LENGTH) this.trail.pop()
   }
 
   private scarfRoot(x: number, y: number, facing: number): V {
@@ -330,19 +385,8 @@ export class MonkeyRig {
     }
   }
 
-  /** 挥棍光带：靠近棍尖的一侧更亮，越旧越淡 */
   drawTrail(g: G) {
-    const bands = [[0, 0.45, 0.1], [0.45, 0.78, 0.26], [0.78, 1, 0.6]]
-    for (let i = 0; i < this.trail.length - 1; i++) {
-      const a = this.trail[i]
-      const b = this.trail[i + 1]
-      if (!a || !b) continue
-      const fade = (1 - i / this.trail.length) ** 1.4
-      const on = (q: TrailPoint, t: number): V => ({ x: lerp(q.inner.x, q.tip.x, t), y: lerp(q.inner.y, q.tip.y, t) })
-      for (const [from, to, alpha] of bands) poly(g, [on(a, to), on(b, to), on(b, from), on(a, from)], a.color, alpha * fade)
-      g.lineStyle(1 + 4 * fade, 0xfff6d6, 0.95 * fade)
-      g.lineBetween(a.tip.x, a.tip.y, b.tip.x, b.tip.y)
-    }
+    this.trail.draw(g)
   }
 
   draw(x: number, y: number, facing: number, vx: number, vy: number) {

@@ -33,6 +33,8 @@ export const enemyLooks: Record<EnemyKind, EnemyLook> = {
   },
   tadpole: { debris: [0x5b5678, 0x2f2b45, 0xcfc8d8], escape: 0x6a6494 },
   rat: { debris: [0xc9a890, 0x8a6f64, 0xffc060], crest: 6 },
+  guard: { debris: [0xfbf0d6, 0xd8432f, 0x3a9a74, 0xf7bd3e], crest: 10 },
+  copycat: { debris: [0x5b5678, 0x2f2b45, 0xfbf3e0], crest: 8 },
 }
 
 /** 每种飞行物的贴图与拖尾颜色 */

@@ -97,14 +97,15 @@ describe('楼层', () => {
         for (const wave of section.waves) {
           expect(wave.length).toBeGreaterThan(0)
           expect(wave.length).toBeLessThanOrEqual(5)
-          expect(wave.filter((s) => s.kind === 'brute' || s.kind === 'catfish').length).toBeLessThanOrEqual(1)
+          // 大块头一波里只出一个，成对的门神算一个
+          expect(wave.filter((s) => ['brute', 'catfish'].includes(s.kind)).length + wave.filter((s) => s.kind === 'guard').length / 2).toBeLessThanOrEqual(1)
           if (wave.some((s) => s.kind === 'lotus')) expect(wave.length).toBeGreaterThan(1)
           for (const s of wave) {
             met.add(s.kind)
             expect(s.x).toBeGreaterThan(60)
             expect(s.x).toBeLessThan(stage.width - 60)
             if (s.y) expect(stage.platforms.some((f) => f.y === s.y && s.x > f.x && s.x < f.x + f.w)).toBe(true)
-            if (depth < 4) expect(['brute', 'catfish', 'lotus']).not.toContain(s.kind)
+            if (depth < 4) expect(['brute', 'catfish', 'lotus', 'guard', 'copycat']).not.toContain(s.kind)
           }
         }
         for (const f of stage.platforms) {

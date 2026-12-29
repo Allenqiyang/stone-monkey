@@ -80,6 +80,9 @@ const defs = `<defs>${[
   grad('inkBelly', '#fbf7ff', '#cfc6de', '#978dae'),
   grad('mouse', '#e6cdb8', '#b08c78', '#6a4d42'),
   grad('mouseD', '#a5826f', '#543c34'),
+  // 门神的袍子和飘带，红的一扇和绿的一扇正好对调
+  grad('door', '#ff9472', '#d8432f', '#8c2024'),
+  grad('sash', '#a6e6c0', '#3a9a74', '#195745'),
   '<radialGradient id="glow"><stop offset="0" stop-color="#fff7c9"/><stop offset=".45" stop-color="#ffb52e"/><stop offset="1" stop-color="#ffb52e" stop-opacity="0"/></radialGradient>',
   '<radialGradient id="eyeG"><stop offset="0" stop-color="#ffffff"/><stop offset=".5" stop-color="#8dfff0"/><stop offset="1" stop-color="#2ad1c4" stop-opacity="0"/></radialGradient>',
 ].join('')}</defs>`
@@ -90,6 +93,8 @@ const p = (d: string, fill: string, extra = '') =>
 const shade = (d: string, color: string, opacity = 1) => `<path d="${d}" fill="${color}" fill-opacity="${opacity}"/>`
 const line = (d: string, color: string, width: number, opacity = 1) =>
   `<path d="${d}" fill="none" stroke="${color}" stroke-width="${width}" stroke-opacity="${opacity}"/>`
+/** 剪纸的白边：先描一圈纸，再往上画。外面收一道细线，浅色墙上也看得清 */
+const cut = (d: string) => `<path d="${d}" fill="#fbf0d6" stroke="${LINE}" stroke-width="7.4"/><path d="${d}" fill="#fbf0d6" stroke="#fbf0d6" stroke-width="5"/>`
 const eye = (cx: number, cy: number, r: number, color: string) => `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${color}"/>`
 
 const monkeyFace = (mouth: string, brow: string) => `
@@ -549,6 +554,87 @@ export const parts: Record<string, Part> = {
       ${p('M0,-4 C-9,-9 -4,-16 -1,-26 C2,-19 9,-14 5,-7 C4,-5 2,-4 0,-4Z', 'ember', 'stroke-width="1.4"')}${shade('M0,-5 C-4,-8 -2,-12 0,-16 C2,-12 4,-9 2,-6Z', '#fff6c8')}
       ${p('M-14,-4 L14,-4 C13,4 7,8 0,8 C-7,8 -13,4 -14,-4Z', 'mirror')}${line('M-10,-1 C-8,3 -5,5 -1,5.6', '#fff2c4', 1.8, 0.8)}
       ${p('M-6,8 L6,8 L8,12 L-8,12Z', 'mirror', 'stroke-width="1.3"')}`,
+  },
+
+  // ---- 双门神：年画上剪下来的，每一片外面都留着一圈白纸边 ----
+  guardFlag: {
+    box: [-34, -46, 46, 54],
+    body: `
+      ${cut('M0,2 L-20,-38 L-28,-14 Z')}${p('M0,2 L-20,-38 L-28,-14 Z', 'sash', 'stroke-width="1.5"')}
+      ${line('M-3,-6 L-20,-31 M-7,-6 L-23,-17', '#fff0c4', 1.5, 0.85)}${line('M3,6 L-23,-43', LINE, 3.4)}${line('M3,6 L-23,-43', '#f7bd3e', 1.7)}`,
+  },
+  guardBoot: {
+    box: [-14, -12, 34, 26],
+    body: `${cut('M-7,-7 L6,-7 L7,1 C13,1 15,5 13,8 L-8,8Z')}${p('M-7,-7 L6,-7 L7,1 C13,1 15,5 13,8 L-8,8Z', '#3b3450')}${line('M-7,6 L13,6', '#fff0cf', 1.8)}${line('M-6,-3 L6,-3', '#f7bd3e', 2)}`,
+  },
+  guardBody: {
+    box: [-44, -74, 88, 88],
+    body: `
+      ${cut('M-20,-62 C-33,-62 -37,-50 -32,-39 L-27,-23 L-35,1 C-20,8 20,8 35,1 L27,-23 L32,-39 C37,-50 33,-62 20,-62Z')}
+      ${p('M-20,-62 C-33,-62 -37,-50 -32,-39 L-27,-23 L-35,1 C-20,8 20,8 35,1 L27,-23 L32,-39 C37,-50 33,-62 20,-62Z', 'door')}
+      ${shade('M-20,-62 C-33,-62 -37,-50 -32,-39 L-27,-23 L-35,1 C-28,4 -20,5.4 -12,6 L-14,-23 L-18,-42Z', '#3a0d1c', 0.32)}
+      ${line('M-24,-12 Q-19,-7 -14,-12 M-28,-4 Q-23,1 -18,-4 M14,-12 Q19,-7 24,-12 M18,-4 Q23,1 28,-4 M-31,-12 Q-28,-8 -24,-12 M24,-12 Q28,-8 31,-12', '#ffd98a', 1.5, 0.9)}
+      ${p('M-10,-20 L10,-20 L13,3 L0,11 L-13,3Z', 'sash', 'stroke-width="1.5"')}${line('M-6,-12 L6,-12 M-8,-4 L8,-4 M0,-18 L0,7', '#fff0c4', 1.3, 0.75)}
+      ${p('M-36,-52 C-38,-62 -28,-68 -18,-63 C-14,-56 -20,-46 -29,-45 C-33,-46 -35,-48 -36,-52Z', 'gold', 'stroke-width="1.5"')}${p('M36,-52 C38,-62 28,-68 18,-63 C14,-56 20,-46 29,-45 C33,-46 35,-48 36,-52Z', 'gold', 'stroke-width="1.5"')}
+      ${line('M-33,-54 C-29,-58 -24,-58 -21,-55 M33,-54 C29,-58 24,-58 21,-55', '#8f5210', 1.5)}
+      <circle cx="-10" cy="-44" r="7.4" fill="url(#gold)" stroke="${LINE}" stroke-width="1.5"/><circle cx="10" cy="-44" r="7.4" fill="url(#gold)" stroke="${LINE}" stroke-width="1.5"/>
+      ${eye(-11, -45.6, 2.8, '#fff6d8')}${eye(9, -45.6, 2.8, '#fff6d8')}
+      ${p('M-29,-31 C-12,-24 12,-24 29,-31 L30,-21 C12,-14 -12,-14 -30,-21Z', 'gold', 'stroke-width="1.5"')}
+      <circle cx="0" cy="-22" r="7.6" fill="url(#door)" stroke="${LINE}" stroke-width="1.6"/>${line('M-3.4,-24 L-1.4,-23 M3.4,-24 L1.4,-23 M-3,-19 Q0,-17 3,-19', '#fff0c4', 1.6)}`,
+  },
+  guardHead: {
+    box: [-40, -62, 80, 92],
+    body: `
+      ${cut('M-15,-10 C-22,6 -14,20 0,26 C14,20 22,6 15,-10 L20,-26 L33,-42 L18,-36 C16,-44 9,-48 4,-49 L0,-56 L-4,-49 C-9,-48 -16,-44 -18,-36 L-33,-42 L-20,-26Z')}
+      ${p('M-19,-24 L-34,-43 C-26,-42 -20,-38 -15,-33Z', 'sash', 'stroke-width="1.5"')}${p('M19,-24 L34,-43 C26,-42 20,-38 15,-33Z', 'sash', 'stroke-width="1.5"')}
+      ${p('M-15,-29 C-18,-12 -12,2 0,4 C12,2 18,-12 15,-29Z', '#ffd9b4')}
+      ${shade('M-15,-29 C-18,-12 -12,2 0,4 C-8,-2 -11,-14 -9,-29Z', '#b8563a', 0.35)}
+      <circle cx="-9" cy="-9" r="4.4" fill="#f06a50" fill-opacity=".75"/><circle cx="10" cy="-9" r="4.4" fill="#f06a50" fill-opacity=".75"/>
+      <ellipse cx="-6" cy="-17" rx="4.8" ry="4.4" fill="#fff" stroke="${LINE}" stroke-width="1.5"/><ellipse cx="8" cy="-17" rx="4.8" ry="4.4" fill="#fff" stroke="${LINE}" stroke-width="1.5"/>
+      ${eye(-4.6, -16.6, 2.4, '#241433')}${eye(9.4, -16.6, 2.4, '#241433')}
+      ${line('M-12,-24.6 L-2,-21 M14,-24.6 L4,-21', LINE, 3.6)}${line('M1,-15 L0,-9 L3.4,-8.6', LINE, 1.5)}
+      ${p('M-16,-13 C-20,4 -14,18 0,25 C14,18 20,4 16,-13 C13,-4 8,-2.6 3,-5 L0,-3.4 L-3,-5 C-8,-2.6 -13,-4 -16,-13Z', '#4a4260', 'stroke-width="1.5"')}
+      ${line('M-10,2 C-10,9 -7,14 -4,18 M-3,3 L-1.6,18 M4,3 L3.4,18 M10,2 C10,9 8,14 5,17', '#8d84ae', 1.4, 0.8)}${line('M-3.4,-0.6 Q0.6,1.8 4.6,-0.6', '#ff8a70', 2)}
+      ${p('M-19,-25 C-20,-42 -9,-48 0,-49 C9,-48 20,-42 19,-25 C8,-32 -8,-32 -19,-25Z', 'gold')}
+      ${line('M-14,-31 C-6,-36 6,-36 14,-31', '#8f5210', 1.7)}${line('M-10,-41 C-6,-45 -2,-46 2,-46', '#fffbe0', 2, 0.85)}
+      ${p('M0,-44 L4.4,-38.6 L0,-33 L-4.4,-38.6Z', 'door', 'stroke-width="1.3"')}<circle cx="0" cy="-53" r="5" fill="url(#door)" stroke="${LINE}" stroke-width="1.5"/>`,
+  },
+  guardArm: {
+    box: [-14, -14, 32, 50],
+    body: `
+      ${cut('M-7,-7 C-11,6 -9,17 -4,23 L8,22 C12,12 11,0 7,-8Z')}${p('M-7,-7 C-11,6 -9,17 -4,23 L8,22 C12,12 11,0 7,-8Z', 'door')}
+      ${p('M-5.6,17 L9.4,16 L8.6,23.6 L-3.6,24.6Z', 'gold', 'stroke-width="1.3"')}${line('M-6,2 C-2,6 4,6 8,2', '#ffd98a', 1.5, 0.9)}
+      <circle cx="2.4" cy="28" r="5.4" fill="#ffd9b4" stroke="${LINE}" stroke-width="1.5"/>`,
+  },
+  /** 锏：四棱的铁鞭，握把是原点，朝右伸 */
+  guardMace: {
+    box: [-18, -10, 88, 20],
+    body: `
+      ${cut('M-11,-2.4 L4,-2.4 L4,-6 L8,-6 L8,-3.4 L58,-2.6 L62,0 L58,2.6 L8,3.4 L8,6 L4,6 L4,2.4 L-11,2.4Z')}
+      ${p('M-11,-2.4 L4,-2.4 L4,2.4 L-11,2.4Z', 'leather', 'stroke-width="1.3"')}${p('M8,-3.6 L58,-2.8 L62.6,0 L58,2.8 L8,3.6Z', 'gold', 'stroke-width="1.4"')}
+      ${line('M10,0 L58,0', '#fffbe0', 1.3, 0.9)}${line('M20,-3 L20,3 M32,-3 L32,3 M44,-3 L44,3', '#8f5210', 1.6)}${p('M4,-6.4 L8.4,-6.4 L8.4,6.4 L4,6.4Z', 'gold', 'stroke-width="1.3"')}`,
+  },
+
+  // ---- 临摹生：身子借石猴的，另贴一张画歪了的纸面具 ----
+  paperMask: {
+    box: [-32, -44, 62, 56],
+    body: `
+      ${line('M-3,-13 L-17,-11 M-3,-10 L-16,-6', '#8f86a8', 1.6)}
+      ${p('M-4,-30 L25,-33 L27,3 L10,5.4 L-3,3.4 L-5,-14Z', '#fbf3e0', 'stroke-width="1.8"')}
+      ${shade('M-4,-30 L3,-30.8 L2,4 L-3,3.4 L-5,-14Z', '#a89878', 0.35)}${shade('M25,-33 L27,3 L21,3.6 L23.4,-14Z', '#ffffff', 0.8)}
+      ${line('M-2.6,-25 C6,-29 16,-22 25,-27', '#d8503c', 4)}
+      ${line('M1.6,-20.4 L9,-17.4 M25,-21.6 L16,-19.4', LINE, 2.6)}
+      <circle cx="6" cy="-11.6" r="4.6" fill="#fff" stroke="${LINE}" stroke-width="1.7"/><circle cx="19.6" cy="-13.6" r="3.2" fill="#fff" stroke="${LINE}" stroke-width="1.7"/>
+      ${eye(7.4, -10.4, 1.9, LINE)}${eye(18.6, -13.4, 1.5, LINE)}
+      <circle cx="3" cy="-4" r="2.7" fill="#f08a78" fill-opacity=".8"/><circle cx="23" cy="-6" r="2.4" fill="#f08a78" fill-opacity=".8"/>
+      ${line('M8,-1.6 Q11,2 14,-1.4 Q17.4,-4.4 21,-0.4', LINE, 2)}`,
+  },
+  /** 举起来的画稿，字另外写上去 */
+  draft: {
+    box: [-30, -34, 60, 68],
+    body: `
+      ${p('M-22,-24 L22,-24 L21,24 L-21,24Z', '#fbf3e0', 'stroke-width="1.8"')}${shade('M-22,-24 L22,-24 L21.8,-18 L-21.8,-18Z', '#a89878', 0.35)}
+      ${p('M-26,-29 L26,-29 L26,-23 L-26,-23Z', 'wood', 'stroke-width="1.6"')}${p('M-26,23 L26,23 L26,29 L-26,29Z', 'wood', 'stroke-width="1.6"')}`,
   },
 
   // ---- 拖锚鲶：拖着沉船铁锚的纤夫 ----
@@ -1089,6 +1175,23 @@ const recolor = (text: string, colors: Record<string, [string, string, string]>)
 const outfit = { armor: ['torso', 'flap', 'upperArm'], weapon: ['hoop'] }
 export const dyed = (key: string, theme: Theme | undefined) => (theme ? `${key}@${theme}` : key)
 
+/** 整张图洗成淡墨：不管原来什么颜色，都按明暗换成墨色的深浅 */
+const washed = (svg: string) => svg.replace(/#[0-9a-f]{6}\b/gi, (c) => {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16))
+  const k = Math.min(1, ((r * 0.3 + g * 0.59 + b * 0.11) / 255) ** 0.9)
+  // 描边仍是浓墨，身子一律提亮，不然出手前的泛红看不见
+  const tone = (dark: number, mid: number, light: number) => Math.round(k < 0.14 ? dark : k < 0.55 ? mid - (0.55 - k) * 90 : mid + ((k - 0.55) / 0.45) * (light - mid))
+  return `#${[tone(30, 122, 240), tone(25, 114, 235), tone(45, 158, 248)].map((v) => v.toString(16).padStart(2, '0')).join('')}`
+})
+/** 临摹生用到的石猴零件 */
+const inked = ['head', 'headShout', 'torso', 'flap', 'upperArm', 'forearm', 'thigh', 'shin', 'foot', 'shaft', 'hoop']
+/** 绿的那扇门神 */
+const jade = { door: ['#a6e6c0', '#3a9a74', '#195745'], sash: ['#ff9472', '#d8432f', '#8c2024'] } satisfies Record<string, [string, string, string]>
+const guardParts = ['guardFlag', 'guardBody', 'guardHead', 'guardArm']
+/** 同一个零件的另一种颜色 */
+export const inkKey = (key: string) => `${key}@ink`
+export const jadeKey = (key: string) => (guardParts.includes(key) ? `${key}@jade` : key)
+
 const gearDefs = (theme: Theme) => `<defs>${grad('gearMain', ...tones[theme].main)}${grad('gearAccent', ...tones[theme].accent)}</defs>`
 const gearPart = (slot: Slot, theme: Theme): Part => ({ box: gearBox, body: gearDefs(theme) + gearBody(slot, theme) })
 export const gearKey = (slot: Slot, theme: Theme) => `gear-${slot}-${theme}`
@@ -1134,6 +1237,8 @@ const sheet = (): Record<string, Part> => ({
 /** 每张贴图的 SVG 源码，含换装后的配色版本和装备图标 */
 function sources(scale = 1): Record<string, string> {
   const out = Object.fromEntries(Object.entries(sheet()).map(([key, part]) => [key, svgText(part, scale)]))
+  for (const key of inked) out[inkKey(key)] = washed(out[key])
+  for (const key of guardParts) out[jadeKey(key)] = recolor(out[key], jade)
   for (const theme of themes) {
     for (const key of outfit.armor) out[dyed(key, theme)] = recolor(out[key], { coat: tones[theme].main })
     for (const key of outfit.weapon) out[dyed(key, theme)] = recolor(out[key], { gold: tones[theme].main })

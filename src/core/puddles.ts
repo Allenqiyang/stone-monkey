@@ -57,13 +57,18 @@ export function pound(w: World, x: number, reach: number, swat = reach) {
     daze(w, e, SWAT_DAZE)
     w.emit({ type: 'swatted', enemy: e.id, x: e.x })
   }
-  const wet = w.puddles.filter((n) => Math.abs(n.x - x) <= reach)
-  if (wet.length === 0) return
-  w.puddles = w.puddles.filter((n) => !wet.includes(n))
-  for (const n of wet) {
-    w.emit({ type: 'splash', x: n.x })
+  for (const n of scour(w, x, reach)) {
     sweep(w, { x: n.x - SPLASH_REACH, y: -90, w: SPLASH_REACH * 2, h: 96 }, n.x, { damage: SPLASH_DAMAGE, knockX: 3, knockY: -10 }, 'slam')
   }
+}
+
+/** 把 reach 以内的墨溅干净，返回溅掉的那几洼 */
+export function scour(w: World, x: number, reach: number) {
+  const wet = w.puddles.filter((n) => Math.abs(n.x - x) <= reach)
+  if (wet.length === 0) return wet
+  w.puddles = w.puddles.filter((n) => !wet.includes(n))
+  for (const n of wet) w.emit({ type: 'splash', x: n.x })
+  return wet
 }
 
 export function stepPuddles(w: World) {

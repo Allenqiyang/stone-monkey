@@ -86,17 +86,19 @@ const MAX_WAVE = 5
 /** 用一波的预算凑出一队妖怪 */
 function squad(depth: number, budget: number, roll: () => number, only?: EnemyKind[]): EnemyKind[] {
   const out: EnemyKind[] = []
-  const count = (kind: EnemyKind) => out.filter((k) => k === kind).length
+  const size = (m: Member) => (m.pair ? 2 : 1)
+  const count = (m: Member) => out.filter((k) => k === m.kind).length / size(m)
   for (let left = budget; out.length < MAX_WAVE; ) {
     const fits = roster.filter((m) => {
-      if (m.from > depth || m.cost > left + 0.3 || count(m.kind) >= m.most) return false
+      if (m.from > depth || m.cost > left + 0.3 || count(m) >= m.most || out.length + size(m) > MAX_WAVE) return false
       if (only) return only.includes(m.kind)
       if (m.heavy && out.some((k) => enemyDefs[k].squad?.heavy)) return false
       return !m.escort || out.length > 0
     })
     if (fits.length === 0) break
     const next = pickFrom(fits, roll)
-    out.push(next.kind)
+    // 成对的紧挨着排，摆位置时正好一左一右
+    for (let i = 0; i < size(next); i++) out.push(next.kind)
     left -= next.cost
   }
   return out.length > 0 ? out : ['shroom']

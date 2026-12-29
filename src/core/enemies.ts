@@ -1,8 +1,9 @@
 import type { AttackId } from './attacks'
+import type { CopyId } from './copying'
 import type { DropRule } from './gear'
 import type { Hitbox } from './moves'
 
-export type EnemyKind = 'dummy' | 'shroom' | 'jar' | 'vine' | 'brute' | 'bell' | 'heron' | 'puffer' | 'catfish' | 'lotus' | 'clam' | 'tadpole' | 'rat'
+export type EnemyKind = 'dummy' | 'shroom' | 'jar' | 'vine' | 'brute' | 'bell' | 'heron' | 'puffer' | 'catfish' | 'lotus' | 'clam' | 'tadpole' | 'rat' | 'guard' | 'copycat'
 
 export interface EnemyDef {
   name: string
@@ -42,6 +43,8 @@ export interface SquadRule {
   meek?: boolean
   /** 要有同伙可照应，不会单独出现 */
   escort?: boolean
+  /** 成对出场：cost 是一对的价钱，占两个位置，most 也按对数算 */
+  pair?: boolean
 }
 
 /** 加一种敌人：数据写在这里，招式在 attacks.ts，脾气在 brains.ts，长相在 render/enemy.ts 和 render/looks.ts。漏了哪处都过不了类型检查 */
@@ -97,9 +100,18 @@ export const enemyDefs: Record<EnemyKind, EnemyDef> = {
     name: '偷油鼠', hp: 170, weight: 0.85, xp: 40, speed: 3.4, poise: 0, turnFrames: 0, body: { x: -26, y: -60, w: 52, h: 60 },
     bounty: 4, squad: { cost: 1.8, from: 8, most: 1, meek: true },
   },
+  guard: {
+    name: '门神', hp: 330, weight: 1.2, xp: 48, speed: 1.5, poise: 60, turnFrames: 22, body: { x: -32, y: -112, w: 64, h: 112 },
+    bounty: 4, squad: { cost: 4.4, from: 10, most: 1, heavy: true, meek: true, pair: true },
+  },
+  copycat: {
+    name: '临摹生', hp: 420, weight: 1, xp: 70, speed: 3.2, poise: 70, turnFrames: 8, body: { x: -20, y: -82, w: 40, h: 82 },
+    bounty: 6, squad: { cost: 2.6, from: 12, most: 1, meek: true },
+  },
 }
 
-export type EnemyState = 'idle' | 'stun' | 'down' | 'dead'
+/** flat 是门神倒下后剩的那圈白描轮廓：打不到，也还不算倒下 */
+export type EnemyState = 'idle' | 'stun' | 'down' | 'flat' | 'dead'
 
 /** 妖将的词条：疾、甲、爆、分 */
 export type Affix = 'swift' | 'shell' | 'blast' | 'split'
@@ -187,6 +199,17 @@ export interface Enemy {
   /** 偷油鼠：正往哪一洼墨里钻，0 是自己掏洞；以及被堵在场边多少帧了 */
   hole: number
   cornered: number
+  /** 门神：另一扇的编号；自己成了轮廓的话还能留多少帧；以及补没补过 */
+  mate: number
+  outline: number
+  mended: boolean
+  /** 临摹生：刚看来的一招和多久后忘掉、正抄着的一招、多久之内不会再傻眼 */
+  memo: CopyId | null
+  memoLeft: number
+  copy: CopyId | null
+  wise: number
+  /** 抄来的招，判定和收招的时长跟着原招走。不写就按招式表 */
+  span: { active: number; recovery: number } | null
 }
 
 export interface Spawn {
@@ -215,5 +238,6 @@ export function spawnEnemy(id: number, s: Spawn, tough = 1): Enemy {
     aimX: s.x, turning: 0, poise: def.poise, calm: 0, dizzy: 0, safe: 0,
     rage: false, summons: 0, snag: 0, shield: s.elite === 'shell' ? Math.round(hp * SHELL) : 0, blocks: 0, ally: 0, reeling: false, phantom: false, veil: 0, tug: 0, gate: 0, steady: 0,
     elite: s.elite ?? null, size: leader ? ELITE_SIZE : 1, burn: 0, loot: null, hole: 0, cornered: 0,
+    mate: 0, outline: 0, mended: false, memo: null, memoLeft: 0, copy: null, wise: 0, span: null,
   }
 }

@@ -182,6 +182,8 @@ export const cloneMoves = (): Record<MoveId, MoveDef> => structuredClone(default
 
 /** 突刺每帧保留多少速度，越大滑得越远 */
 export const THRUST_DRAG = 0.88
+/** 筋斗云每帧冲多远 */
+export const CLOUD_SPEED = 19
 
 /** 地面与空中的普攻链 */
 export const lightChain: Partial<Record<MoveId, MoveId>> = {

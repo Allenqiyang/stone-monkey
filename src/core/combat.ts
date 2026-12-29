@@ -7,10 +7,11 @@ import { breakVeil, dispel } from './foes'
 import { AMBUSH } from './forms'
 import { setPower } from './gear'
 import { clamp, overlaps, type Facing, type Rect } from './geometry'
+import { fallFlat } from './guards'
 import { isFormMove, type HitSpec, type MoveId } from './moves'
 import { claim, dropLoot, gainSand, gainXp, mend } from './rewards'
 import { MAX_FURY, MAX_MP, perkPower, rankPower, skillIds, skills, type SkillId } from './skills'
-import { hurtbox, isDead, RESPAWN_FRAMES, untouchable } from './state'
+import { hurtbox, isDead, isFlat, RESPAWN_FRAMES, untouchable } from './state'
 import type { World } from './world'
 
 /** 洞里小怪多：经验减半，收服和升级时回复的体力也少 */
@@ -164,7 +165,9 @@ export function applyHit(w: World, e: Enemy, spec: HitSpec, dir: Facing, move: M
   let armored = soaked
   if (poise > 0 && !soaked && w.aggro && !bound && !lethal && e.dizzy === 0 && (e.grounded || boss) && e.state === 'idle') {
     const steady = e.steady > 0 ? 0.25 : 1
-    e.poise -= move === 'pillar' && steady === 1 ? Infinity : damage * (move in skills || isFormMove(move) ? 1.7 : 1) * (exposed ? 1.5 : 1) * steady
+    // 门神埋头补画时下盘不稳，一挑就起
+    const uprooted = e.act === 'repaint' && move === 'launcher'
+    e.poise -= (move === 'pillar' && steady === 1) || uprooted ? Infinity : damage * (move in skills || isFormMove(move) ? 1.7 : 1) * (exposed ? 1.5 : 1) * steady
     armored = e.poise > 0
     if (!armored) {
       e.poise = poise
@@ -225,6 +228,8 @@ function refund(w: World, e: Enemy) {
 }
 
 export function kill(w: World, e: Enemy, dir: Facing) {
+  // 门神的另一扇还在，就先不算倒下，经验和掉落等真正倒下时再给
+  if (fallFlat(w, e)) return
   const { xp, boss, bounty } = enemyDefs[e.kind]
   if (boss) {
     // Boss 倒下，帮手随之溃散，并给一段慢动作
@@ -240,11 +245,16 @@ export function kill(w: World, e: Enemy, dir: Facing) {
   }
   e.dying = true
   e.bound = 0
-  // 最后一击一定打飞，落地才消散
-  e.grounded = false
-  e.vy = Math.min(e.vy, -7)
-  e.vx = Math.max(Math.abs(e.vx), 4.5) * dir
+  // 早就躺平了的原地散掉；其余的最后一击一定打飞，落地才消散
+  const flat = isFlat(e)
+  if (flat) Object.assign(e, { state: 'dead', outline: 0, deadTimer: RESPAWN_FRAMES })
+  else {
+    e.grounded = false
+    e.vy = Math.min(e.vy, -7)
+    e.vx = Math.max(Math.abs(e.vx), 4.5) * dir
+  }
   w.emit({ type: 'kill', kind: e.kind, x: e.x, y: e.y, xp })
+  if (flat) w.emit({ type: 'vanish', kind: e.kind, x: e.x, y: e.y })
   if (e.loot) refund(w, e)
   if (w.run) w.run.kills++
   // 收服一只小怪回一点体力。无底洞里小怪多，每只回得少些
@@ -263,4 +273,6 @@ export function kill(w: World, e: Enemy, dir: Facing) {
     }
   }
   if (w.sets.puffer >= 4 && !boss && e.kind !== 'puffer') blast(w, e.x, e.y - 40, false, 'light1', 40, 105)
+  // 两扇都倒了，地上那圈轮廓再也没人来补
+  for (const o of w.enemies) if (isFlat(o) && o.mate === e.id) kill(w, o, dir)
 }

@@ -1,7 +1,7 @@
 import { ember, shock } from './casting'
 import { approach, clamp, type Facing } from './geometry'
 import type { InputFrame } from './input'
-import { THRUST_DRAG } from './moves'
+import { CLOUD_SPEED, THRUST_DRAG } from './moves'
 import { endMove } from './player'
 import { INK_WALK, mired, pound, SLAM_REACH, SWAT_REACH } from './puddles'
 import { stomp } from './shapeshift'
@@ -38,7 +38,7 @@ export function applyMovement(w: World, input: InputFrame, dir: number) {
   const whirling = p.move === 'whirl' && p.moveFrame <= def!.startup + def!.active
 
   if (dashing) {
-    p.vx = p.facing * (p.moveFrame <= def!.startup ? 4 : 19)
+    p.vx = p.facing * (p.moveFrame <= def!.startup ? 4 : CLOUD_SPEED)
   } else if (whirling) {
     const speed = move.walkSpeed * (1 + w.stats.speed) * 0.85 * (w.hero.ranks.whirl >= 5 ? perkPower.whirl.speed : 1)
     p.vx = approach(p.vx, dir * speed, 0.8)

@@ -1,19 +1,23 @@
 import { anchorAt, isShut } from '../src/core/ai'
-import { BLAST_RADIUS, BOLT_HALF, BOLT_WARN } from '../src/core/attacks'
+import { attacks, BLAST_RADIUS, BOLT_HALF, BOLT_WARN } from '../src/core/attacks'
+import { LEAP_FRAMES } from '../src/core/copying'
+import type { Enemy } from '../src/core/enemies'
+import { fallenMate, mateOf } from '../src/core/guards'
 import type { Button, InputFrame } from '../src/core/input'
 import { inkAt, SPLASH_REACH } from '../src/core/puddles'
 import { skillIds } from '../src/core/skills'
-import { isBrewing, type World } from '../src/core/world'
+import { isBrewing, isFlat, type World } from '../src/core/world'
 
 export const frame = (pressed: Button[] = [], held: Button[] = pressed): InputFrame => ({ pressed, held: new Set(held) })
 export type Bot = (w: World, t: number) => InputFrame
 
 const nearest = (w: World) =>
-  w.enemies.filter((e) => e.state !== 'dead').sort((a, b) => Math.abs(a.x - w.player.x) - Math.abs(b.x - w.player.x))[0]
+  w.enemies.filter((e) => e.state !== 'dead' && !isFlat(e)).sort((a, b) => Math.abs(a.x - w.player.x) - Math.abs(b.x - w.player.x))[0]
 
 /** 只会追着人猛按普攻 */
-export const masher: Bot = (w, t) => {
-  const e = nearest(w)
+export const masher: Bot = (w, t) => mash(w, t, nearest(w))
+
+function mash(w: World, t: number, e: Enemy | undefined) {
   if (!e) return frame()
   const gap = e.x - w.player.x
   const dir = gap > 0 ? 'right' : 'left'
@@ -29,12 +33,36 @@ export const careful: Bot = (w, t) => {
   if (p.rooted > 0) return frame(t % 6 ? [] : [t % 12 ? 'left' : 'right'])
   const near = (x: number, range: number) => Math.abs(x - p.x) < range
   const danger = w.enemies.some((e) => {
-    if (!e.act || !['butt', 'slam', 'whip', 'charge', 'clap', 'drop', 'peck', 'dive', 'riposte', 'snap', 'burst'].includes(e.act) || !near(e.x, 240)) return false
+    if (!e.act || !['butt', 'slam', 'whip', 'charge', 'clap', 'drop', 'peck', 'dive', 'riposte', 'snap', 'burst', 'swat'].includes(e.act) || !near(e.x, 240)) return false
     const left = e.windup - e.actFrame
     // 蓄力末尾停手，出手瞬间闪开
     return left <= 2 && left > -14
   })
   if (danger) return p.dodge > 0 ? frame() : frame(['dodge'])
+  // 两扇门夹过来：先停手，合上之前跳起来
+  const gate = w.enemies.find((e) => e.act === 'shut' && e.actFrame <= e.windup + attacks.shut.active && near(e.x, 260))
+  if (gate && (mateOf(w, gate)?.x ?? gate.x) > p.x !== gate.x > p.x) {
+    const left = gate.windup - gate.actFrame
+    // 手里的招收不回来，就朝近的那扇外面闪
+    const other = mateOf(w, gate)!
+    const out = (near(gate.x, Math.abs(other.x - p.x)) ? gate : other).x > p.x ? 'right' : 'left'
+    if (left <= 5) return !p.grounded || p.dodge > 0 ? frame([], ['jump']) : p.move ? frame(['dodge'], [out]) : frame(['jump'], ['jump'])
+    if (left < 34) return frame()
+  }
+  // 临摹生：起势就躲开，等它收招再打
+  const mimic = w.enemies.find((e) => e.act === 'copy' && near(e.x, 300))
+  if (mimic) {
+    const left = mimic.windup - mimic.actFrame
+    const going = left > -mimic.span!.active
+    const [from, reach] = mimic.copy === 'plunge' ? [mimic.aimX, 75] : [mimic.x, 200]
+    const away = from > p.x ? 'left' : 'right'
+    if (mimic.copy === 'plunge' ? left < LEAP_FRAMES && going : left <= 2 && going) {
+      if (p.dodge > 0) return frame()
+      if (near(from, reach)) return frame(mimic.copy === 'plunge' || p.dodgeCooldown > 0 ? [] : ['dodge'], [away])
+      return frame()
+    }
+    if (left > 0 && left < 26) return frame()
+  }
   // 老鼠窜到跟前才闪，太早了躲不过去
   if (w.enemies.some((e) => e.act === 'pilfer' && e.actFrame > e.windup && near(e.x, 75))) return p.dodge > 0 ? frame() : frame(['dodge'])
   // 墨包停在脚边就走开
@@ -68,6 +96,7 @@ export const careful: Bot = (w, t) => {
     }
     if (isShut(boss) && near(boss.x, 180) && !w.shots.some((s) => near(s.x, 110))) return frame([], [p.x > boss.x ? 'right' : 'left'])
   }
+  if (w.enemies.some((e) => e.act === 'swat' && near(e.x, 150) && e.windup - e.actFrame < 30 && e.actFrame <= e.windup)) return frame()
   if (w.enemies.some((e) => e.act && ['slam', 'whip'].includes(e.act) && near(e.x, 200) && e.windup - e.actFrame < 14 && e.actFrame <= e.windup)) return frame()
   const snare = w.enemies.find((e) => e.act === 'snare' && e.windup - e.actFrame < 12 && e.actFrame <= e.windup && near(e.aimX, 70))
   if (snare) return frame(p.grounded ? ['jump'] : [], ['jump'])
@@ -78,7 +107,15 @@ export const careful: Bot = (w, t) => {
   // 蓑衣鹭架着招时用挑山破开
   const guard = w.enemies.find((e) => e.kind === 'heron' && e.state === 'idle' && !e.act && e.dizzy === 0 && near(e.x, 95))
   if (guard && w.castBlock('launcher') === null) return frame(['launcher'], [guard.x > p.x ? 'right' : 'left'])
-  return masher(w, t)
+  // 门神：看见一扇去补画就抢着打断；平时挑体力厚的那扇打，好一起放倒
+  const painter = w.enemies.find((e) => e.kind === 'guard' && e.state === 'idle' && fallenMate(w, e))
+  if (painter) {
+    if (painter.act === 'repaint' && near(painter.x, 95) && w.castBlock('launcher') === null) return frame(['launcher'], [painter.x > p.x ? 'right' : 'left'])
+    return mash(w, t, painter)
+  }
+  const target = nearest(w)
+  const mate = target?.kind === 'guard' ? mateOf(w, target) : undefined
+  return mash(w, t, mate && mate.hp > target.hp + 60 ? mate : target)
 }
 
 /** 在上面的基础上会放技能，更接近真人打法 */

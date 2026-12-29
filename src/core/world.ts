@@ -2,6 +2,7 @@ import { LOSS, type Dive } from './abyss'
 import { boonPower, type BoonId } from './boons'
 import { castBlock, cooldownOf, furyOf, resetSkills, stepBurn, stepEntities, stepResources, upgradeSkill } from './casting'
 import { resolveMelee } from './combat'
+import { watch } from './copying'
 import { climb, endDive, reroll, sink, startDive, takeBoon, takeBreath } from './dive'
 import { enemyDefs, spawnEnemy, type Enemy, type Spawn } from './enemies'
 import { ascend, enhance, equip, itemOf, refine, refit, settle, smelt, toggleLock, unequip } from './equipment'
@@ -9,6 +10,7 @@ import { separate, stepEnemy } from './foes'
 import { formDefs, type Form } from './forms'
 import { newBag, noStats, setCounts, setPower, type Bag, type Item, type SetCounts, type Slot, type Stats } from './gear'
 import { placeBox, type Facing, type Rect } from './geometry'
+import { pairUp } from './guards'
 import { InputBuffer, type InputFrame } from './input'
 import { stepRun } from './journey'
 import { cloneMoves, isActive, type MoveDef, type MoveId } from './moves'
@@ -43,7 +45,7 @@ export class World {
   leakClock = 0
   /** 上一帧是不是踩在墨里，和这一趟已经提点过的事 */
   wet = false
-  told = new Set<'ink'>()
+  told = new Set<'ink' | 'pair'>()
   peaches: Peach[] = []
   loot: Loot[] = []
   bag: Bag = newBag()
@@ -154,6 +156,7 @@ export class World {
     this.loot = []
     this.edge = 0
     this.enemies = this.stage.spawns.map((s) => spawnEnemy(this.nextId++, s))
+    pairUp(this.enemies)
     this.entities = []
     this.shots = []
     this.bolts = []
@@ -272,6 +275,7 @@ export class World {
       stepPlayer(this, input)
       this.buffer.tick()
     }
+    watch(this)
 
     // 子弹时间里小怪每 3 帧才动 1 帧
     if (this.slow > 0) this.slow--

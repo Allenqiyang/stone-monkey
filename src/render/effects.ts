@@ -510,6 +510,37 @@ export class Effects {
     else this.add({ tex: pick(['dirt_01', 'dirt_02']), x: x + rand(-10, 10), y: -6, vx: rand(-3, 3), vy: rand(-4, -1.6), gravity: 0.24, add: false, from: 26, to: 44, life: 20, rot: rand(0, 6), tint: 0x8a7a70 })
   }
 
+  /** 纸屑：剪下来的边角，飘得慢 */
+  private scraps(x: number, y: number, count: number, spread: number) {
+    for (let i = 0; i < count; i++) {
+      const life = Math.round(rand(34, 60))
+      this.shards.push({ x: x + rand(-spread, spread), y: y + rand(-spread, spread), vx: rand(-2.6, 2.6), vy: rand(-4, -0.6), rot: rand(0, 6), vr: rand(-0.3, 0.3), size: rand(3, 6.4), life, max: life, color: pick(enemyLooks.guard.debris) })
+    }
+  }
+
+  /** 两扇门撞个满怀 */
+  doorSlam(x: number) {
+    this.add({ tex: 'star_08', x, y: -58, from: 60, to: 230, life: 9, rot: rand(0, 3), tint: 0xffe9b0 })
+    this.add({ tex: 'circle_02', x, y: -56, from: 30, to: 250, life: 15, tint: 0xffc46b })
+    this.scraps(x, -60, 22, 30)
+    this.dust(x, 0, 14, 6)
+    this.numbers.push({ x, y: -150, vx: 0, vy: -1.5, life: 54, text: '撞上了', size: 28, color: '#ffe14d' })
+    this.punch = Math.max(this.punch, 0.05)
+    this.shake(9)
+  }
+
+  /** 门神倒成一张纸，落地只剩几笔 */
+  outline(x: number, y: number) {
+    this.scraps(x, y - 56, 18, 34)
+    this.add({ tex: 'circle_05', x, y: 4, from: 60, to: 210, sy: 0.18, life: 18, tint: 0xfbe6b8, alpha: 0.7, back: true })
+  }
+
+  mended(x: number) {
+    this.add({ tex: 'light_03', x, y: -70, from: 150, to: 250, sx: 0.6, life: 16, tint: 0xffe9b0, alpha: 0.8, back: true })
+    this.scraps(x, -50, 12, 30)
+    this.numbers.push({ x, y: -150, vx: 0, vy: -1.4, life: 54, text: '补回来了', size: 24, color: '#ffb9a0' })
+  }
+
   /** 怒气或灵力被顺走：一缕光从石猴身上飞向油灯 */
   pinch(x: number, y: number, px: number, py: number, tint: number, text: string) {
     for (let i = 0; i < 9; i++) this.add({ tex: 'star_04', x: px + rand(-14, 14), y: py + rand(-20, 20), vx: (x - px) / 14, vy: (y - 40 - py) / 14, from: rand(30, 52), to: 10, life: 14, delay: i, tint })

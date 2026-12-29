@@ -37,11 +37,11 @@ export class Sfx {
     return ctx
   }
 
-  private burst(from: number, to: number, seconds: number, gain: number, type: BiquadFilterType = 'bandpass', q = 1.2) {
+  private burst(from: number, to: number, seconds: number, gain: number, type: BiquadFilterType = 'bandpass', q = 1.2, delay = 0) {
     const { ctx, out, noise } = this
     if (!ctx || !out || !noise) return
     out.gain.value = this.volume
-    const t = ctx.currentTime
+    const t = ctx.currentTime + delay
     const src = ctx.createBufferSource()
     src.buffer = noise
     const filter = ctx.createBiquadFilter()
@@ -337,6 +337,37 @@ export class Sfx {
     ;[988, 1175, 1480, 1760, 2349].forEach((f, i) => this.tone(f, f * 1.01, 0.22, 0.13, 'triangle', i * 0.06))
   }
 
+  /** 两扇门撞在一起：木门合上的闷响，尾音带着铜环 */
+  gate() {
+    this.tone(118, 38, 0.4, 1)
+    this.burst(900, 130, 0.24, 0.9, 'lowpass')
+    this.tone(210, 120, 0.12, 0.4, 'square')
+    ;[0.05, 0.17, 0.28].forEach((t, i) => this.tone(1130 - i * 70, 1080 - i * 70, 0.36 - i * 0.07, 0.13 - i * 0.035, 'triangle', t))
+  }
+
+  /** 抖开一张纸 */
+  paper() {
+    ;[0, 0.06, 0.13].forEach((t, i) => this.burst(3200 + i * 900, 1500, 0.09, 0.32, 'highpass', 0.7, t))
+    this.tone(700, 940, 0.12, 0.07, 'triangle', 0.14)
+  }
+
+  /** 一笔刷下去 */
+  brush(seconds: number, delay = 0) {
+    this.burst(1500, 620, seconds, 0.22, 'bandpass', 0.9, delay)
+  }
+
+  /** 画完最后一笔，纸人站了起来 */
+  mended() {
+    ;[440, 587, 740].forEach((f, i) => this.tone(f, f * 1.02, 0.24, 0.14, 'triangle', i * 0.07))
+    this.paper()
+  }
+
+  /** 这怎么画：往下滑的一声 */
+  baffled() {
+    this.tone(780, 170, 0.62, 0.24, 'triangle')
+    this.tone(1170, 260, 0.62, 0.08, 'sine', 0.02)
+  }
+
   // ---- 界面 ----
 
   /** 展卷 */
@@ -421,6 +452,14 @@ export class Sfx {
     lurk: (s) => s.tone(300, 120, 0.4, 0.22, 'triangle'),
     pilfer: (s) => [0, 0.09, 0.18].forEach((t) => s.tone(1150, 1500, 0.07, 0.17, 'triangle', t)),
     burrow: (s) => s.burst(500, 260, 0.4, 0.5, 'lowpass'),
+    // 两扇一起响，各出一半力：门轴吱呀一声
+    shut: (s) => {
+      s.tone(190, 330, 0.5, 0.13, 'sawtooth')
+      s.burst(700, 1500, 0.45, 0.14, 'bandpass', 5)
+    },
+    swat: Sfx.heavy,
+    repaint: (s) => [0, 0.34, 0.62, 0.98, 1.26].forEach((t, i) => s.brush(0.2 + (i % 2) * 0.12, t)),
+    copy: (s) => s.paper(),
   }
 
   shoot() {

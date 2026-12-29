@@ -2,9 +2,11 @@ import Phaser from 'phaser'
 import { attackPhase } from '../core/ai'
 import type { AttackId } from '../core/attacks'
 import { enemyDefs, type Enemy, type EnemyKind } from '../core/enemies'
-import { isSunk } from '../core/state'
-import { makePart } from './art'
-import { clamp01, easeOut, lerp } from './draw'
+import { defaultMoves } from '../core/moves'
+import { isFlat, isSunk } from '../core/state'
+import { jadeKey, makePart, PART_SCALE } from './art'
+import { InkMonkey } from './copycat'
+import { clamp01, easeOut, lerp, type G } from './draw'
 
 /** 变身后玩家自己的出招姿势，妖怪不会用到 */
 export type GuiseAct = 'punch' | 'chop'
@@ -157,6 +159,36 @@ const bones: Record<EnemyKind, Bone[]> = {
     { key: 'ratLamp', x: 26, y: -13, move: (m) => ratLamp(m) },
     { key: 'ratArm', x: 3, y: -26, move: (m) => ({ rot: 0.1 + ratLean(m) - ratRub(m) }) },
   ],
+  guard: [
+    { key: 'guardFlag', x: -13, y: -66, move: (m) => ({ rot: sin(m.t * 0.07) * 0.08 - m.hurt * 0.3 - m.walk * 0.08 }) },
+    { key: 'guardFlag', x: 13, y: -66, flip: true, move: (m) => ({ rot: -sin(m.t * 0.07 + 1) * 0.08 + m.hurt * 0.3 - m.walk * 0.08 }) },
+    { key: 'guardArm', x: -24, y: -64, flip: true, dark: true, move: (m) => ({ rot: 0.34 + sin(m.t * 0.05) * 0.04 + m.hurt * 0.6 + (m.act === 'shut' ? swing(m, 0.5, -1.2) : 0) }) },
+    { key: 'guardBoot', x: -12, y: -8, dark: true, move: (m) => ({ rot: m.air ? 0.4 : 0, dy: -Math.max(0, step(m, 0)) * 7, dx: step(m, 1.6) * 5 }) },
+    { key: 'guardBoot', x: 9, y: -8, move: (m) => ({ rot: m.air ? 0.3 : 0, dy: -Math.max(0, step(m, 3.14)) * 7, dx: step(m, 4.7) * 5 }) },
+    { key: 'guardBody', x: 0, y: -13, move: (m) => ({ sy: 1 + sin(m.t * 0.05) * 0.012, dy: -abs(step(m, 0)) * 3 }) },
+    { key: 'guardHead', x: 1, y: -70, move: (m) => ({ rot: sin(m.t * 0.05 + 0.8) * 0.03 - m.hurt * 0.35 + (m.dizzy ? sin(m.t * 0.12) * 0.25 : 0) + (m.act === 'repaint' ? 0.16 : 0), dy: -abs(step(m, 0)) * 4 }) },
+    { key: 'guardMace', x: 24, y: -62, move: guardMace },
+    { key: 'guardArm', x: 24, y: -62, move: (m) => ({ rot: guardArm(m) }) },
+  ],
+  // 借石猴的骨架，见 copycat.ts
+  copycat: [],
+}
+
+/** 握锏的那只手。平时竖着锏立在身前，劈下去时先举过头顶；补画时拿锏当笔，一上一下地描 */
+function guardArm(m: Mood) {
+  if (m.act === 'swat') return -0.85 + swing(m, -1.9, -0.55)
+  if (m.act === 'shut') return -0.85 + swing(m, 0.5, -0.7)
+  if (m.act === 'repaint') return -1.35 + sin(m.t * 0.16) * 0.5
+  return -0.85 + sin(m.t * 0.05) * 0.04 + m.hurt * 0.7 + (m.dizzy ? 0.6 : 0)
+}
+function guardMace(m: Mood): Shift {
+  const a = guardArm(m)
+  const rot =
+    m.act === 'swat' ? -1.36 + swing(m, -1.1, 1.5)
+      : m.act === 'shut' ? -1.36 + swing(m, -0.3, 1.36)
+        : m.act === 'repaint' ? -0.35 + sin(m.t * 0.16) * 0.55
+          : -1.36 + sin(m.t * 0.05) * 0.03 + m.hurt * 0.5 + (m.dizzy ? 1.5 : 0)
+  return { dx: -sin(a) * 28, dy: Math.cos(a) * 28, rot }
 }
 
 /** 长喙前刺的位移，正数向前 */
@@ -309,6 +341,14 @@ function stance(kind: EnemyKind, m: Mood): Required<Shift> {
     }
   } else if (kind === 'rat' && m.act === 'pilfer' && m.wind > 0) {
     Object.assign(out, { dx: -8 * m.wind, sy: 1 - 0.16 * m.wind, sx: 1 + 0.08 * m.wind })
+  } else if (kind === 'guard') {
+    // 薄薄一片纸：走起来左右晃，冲的时候斜着身子切过去
+    if (m.act === 'shut') Object.assign(out, { rot: swing(m, -0.18, 0.3), sx: 1 - swing(m, 0.1, 0.16) })
+    else if (m.act === 'swat') Object.assign(out, { rot: swing(m, -0.1, 0.16), dx: swing(m, -7, 13) })
+    else if (m.act === 'repaint') out.rot = 0.08
+    else if (m.air) out.rot = -0.2
+    else if (m.walk) Object.assign(out, { rot: sin(m.t * 0.16) * 0.075, dy: -abs(sin(m.t * 0.16)) * 4, sx: 0.94 + abs(sin(m.t * 0.16)) * 0.06 })
+    else if (!m.dizzy) out.rot = sin(m.t * 0.045) * 0.02
   } else if (kind === 'clam') {
     if (m.act === 'surge') out.dy = m.wind > 0 ? -34 * easeOut(m.wind) : 0
     if (m.act === 'snap') out.dx = swing(m, -16, 26)
@@ -339,7 +379,9 @@ export class EnemyRig {
   /** 莲灯婆给的灯罩 */
   private shade: Phaser.GameObjects.Image
   private bones: Bone[]
-  private base: number
+  /** 临摹生不按零件表拼，借的是石猴的骨架 */
+  private ape: InkMonkey | null
+  private base = PART_SCALE
   private height: number
   private width: number
   private rot = 0
@@ -354,15 +396,16 @@ export class EnemyRig {
   lagHp: number
   guise: Guise | null = null
 
-  constructor(scene: Phaser.Scene, private kind: EnemyKind, mine = false) {
+  /** jade 是成对的门神里绿的那扇 */
+  constructor(scene: Phaser.Scene, private kind: EnemyKind, mine = false, jade = false) {
     const { body, hp } = enemyDefs[kind]
     this.height = body.h
     this.width = body.w
     this.lagHp = hp
     this.bones = mine ? [...bones[kind].slice(0, -1), bruteBand, bones[kind].at(-1)!] : bones[kind]
-    this.images = this.bones.map((b) => makePart(scene, b.key))
-    this.base = this.images[0].scaleY
-    this.inner = scene.add.container(0, this.height / 2, this.images)
+    this.images = this.bones.map((b) => (jade ? makePart(scene, b.key).setTexture(jadeKey(b.key)) : makePart(scene, b.key)))
+    this.ape = kind === 'copycat' ? new InkMonkey(scene) : null
+    this.inner = scene.add.container(0, this.height / 2, this.ape ? [this.ape.root] : this.images)
     this.mark = makePart(scene, 'alertMark').setVisible(false)
     this.stars = [0, 1, 2].map(() => scene.add.image(0, 0, 'star_04').setTint(0xffe14d).setBlendMode(Phaser.BlendModes.ADD).setVisible(false))
     this.shade = makePart(scene, 'lampShade').setVisible(false)
@@ -382,7 +425,7 @@ export class EnemyRig {
     this.rot = 0
   }
 
-  tick(e: Enemy, slowed: boolean) {
+  tick(e: Enemy, slowed: boolean, moves = defaultMoves) {
     if (this.flash > 0) this.flash--
     this.lagHp = e.hp > this.lagHp ? e.hp : Math.max(e.hp, this.lagHp - Math.max(0.8, (this.lagHp - e.hp) * 0.07))
     // 命中停顿时左右抖动，强调被打中
@@ -392,6 +435,11 @@ export class EnemyRig {
       return
     }
     if (this.pop < POP_FRAMES) this.pop++
+    // 倒成轮廓后身子已经不在了，散掉时别再冒出来
+    if (isFlat(e)) {
+      this.pop = 0
+      return
+    }
     // 玩家变的妖怪要定格在拳头打实的那一刻，所以停顿时也得更新姿势
     if (e.hitstop > 0 && !this.guise) return
     this.squash *= 0.8
@@ -410,6 +458,7 @@ export class EnemyRig {
       loaded: !!e.loot,
       ...(guise && { wind: guise.wind, strike: guise.strike, rec: guise.rec }),
     }
+    this.ape?.tick(e, this.time, this.mood.dizzy, moves)
     // 合夹要一下子夹拢，其余时候平滑过渡
     if (this.kind === 'clam') this.mood.open = lerp(this.mood.open, clamOpen(e, this.mood), e.act === 'snap' && this.mood.strike > 0 ? 0.8 : 0.22)
 
@@ -423,8 +472,8 @@ export class EnemyRig {
 
   draw(e: Enemy, x: number, y: number) {
     const scale = this.pop / POP_FRAMES
-    // 潜在地下时只看得见墨包，那是另外画的
-    const shown = scale > 0.02 && !isSunk(e)
+    // 潜在地下时只看得见墨包，倒成轮廓时只剩地上几笔，都是另外画的
+    const shown = scale > 0.02 && !isSunk(e) && !isFlat(e)
     this.root.setVisible(shown)
     if (!shown) return
     const m = this.mood
@@ -442,7 +491,9 @@ export class EnemyRig {
     this.root.setAlpha(e.phantom ? 0.88 : e.safe > 0 && e.safe % 6 < 3 ? 0.5 : 1)
     const bound = e.bound > 0
     // 出手前越来越急促地泛红，提醒玩家躲避
-    const danger = !this.guise && m.wind > 0 && sin(this.time * (0.3 + m.wind * 0.9)) > 0.1
+    const danger = !this.guise && m.wind > 0 && sin(this.time * (0.3 + m.wind * 0.9)) > 0.1 && e.act !== 'repaint'
+    const [light, dark, fill] = this.paint(e, danger)
+    this.ape?.draw(e.facing, light, dark, fill)
     this.images.forEach((image, i) => {
       const b = this.bones[i]
       const s = b.move?.(m) ?? {}
@@ -450,16 +501,14 @@ export class EnemyRig {
         .setPosition(b.x + (s.dx ?? 0), b.y + (s.dy ?? 0))
         .setRotation(s.rot ?? 0)
         .setScale((b.flip ? -1 : 1) * this.base * (s.sx ?? 1), this.base * (s.sy ?? 1))
-      if (this.flash > 0) image.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL)
-      // 幻身只比真身略冷一点，主要还是靠影子分辨
-      else if (e.phantom) image.setTint(0xe6c2dc).setTintMode(Phaser.TintModes.MULTIPLY)
-      else image.setTint(bound ? 0xffe3a0 : e.rage && !danger ? (b.dark ? 0xc08890 : 0xffc4b4) : danger ? (b.dark ? 0xd07a78 : 0xff9c8c) : b.dark ? 0xa49cc0 : 0xffffff).setTintMode(Phaser.TintModes.MULTIPLY)
+        .setTint(b.dark ? dark : light)
+        .setTintMode(fill ? Phaser.TintModes.FILL : Phaser.TintModes.MULTIPLY)
     })
 
     this.shade.setVisible(e.shield > 0)
     // 快碎的时候闪得更急
     if (e.shield > 0) this.shade.setScale((this.base * Math.max(this.width, this.height) * 1.28) / 100).setRotation(this.time * 0.012).setAlpha(0.8 + sin(this.time * (e.shield < 35 ? 0.6 : 0.12)) * 0.2)
-    this.mark.setVisible(m.wind > 0 && !bound && !this.guise)
+    this.mark.setVisible(m.wind > 0 && !bound && !this.guise && e.act !== 'repaint')
     if (m.wind > 0) {
       const pop = Math.min(1, m.wind * 5)
       this.mark.setPosition(0, -this.height / 2 - 14).setScale(this.base * (1.6 - 0.6 * pop) * pop, this.base * (1.6 - 0.6 * pop) * pop)
@@ -469,5 +518,20 @@ export class EnemyRig {
       const a = this.time * 0.1 + (i * Math.PI * 2) / 3
       star.setPosition(Math.cos(a) * this.width * 0.42, -this.height / 2 - 14 + sin(a) * 7).setScale((30 + sin(a) * 7) / 256)
     })
+  }
+
+  /** 身子此刻的颜色：前后两种深浅，以及是不是整个闪白 */
+  private paint(e: Enemy, danger: boolean): [light: number, dark: number, fill: boolean] {
+    if (this.flash > 0) return [0xffffff, 0xffffff, true]
+    // 幻身只比真身略冷一点，主要还是靠影子分辨
+    if (e.phantom) return [0xe6c2dc, 0xe6c2dc, false]
+    if (e.bound > 0) return [0xffe3a0, 0xffe3a0, false]
+    if (danger) return [0xff9c8c, 0xd07a78, false]
+    return e.rage ? [0xffc4b4, 0xc08890, false] : [0xffffff, 0xa49cc0, false]
+  }
+
+  /** 临摹生挥棍的墨痕，画在世界坐标里 */
+  drawTrail(g: G) {
+    this.ape?.drawTrail(g)
   }
 }

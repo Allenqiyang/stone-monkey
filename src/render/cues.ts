@@ -395,6 +395,36 @@ export function playCue(s: Stagehands, e: GameEvent) {
       fx.puff(e.x, e.y - 8)
       hud.say('偷油鼠溜了', '#ffb9a0')
       break
+    case 'doorSlam':
+      sfx.gate()
+      fx.doorSlam(e.x)
+      break
+    case 'drift':
+      sfx.paper()
+      fx.dust(e.x, 0, 4, 2)
+      break
+    case 'outline':
+      sfx.paper()
+      fx.outline(e.x, e.y)
+      if (e.first) hud.say('两扇要一起放倒，不然会补画', '#ffe9b8', 170)
+      break
+    case 'mended':
+      sfx.mended()
+      fx.mended(e.x)
+      s.rigs.get(e.enemy)?.respawn()
+      break
+    case 'mimic':
+      sfx.swing(e.move)
+      if (e.move === 'cloud' || e.move === 'thrust') fx.dash(e.x, e.dir)
+      break
+    case 'mimicLand':
+      sfx.slam()
+      fx.shock(e.x, false, e.y)
+      break
+    case 'baffled':
+      sfx.baffled()
+      fx.shout(e.x, e.y - 118, '这怎么画', '#d8d2ee')
+      break
     case 'snag':
       sfx.roots()
       fx.bound(e.x, e.y)

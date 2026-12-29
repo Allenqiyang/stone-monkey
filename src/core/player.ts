@@ -320,7 +320,8 @@ export function hurtPlayer(w: World, hit: PlayerHit, dir: Facing): HurtResult {
   }
   knock(w, dir, p.rooted > 0 ? 0 : hit.knockX * (w.sets.catfish >= 2 ? 1 - setPower.catfish.knock : 1), p.rooted > 0 ? 0 : hit.knockY)
   p.hurt = hit.stun
-  p.invuln = hit.grab ? 4 : 42
+  // 连招的前几下不给喘息，后面的才接得上
+  p.invuln = hit.chain ? 0 : hit.grab ? 4 : 42
   if (hit.grab) w.emit({ type: 'hooked', x: p.x })
   return 'hit'
 }

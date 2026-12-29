@@ -1,7 +1,9 @@
 import { begin } from './ai'
-import { attacks, HOOK_RANGE, type AttackId } from './attacks'
+import { attacks, HOOK_RANGE, SHUT_NEAR, SHUT_POST, type AttackId } from './attacks'
+import { copies } from './copying'
 import { enemyDefs, type Enemy, type EnemyKind } from './enemies'
 import { clamp, type Facing } from './geometry'
+import { fallenMate, flanked, free, mateOf, mendSpot, pincer, rebound, regroup } from './guards'
 import type { Puddle } from './state'
 import type { World } from './world'
 
@@ -238,6 +240,77 @@ export const brains: Record<EnemyKind, Brain | null> = {
       e.cooldown = 40
     },
   },
+  guard: {
+    choose(w, e, { dist, melee, facing }) {
+      if (e.y < 0) return null
+      const flat = toMend(w, e)
+      if (flat) return Math.abs(mendSpot(w, e, flat) - e.x) < 6 ? 'repaint' : null
+      if (!melee) return null
+      // 一扇起手，另一扇会跟着
+      if (pincer(w, e)) return 'shut'
+      // 隔一次腾挪一次，好去凑关门；腾挪不开才劈锏
+      if (gating(e) && regroup(w, e)) return null
+      if (dist >= SHUT_NEAR && flanked(w, e)) return null
+      return dist < 120 && facing && w.player.y > e.y - 100 ? 'swat' : null
+    },
+    wander(w, e, { dist, toward, facing }) {
+      if (!e.grounded || hopDown(e)) return
+      const { speed } = enemyDefs.guard
+      const flat = toMend(w, e)
+      if (flat) {
+        const hurry = speed * GUARD_HURRY
+        e.walk = clamp(mendSpot(w, e, flat) - e.x, -hurry, hurry)
+        e.facing = flat.x >= e.x ? 1 : -1
+        return
+      }
+      const mate = mateOf(w, e)
+      if (!mate) {
+        if (dist > 92 && facing) e.walk = toward * speed
+        return
+      }
+      // 一扇守左边，一扇绕到右边。那一扇正被人压着打，这一扇就从背后逼上来劈
+      const side = e.x < mate.x || (e.x === mate.x && e.id < mate.id) ? -1 : 1
+      const gap = clamp(w.player.x + side * (free(mate) ? SHUT_POST : GUARD_CLOSE), w.minX, w.maxX) - e.x
+      if (Math.abs(gap) > 10) e.walk = Math.sign(gap) * speed * (Math.abs(gap) > 80 ? GUARD_HURRY : 1)
+    },
+    rise: rebound,
+  },
+  copycat: {
+    choose(w, e, { dist, melee, facing }) {
+      if (e.y < 0 || !melee || !facing) return null
+      const { reach, top } = copies[e.memo ?? 'chain']
+      return dist < reach && w.player.y > top ? 'copy' : null
+    },
+    wander(w, e, { dist, toward }) {
+      if (hopDown(e)) return
+      const { speed } = enemyDefs.copycat
+      // 歇着的时候学石猴踱步，要出手了再凑到够得着的地方
+      const want = e.cooldown > 0 ? 185 + Math.sin(w.frame * 0.04 + e.id) * 35 : copies[e.memo ?? 'chain'].reach * 0.8
+      if (dist > want + 16) e.walk = toward * speed
+      else if (dist < want - 40 && e.cooldown > 0) e.walk = -toward * speed * 0.7
+    },
+    rise(_w, e, away) {
+      // 学着石猴往后一跃
+      e.facing = -away as Facing
+      e.vx = away * 7
+      e.vy = -6
+      e.grounded = false
+      e.cooldown = 26
+    },
+  },
+}
+
+/** 门神从背后逼上来时离玩家多近；离得远和赶去补画时走多快 */
+const GUARD_CLOSE = 100
+const GUARD_HURRY = 1.8
+
+/** 轮到凑关门了。上一回要是刚腾挪过，这回就老老实实劈 */
+const gating = (e: Enemy) => e.count % 2 === 0
+
+/** 地上还有来得及补的那一扇 */
+const toMend = (w: World, e: Enemy) => {
+  const flat = fallenMate(w, e)
+  return flat && flat.outline > attacks.repaint.windup ? flat : undefined
 }
 
 /** 被打到高台上的墨妖自己跳下来，墨都在地上 */
@@ -299,7 +372,7 @@ function flanking(w: World, e: Enemy) {
 export function needy(w: World, e: Enemy) {
   const taken = w.enemies.filter((o) => o !== e && o.act === 'bless').map((o) => o.ally)
   return w.enemies
-    .filter((o) => o !== e && o.state !== 'dead' && !o.dying && !o.phantom && o.shield <= 0 && !['lotus', 'dummy'].includes(o.kind) && !taken.includes(o.id))
+    .filter((o) => o !== e && o.state !== 'dead' && o.state !== 'flat' && !o.dying && !o.phantom && o.shield <= 0 && !['lotus', 'dummy'].includes(o.kind) && !taken.includes(o.id))
     .sort((a, b) => b.maxHp - a.maxHp)[0]
 }
 

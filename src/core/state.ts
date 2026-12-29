@@ -4,7 +4,7 @@ import { enemyDefs, type Booty, type Enemy, type EnemyKind } from './enemies'
 import type { FormEnd, FormKind } from './forms'
 import { setPower, type Item, type StatId } from './gear'
 import { placeBox, type Facing, type Rect } from './geometry'
-import type { MoveId } from './moves'
+import type { HeroMove, MoveId } from './moves'
 import type { SkillId } from './skills'
 import { dojo } from './stage'
 
@@ -151,6 +151,8 @@ export interface PlayerHit {
   root?: number
   /** 被钩住：受伤后很快就能再次被打中 */
   grab?: boolean
+  /** 连招里的前几下：没有受伤后的无敌，紧跟着的下一下还能打中 */
+  chain?: boolean
 }
 
 export type HurtResult = 'hit' | 'dodged' | 'immune'
@@ -258,6 +260,13 @@ export type GameEvent =
   | { type: 'pinch'; enemy: number; what: Booty; x: number; y: number }
   | { type: 'refund'; what: Booty; amount: number; x: number; y: number }
   | { type: 'slip'; x: number; y: number }
+  | { type: 'doorSlam'; x: number }
+  | { type: 'drift'; x: number; dir: Facing }
+  | { type: 'outline'; enemy: number; x: number; y: number; first: boolean }
+  | { type: 'mended'; enemy: number; x: number }
+  | { type: 'mimic'; enemy: number; move: HeroMove; x: number; y: number; dir: Facing }
+  | { type: 'mimicLand'; x: number; y: number }
+  | { type: 'baffled'; enemy: number; x: number; y: number }
   | { type: 'sand'; x: number; y: number; amount: number }
   | { type: 'ward'; x: number; y: number }
   | { type: 'wardBreak'; x: number; y: number }
@@ -303,7 +312,9 @@ export const isDead = (e: Enemy) => e.state === 'dead'
 export const isSunk = (e: Enemy) => e.act === 'lurk' && e.actFrame > e.windup && e.actFrame <= e.windup + LURK_CREEP + LURK_LOCK
 /** 墨包已经停住，马上要蹿出来 */
 export const isBrewing = (e: Enemy) => isSunk(e) && e.actFrame > e.windup + LURK_CREEP
-/** 已消散、刚起身或潜在地下的小怪打不到 */
-export const untouchable = (e: Enemy) => isDead(e) || e.safe > 0 || isSunk(e)
+/** 门神倒成了地上一圈白描轮廓 */
+export const isFlat = (e: Enemy) => e.state === 'flat'
+/** 已消散、刚起身、潜在地下或只剩轮廓的小怪打不到 */
+export const untouchable = (e: Enemy) => isDead(e) || e.safe > 0 || isSunk(e) || isFlat(e)
 export const grown = (b: Rect, k: number): Rect => (k === 1 ? b : { x: b.x * k, y: b.y * k, w: b.w * k, h: b.h * k })
 export const hurtbox = (e: Enemy) => placeBox(grown(enemyDefs[e.kind].body, e.size), e.x, e.y, 1)

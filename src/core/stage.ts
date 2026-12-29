@@ -90,7 +90,7 @@ export const home: StageDef = {
 export const STATION_REACH = 84
 
 export const dojo: StageDef = {
-  id: 'dojo', name: '练武场', width: 5760, start: 820,
+  id: 'dojo', name: '练武场', width: 6300, start: 820,
   steles: [2370],
   platforms: [],
   spawns: [
@@ -103,6 +103,7 @@ export const dojo: StageDef = {
     { kind: 'heron', x: 3260 }, { kind: 'puffer', x: 3620 }, { kind: 'puffer', x: 3740 },
     { kind: 'lotus', x: 4140 }, { kind: 'shroom', x: 4020 }, { kind: 'catfish', x: 4640 },
     { kind: 'tadpole', x: 5060 }, { kind: 'tadpole', x: 5180 }, { kind: 'rat', x: 5480 },
+    { kind: 'guard', x: 5700 }, { kind: 'guard', x: 5960 }, { kind: 'copycat', x: 6180 },
   ],
   sections: [],
 }
