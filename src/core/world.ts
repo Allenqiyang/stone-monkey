@@ -11,6 +11,7 @@ import { formDefs, type Form } from './forms'
 import { newBag, noStats, setCounts, setPower, type Bag, type Item, type SetCounts, type Slot, type Stats } from './gear'
 import { placeBox, type Facing, type Rect } from './geometry'
 import { pairUp } from './guards'
+import { stepHeirlooms } from './heirlooms'
 import { InputBuffer, type InputFrame } from './input'
 import { stepRun } from './journey'
 import { cloneMoves, isActive, type MoveDef, type MoveId } from './moves'
@@ -20,7 +21,7 @@ import { pickUp, stepLoot, stepPeaches } from './rewards'
 import { stepShots } from './shots'
 import { MAX_MP, maxHp, newHero, perkPower, skillIds, type Hero, type SkillId } from './skills'
 import { dojo, STATION_REACH, type Section, type StageDef, type Station } from './stage'
-import { EDGE, GROUND_Y, grown, isDead, newRun, type Bolt, type Combo, type DenyReason, type Entity, type GameEvent, type HurtResult, type Leak, type LevelRun, type Loot, type Peach, type Player, type PlayerHit, type Puddle, type Shot, type Trial } from './state'
+import { EDGE, GROUND_Y, grown, isDead, newRun, type Bolt, type Combo, type DenyReason, type Echo, type Entity, type GameEvent, type Gilt, type HurtResult, type Leak, type LevelRun, type Loot, type Peach, type Player, type PlayerHit, type Puddle, type Shot, type Trial } from './state'
 import { stepStorm } from './storm'
 import { cloneTuning, type Tuning } from './tuning'
 import { stepWyrm, type Wyrm } from './wyrm'
@@ -44,6 +45,11 @@ export class World {
   puddles: Puddle[] = []
   leaks: Leak[] = []
   leakClock = 0
+  /** 第三关的套装：地上的金墨、等着打出来的重影，以及墨影和墨龙还要歇多久 */
+  gilt: Gilt[] = []
+  echoes: Echo[] = []
+  shadeRest = 0
+  wyrmRest = 0
   /** 秃笔翁画在墙上的龙 */
   wyrm: Wyrm | null = null
   /** 上一帧是不是踩在墨里，和这一趟已经提点过的事 */
@@ -168,6 +174,10 @@ export class World {
     this.leaks = []
     this.leakClock = 0
     this.wyrm = null
+    this.gilt = []
+    this.echoes = []
+    this.shadeRest = 0
+    this.wyrmRest = 0
     this.wet = false
     this.ward = false
     this.wardClock = 0
@@ -296,6 +306,7 @@ export class World {
     if (foesMove) stepWyrm(this)
     stepPuddles(this)
     stepEntities(this)
+    stepHeirlooms(this)
     stepBurn(this)
     stepPeaches(this)
     stepLoot(this)

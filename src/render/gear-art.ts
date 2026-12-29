@@ -14,6 +14,11 @@ export const tones: Record<Theme, { main: [string, string, string]; accent: [str
   catfish: { main: ['#8fb4b8', '#3f616c', '#1c313c'], accent: ['#f0b482', '#a5613a', '#54301e'], tint: 0x7fb0ba },
   lotus: { main: ['#ffe6f0', '#ff94b8', '#b8407a'], accent: ['#c8f0a0', '#58b06a', '#1f6a4a'], tint: 0xffa8c8 },
   clam: { main: ['#d8ccff', '#7a69bd', '#372b66'], accent: ['#ffffff', '#e0d4ff', '#9a88d4'], tint: 0xbfaaff },
+  tadpole: { main: ['#b9b3dc', '#6f68a0', '#38335c'], accent: ['#b8f0cc', '#4fae86', '#1f5f4c'], tint: 0x9a92cc },
+  rat: { main: ['#ffdc8a', '#e2952e', '#8a4a12'], accent: ['#f2c4a0', '#b46c3e', '#5c2f1a'], tint: 0xffb84a },
+  guard: { main: ['#ff9a7c', '#cc3a2c', '#74161c'], accent: ['#fff0ad', '#f7bd3e', '#b86c14'], tint: 0xf0583c },
+  copycat: { main: ['#fffaf0', '#e8dbc2', '#a5947a'], accent: ['#8d86b8', '#4a4270', '#1f1a36'], tint: 0xf3e8d2 },
+  brush: { main: ['#ffeeb0', '#dcae4a', '#8a5e1c'], accent: ['#7a71a8', '#3a3260', '#17132a'], tint: 0xe3bd62 },
 }
 
 const f = (d: string, fill: string, extra = 'stroke-width="1.6"') => `<path d="${d}" fill="${fill}" stroke="${LINE}" ${extra}/>`
@@ -22,7 +27,7 @@ const ACC = 'url(#gearAccent)'
 const shine = (d: string, width = 1.5, opacity = 0.7) => `<path d="${d}" fill="none" stroke="#ffffff" stroke-width="${width}" stroke-opacity="${opacity}"/>`
 const dark = (d: string, width = 1.4) => `<path d="${d}" fill="none" stroke="${LINE}" stroke-width="${width}" stroke-opacity=".75"/>`
 
-/** 套装纹饰：伞菇、陶瓮、藤叶、苔石、古钟；翎羽、河灯、铁锚、莲花、蚌珠 */
+/** 套装纹饰：伞菇、陶瓮、藤叶、苔石、古钟；翎羽、河灯、铁锚、莲花、蚌珠；墨滴、油灯、门环、毛笔、龙睛 */
 const motif: Record<Theme, string> = {
   shroom: f('M-2.6,1 L-2,7 L2.4,7 L2.6,1Z', '#ffe9c6') + f('M-8,2 C-8,-8 8,-8 8,2 C4,0 -4,0 -8,2Z', ACC),
   jar: f('M-4,-6 L4,-6 L3.4,-3.6 C9,0 8,7 3,8 L-3,8 C-8,7 -9,0 -3.4,-3.6Z', ACC) + dark('M-6,1 C-2,3 2,3 6,1'),
@@ -34,6 +39,11 @@ const motif: Record<Theme, string> = {
   catfish: f('M-1.8,-6 L1.8,-6 L1.8,4 C5,3 6,0 6,-2 L9,1 C8,6 4,9 0,9 C-4,9 -8,6 -9,1 L-6,-2 C-6,0 -5,3 -1.8,4Z', ACC, 'stroke-width="1.3"') + `<circle cx="0" cy="-8" r="2.4" fill="none" stroke="${LINE}" stroke-width="1.8"/>`,
   lotus: f('M0,7 C-9,7 -10,0 -9,-4 C-6,-4 -4,-2 -3,0 C-4,-5 -2,-8 0,-10 C2,-8 4,-5 3,0 C4,-2 6,-4 9,-4 C10,0 9,7 0,7Z', ACC),
   clam: f('M-9,3 C-10,-6 -4,-9 0,-9 C4,-9 10,-6 9,3 C4,8 -4,8 -9,3Z', ACC) + dark('M0,6 L0,-8 M-2,6 L-6,-6 M2,6 L6,-6') + `<circle cx="0" cy="5" r="2.4" fill="#fff" stroke="${LINE}" stroke-width="1.1"/>`,
+  tadpole: f('M0,-10 C4,-4 7.6,0 7.6,4 C7.6,8 3.6,9.6 0,9.6 C-3.6,9.6 -7.6,8 -7.6,4 C-7.6,0 -4,-4 0,-10Z', ACC) + shine('M-4.4,3 C-4.4,5.4 -3,7 -1,7.2', 1.6, 0.9),
+  rat: f('M0,-1 C-5,-4 -2,-7 0,-11 C2,-7 5,-4 0,-1Z', '#ff7a2c', 'stroke-width="1.3"') + f('M-9,0 L9,0 C8,6 5,8.6 0,8.6 C-5,8.6 -8,6 -9,0Z', ACC) + shine('M-6,2 C-5,4.6 -4,5.6 -2,6.2'),
+  guard: `<circle cx="0" cy="3" r="6" fill="none" stroke="${LINE}" stroke-width="4.6"/><circle cx="0" cy="3" r="6" fill="none" stroke="#ffe08a" stroke-width="2.2"/>` + f('M-5.4,-3 C-7,-9 7,-9 5.4,-3 C4,0 -4,0 -5.4,-3Z', ACC, 'stroke-width="1.4"') + dark('M-2.4,-5 L-1,-4 M2.4,-5 L1,-4', 1.3),
+  copycat: f('M6,-10 L10,-6 L0.6,3.4 L-3.4,-0.6Z', '#c98d55', 'stroke-width="1.4"') + f('M0.6,3.4 L-3.4,-0.6 C-8,1.4 -8.4,6 -10,10 C-6,8.4 -1.4,8 0.6,3.4Z', ACC, 'stroke-width="1.4"'),
+  brush: f('M-10,0 C-5,-8 5,-8 10,0 C5,8 -5,8 -10,0Z', '#fff6d8', 'stroke-width="1.5"') + `<circle cx="0" cy="0" r="4.8" fill="url(#gearAccent)" stroke="${LINE}" stroke-width="1.2"/><ellipse cx="0" cy="0" rx="1.3" ry="3.6" fill="#ffd23c"/>`,
 }
 const mark = (theme: Theme, x: number, y: number, scale = 1) => `<g transform="translate(${x} ${y}) scale(${scale})">${motif[theme]}</g>`
 

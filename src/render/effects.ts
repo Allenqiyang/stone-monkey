@@ -501,6 +501,20 @@ export class Effects {
     this.shake(4)
   }
 
+  /** 砚池套装：一洼金墨泼开 */
+  gild(x: number) {
+    this.add({ tex: 'circle_05', x, y: 3, from: 40, to: 190, sy: 0.22, life: 16, tint: 0xffd25e, alpha: 0.8 })
+    for (let i = 0; i < 9; i++) this.add({ tex: 'star_04', x: x + rand(-34, 34), y: -4, vx: rand(-2, 2), vy: rand(-5, -2), gravity: 0.2, from: rand(18, 30), to: 5, life: Math.round(rand(18, 28)), tint: 0xffe08a })
+  }
+
+  /** 门神套装：如意砸后面跟着的一记重影，一红一绿两道门影合在一处 */
+  doorEcho(x: number, dir: number) {
+    for (const [side, tint] of [[-1, 0xff6a4a], [1, 0x58d09a]] as const) this.add({ tex: 'light_03', x: x + side * 70, y: -76, vx: -side * 9, drag: 0.86, from: 210, to: 190, sx: 0.34, life: 13, tint, alpha: 0.9 })
+    this.add({ tex: 'circle_02', x, y: -40, from: 40, to: 230, life: 14, delay: 4, tint: 0xffe08a })
+    this.scraps(x, -50, 10, 30)
+    this.shock(x + dir * 10, false)
+  }
+
   /** 点歪了：墨点乱溅，龙咬下一大口 */
   crosseyed(x: number, y: number, damage: number) {
     this.add({ tex: 'circle_05', x, y: y - 40, from: 50, to: 460, life: 22, tint: 0xffd75e })

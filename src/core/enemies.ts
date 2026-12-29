@@ -98,27 +98,26 @@ export const enemyDefs: Record<EnemyKind, EnemyDef> = {
     bounty: 45, drop: { theme: 'clam', chance: 1, count: 3, weights: [0, 58, 40.2, 1.8] }, helpers: [['puffer', 'puffer'], ['lotus', 'heron']],
     gates: [[0.72, 'summon'], [0.5, 'mirage'], [0.35, 'summon']],
   },
-  // ---- 第三关的墨妖。掉落等做套装时再补，在那之前都当不了妖将，因为妖将必须掉装备 ----
+  // ---- 第三关的墨妖 ----
   tadpole: {
     name: '墨蝌蚪', hp: 140, weight: 0.8, xp: 24, speed: 2.4, poise: 0, turnFrames: 0, body: { x: -26, y: -54, w: 52, h: 54 },
-    bounty: 2, squad: { cost: 1.3, from: 7, most: 3, meek: true },
+    bounty: 2, drop: { theme: 'tadpole', chance: 0.26, count: 1, weights: [44, 43, 12.8, 0.2] }, squad: { cost: 1.3, from: 7, most: 3 },
   },
   rat: {
     name: '偷油鼠', hp: 170, weight: 0.85, xp: 40, speed: 3.4, poise: 0, turnFrames: 0, body: { x: -26, y: -60, w: 52, h: 60 },
-    bounty: 4, squad: { cost: 1.8, from: 8, most: 1, meek: true },
+    bounty: 4, drop: { theme: 'rat', chance: 0.42, count: 1, weights: [40, 45, 14.7, 0.3] }, squad: { cost: 1.8, from: 8, most: 1, meek: true },
   },
   guard: {
     name: '门神', hp: 330, weight: 1.2, xp: 48, speed: 1.5, poise: 60, turnFrames: 22, body: { x: -32, y: -112, w: 64, h: 112 },
-    bounty: 4, squad: { cost: 4.4, from: 10, most: 1, heavy: true, meek: true, pair: true },
+    bounty: 4, drop: { theme: 'guard', chance: 0.4, count: 1, weights: [36, 47, 16.7, 0.3] }, squad: { cost: 4.4, from: 10, most: 1, heavy: true, meek: true, pair: true },
   },
   copycat: {
     name: '临摹生', hp: 420, weight: 1, xp: 70, speed: 3.2, poise: 70, turnFrames: 8, body: { x: -20, y: -82, w: 40, h: 82 },
-    bounty: 6, squad: { cost: 2.6, from: 12, most: 1, meek: true },
+    bounty: 6, drop: { theme: 'copycat', chance: 0.75, count: 1, weights: [22, 54, 23.5, 0.5] }, squad: { cost: 2.6, from: 12, most: 1 },
   },
   brush: {
     name: '秃笔翁', hp: 3000, weight: 3.2, xp: 480, speed: 1.5, poise: 300, turnFrames: 18, boss: true, body: { x: -52, y: -168, w: 104, h: 168 },
-    // 他自己的套装还没做好，先掉蜃楼的
-    bounty: 50, drop: { theme: 'clam', chance: 1, count: 3, weights: [0, 58, 40.2, 1.8] }, helpers: [['tadpole', 'tadpole'], ['rat', 'tadpole']],
+    bounty: 50, drop: { theme: 'brush', chance: 1, count: 3, weights: [0, 58, 40.2, 1.8] }, helpers: [['tadpole', 'tadpole'], ['rat', 'tadpole']],
     gates: [[0.75, 'summon'], [0.5, 'dragon'], [0.35, 'summon'], [0.2, 'dragon']],
   },
 }

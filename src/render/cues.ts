@@ -468,6 +468,24 @@ export function playCue(s: Stagehands, e: GameEvent) {
     case 'swoop':
       sfx.swoop(PASS_WARN / 60)
       break
+    case 'gild':
+      sfx.gild()
+      fx.gild(e.x)
+      break
+    case 'doorEcho':
+      sfx.gate()
+      fx.doorEcho(e.x, e.dir)
+      break
+    case 'shade':
+      sfx.swing(e.move)
+      fx.inkDrop(e.x)
+      break
+    case 'wyrm':
+      sfx.roar()
+      sfx.swoop()
+      fx.shout(e.x, world.player.y - 120, '墨龙', '#ffe14d')
+      fx.shake(9)
+      break
     case 'snag':
       sfx.roots()
       fx.bound(e.x, e.y)

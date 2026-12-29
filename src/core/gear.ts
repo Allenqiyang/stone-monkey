@@ -1,7 +1,7 @@
 import { count, numeral, seconds, share, tenths } from './words'
 
 export type Slot = 'weapon' | 'crown' | 'armor' | 'wrist' | 'boots' | 'charm'
-export type Theme = 'shroom' | 'jar' | 'vine' | 'brute' | 'bell' | 'heron' | 'puffer' | 'catfish' | 'lotus' | 'clam'
+export type Theme = 'shroom' | 'jar' | 'vine' | 'brute' | 'bell' | 'heron' | 'puffer' | 'catfish' | 'lotus' | 'clam' | 'tadpole' | 'rat' | 'guard' | 'copycat' | 'brush'
 /** 0 凡品，1 良品，2 灵品，3 仙品 */
 export type Rarity = 0 | 1 | 2 | 3
 export type StatId = 'attack' | 'crit' | 'critDamage' | 'hp' | 'guard' | 'speed' | 'spirit' | 'rage' | 'haste' | 'leech'
@@ -10,7 +10,7 @@ export type Stats = Record<StatId, number>
 export const slots: Slot[] = ['weapon', 'crown', 'armor', 'wrist', 'boots', 'charm']
 export const slotNames: Record<Slot, string> = { weapon: '兵器', crown: '头冠', armor: '衣甲', wrist: '护腕', boots: '步履', charm: '佩饰' }
 export const rarityNames = ['凡品', '良品', '灵品', '仙品'] as const
-export const themes: Theme[] = ['shroom', 'jar', 'vine', 'brute', 'bell', 'heron', 'puffer', 'catfish', 'lotus', 'clam']
+export const themes: Theme[] = ['shroom', 'jar', 'vine', 'brute', 'bell', 'heron', 'puffer', 'catfish', 'lotus', 'clam', 'tadpole', 'rat', 'guard', 'copycat', 'brush']
 
 /** 属性名称与显示方式。hp 是整数，其余都是百分比 */
 export const statNames: Record<StatId, string> = {
@@ -38,6 +38,15 @@ export const setPower = {
   catfish: { knock: 0.5, hp: 40 },
   lotus: { mend: 0.6, ward: 540 },
   clam: { haste: 0.1, clones: 2 },
+  /** 金墨留多久、最多几洼、敌人踩着受伤多几成、慢几成 */
+  tadpole: { slam: 0.4, pool: 240, pools: 2, hurt: 0.15, slow: 0.5 },
+  rat: { mp: 10 },
+  /** 重影过多少帧打出来，有几成力 */
+  guard: { light: 0.2, echo: 0.6, delay: 14 },
+  /** 墨影有几成力，等多少帧才动手，三门本事共用多少帧冷却 */
+  copycat: { skill: 0.15, shade: 0.4, wait: 60, rest: 180 },
+  /** 连击每满几下来一条墨龙，扫左右各多远，之后多少帧不再触发 */
+  brush: { crit: 0.1, every: 30, damage: 110, reach: 560, rest: 120 },
 }
 const S = setPower
 
@@ -82,6 +91,26 @@ export const themeDefs: Record<Theme, ThemeDef> = {
   clam: {
     name: '蜃楼', two: `冷却缩短${tenths(S.clam.haste)}`, four: `筋斗云在原地留下蜃影，片刻后炸开；身外身多${count(S.clam.clones)}个分身`,
     items: { weapon: '吐雾棍', crown: '蜃珠冠', armor: '螺钿宝甲', wrist: '含珠护腕', boots: '踏雾履', charm: '蜃楼坠' },
+  },
+  tadpole: {
+    name: '砚池', two: `空中下砸的伤害提高${tenths(S.tadpole.slam)}`, four: `下砸落地留下一洼金墨，敌人踩进去走不快，受伤多${tenths(S.tadpole.hurt)}`,
+    items: { weapon: '墨尾棍', crown: '砚心冠', armor: '池墨短衫', wrist: '蝌纹护腕', boots: '涉墨履', charm: '墨滴坠' },
+  },
+  rat: {
+    name: '灯油', two: `打倒敌人回复 ${S.rat.mp} 点灵力`, four: '灵力不够时，拿怒气垫上',
+    items: { weapon: '灯台棍', crown: '灯盏冠', armor: '油布短打', wrist: '鼠尾护腕', boots: '蹑油履', charm: '油灯坠' },
+  },
+  guard: {
+    name: '门神', two: `普攻伤害提高${tenths(S.guard.light)}`, four: `如意砸落下后，紧跟一记重影，再打${tenths(S.guard.echo)}伤害`,
+    items: { weapon: '门闩棍', crown: '将军盔', armor: '朱漆铠', wrist: '铆钉护腕', boots: '踏阶履', charm: '门环坠' },
+  },
+  copycat: {
+    name: '临摹', two: `技能伤害提高${tenths(S.copycat.skill)}`, four: `挑山、风火棍、筋斗云用过${seconds(S.copycat.wait)}后，墨影在原地照样再使一遍，伤害${tenths(S.copycat.shade)}`,
+    items: { weapon: '描影棍', crown: '纸面冠', armor: '宣纸长衫', wrist: '袖墨护腕', boots: '临帖履', charm: '印泥坠' },
+  },
+  brush: {
+    name: '画龙', two: `会心提高${tenths(S.brush.crit)}`, four: `连击每满${numeral(S.brush.every)}下，腾起一条墨龙横扫全场`,
+    items: { weapon: '秃毫棍', crown: '龙角冠', armor: '龙鳞墨甲', wrist: '云爪护腕', boots: '腾云履', charm: '点睛坠' },
   },
 }
 
@@ -234,6 +263,7 @@ export function totalStats(worn: Bag['worn']): Stats {
   if (sets.heron >= 2) out.critDamage += S.heron.critDamage
   if (sets.catfish >= 2) out.hp += S.catfish.hp
   if (sets.clam >= 2) out.haste += S.clam.haste
+  if (sets.brush >= 2) out.crit += S.brush.crit
   for (const [stat, cap] of Object.entries(caps) as [StatId, number][]) out[stat] = Math.min(cap, out[stat])
   return out
 }

@@ -8,7 +8,8 @@ import { AMBUSH } from './forms'
 import { setPower } from './gear'
 import { clamp, overlaps, type Facing, type Rect } from './geometry'
 import { fallFlat } from './guards'
-import { isFormMove, type HitSpec, type MoveId } from './moves'
+import { callWyrm, inGilt, staffEdge } from './heirlooms'
+import { isFormMove, type HitSpec, type MoveDef, type MoveId } from './moves'
 import { claim, dropLoot, gainSand, gainXp, mend } from './rewards'
 import { MAX_FURY, MAX_MP, perkPower, rankPower, skillIds, skills, type SkillId } from './skills'
 import { hurtbox, isDead, isFlat, RESPAWN_FRAMES, untouchable } from './state'
@@ -23,12 +24,19 @@ const BURN_FRAMES = 150
 /** 蓑衣鹭架不住的重招 */
 const isHeavy = (move: MoveId, final: boolean) => move in skills || isFormMove(move) || move === 'light5' || move === 'thrust' || move === 'slam' || (move === 'air3' && final)
 
+/** 多段招式中间几下的分量。pull 是顺着出手方向带多远 */
+export const tickSpec = (def: MoveDef, pull: number): HitSpec => ({
+  damage: def.tickDamage, hitstop: def.tickStop, hitstun: def.hitGap + 18, shake: Math.min(def.shake, 1.6),
+  knockX: pull, knockY: 0, airKnockX: pull, airKnockY: -2.6,
+})
+
 export function resolveMelee(w: World) {
   const p = w.player
   const box = w.playerHitbox
   if (!p.move || !box || p.hitstop > 0) return
   const move = p.move
   const def = w.moves[move]
+  const edge = staffEdge(w, move)
 
   for (const e of w.enemies) {
     if (untouchable(e) || !overlaps(box, hurtbox(e))) continue
@@ -39,15 +47,9 @@ export function resolveMelee(w: World) {
     const final = log.count + 1 === def.hits || p.moveFrame + def.hitGap > def.startup + def.active
     w.hitLog.set(e.id, { count: final ? def.hits : log.count + 1, frame: p.moveFrame })
 
-    if (final) applyHit(w, e, def, p.facing, move, box, true)
-    else {
-      // 多段的中间几下把敌人拢在身前，保证后续打得中
-      const pull = move === 'whirl' ? clamp((p.x + p.facing * 40 - e.x) * 0.14, -6, 6) * p.facing : 1.2
-      applyHit(w, e, {
-        damage: def.tickDamage, hitstop: def.tickStop, hitstun: def.hitGap + 18, shake: Math.min(def.shake, 1.6),
-        knockX: pull, knockY: 0, airKnockX: pull, airKnockY: -2.6,
-      }, p.facing, move, box, false)
-    }
+    // 多段的中间几下把敌人拢在身前，保证后续打得中
+    const spec = final ? def : tickSpec(def, move === 'whirl' ? clamp((p.x + p.facing * 40 - e.x) * 0.14, -6, 6) * p.facing : 1.2)
+    applyHit(w, e, { ...spec, damage: spec.damage * edge }, p.facing, move, box, final)
 
     // 突刺一路贯穿，后面几个只略顿一下，冲势不断
     const stop = (move === 'thrust' || move === 'stoneRush') && p.hasHit ? 2 : final ? def.hitstop : def.tickStop
@@ -111,12 +113,14 @@ export function applyHit(w: World, e: Enemy, spec: HitSpec, dir: Facing, move: M
   if (exposed) power *= 1.35
   const shut = isShut(e)
   if (shut) power *= 0.3
+  if (inGilt(w, e)) power *= 1 + setPower.tadpole.hurt
   let crit = false
   let ambush = false
   // 妖怪之间的误伤和落石，要跟得上无底洞里越来越厚的体力
   if (foe && w.dive) power *= w.stage.power?.hp ?? 1
   if (!foe) {
     power *= (1 + w.stats.attack) * (w.edge > 0 ? 1 + setPower.shroom.edge : 1) * (airborne && w.sets.puffer >= 2 ? 1 + setPower.puffer.air : 1)
+    if (move in skills && w.sets.copycat >= 2) power *= 1 + setPower.copycat.skill
     if (w.boon('giant')) power *= 1 + boonPower.giant.damage
     if (w.boon('brink') && w.player.hp < w.maxHp / 2) power *= 1 + w.boon('brink') * boonPower.brink.damage
     ambush = !!w.form?.ambush && move === w.player.move
@@ -156,6 +160,7 @@ export function applyHit(w: World, e: Enemy, spec: HitSpec, dir: Facing, move: M
   const lethal = e.hp <= 0 && !e.dying
   if (!foe) {
     w.combo = { hits: w.combo.hits + 1, damage: w.combo.damage + damage, linger: c.comboWindow }
+    callWyrm(w)
     w.hero.mp = Math.min(MAX_MP, w.hero.mp + (move in skills ? 0 : s.mpOnHit))
     // 绝技本身不攒怒气，避免无限循环
     if (move !== 'pillar' && !w.form) w.hero.fury = Math.min(MAX_FURY, w.hero.fury + s.furyOnHit * (final ? 1 : 0.4) * (1 + w.stats.rage))
@@ -264,6 +269,7 @@ export function kill(w: World, e: Enemy, dir: Facing) {
   if (w.run) w.run.kills++
   // 收服一只小怪回一点体力。无底洞里小怪多，每只回得少些
   w.player.hp = Math.min(w.maxHp, w.player.hp + Math.round(w.maxHp * (w.dive ? KILL_HEAL : 0.07) * w.mending))
+  if (w.sets.rat >= 2) w.hero.mp = Math.min(MAX_MP, w.hero.mp + setPower.rat.mp)
   gainXp(w, w.dive ? xp * DEEP_XP : xp)
   if (claim(w, e.kind)) {
     gainSand(w, Math.round(bounty * (e.elite ? 2 : 1) * w.greed), e.x, e.y - 40)

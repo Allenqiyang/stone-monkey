@@ -61,6 +61,42 @@ function drawBody(g: G, at: (u: number) => V, facing: number, tone: Tone, from: 
   }
 }
 
+/** 画龙套装的那条：泥金的身子 */
+const gilded: Tone = { edge: 0x4a2c08, skin: 0xe3a83a, belly: 0xfff0b4, fin: 0x3a3260 }
+
+/** 画龙套装：连击满三十下，从身后窜出来横扫过去 */
+export class GoldenDragon {
+  private g: G
+  private head: Phaser.GameObjects.Image
+  private eyes: Phaser.GameObjects.Image
+
+  constructor(scene: Phaser.Scene, layer: Phaser.GameObjects.Container) {
+    this.g = scene.add.graphics()
+    this.head = makePart(scene, 'wyrmHeadGold').setVisible(false)
+    this.eyes = makePart(scene, 'wyrmLive').setVisible(false)
+    layer.add([this.g, this.head, this.eyes])
+  }
+
+  draw(world: World, time: number) {
+    this.g.clear()
+    const n = world.entities.find((o) => o.kind === 'wyrm')
+    for (const image of [this.head, this.eyes]) image.setVisible(!!n)
+    if (!n) return
+    const k = n.age / n.life
+    // 从地上腾起来，扫过人头顶，再扎向远处
+    const rise = (t: number) => -78 - Math.sin(clamp01(t) * Math.PI) * 62
+    const at = (u: number): V => {
+      const back = (1 - u) * (WYRM_LONG - 90)
+      return { x: n.x - n.facing * (40 + back), y: rise(k - back / 1120) + Math.sin(back * 0.02 + time * 0.4) * 13 + 8 }
+    }
+    const fade = Math.min(1, n.age / 4, (n.life - n.age) / 5)
+    drawBody(this.g, at, n.facing, gilded, 0, 1)
+    this.g.setAlpha(fade)
+    const tilt = -Math.cos(k * Math.PI) * 0.22 * n.facing
+    for (const image of [this.head, this.eyes]) image.setPosition(n.x, rise(k)).setScale(n.facing * PART_SCALE, PART_SCALE).setRotation(tilt).setAlpha(fade)
+  }
+}
+
 /** 秃笔翁的龙：画在墙上、点歪了散掉，或者点上眼睛满场飞 */
 export class InkDragon {
   private g: G

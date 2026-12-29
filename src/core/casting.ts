@@ -8,6 +8,7 @@ import { blast } from './foe-attacks'
 import { breakVeil, dispel } from './foes'
 import { setPower } from './gear'
 import { clamp, overlaps, placeBox, type Facing, type Rect } from './geometry'
+import { castDoor, castShade, stepSetWyrm, stepShade } from './heirlooms'
 import type { MoveId } from './moves'
 import { startMove, unroot } from './player'
 import { pound } from './puddles'
@@ -50,7 +51,9 @@ export function castBlock(w: World, id: SkillId): DenyReason | null {
   if (w.freeCast) return null
   if (h.cooldowns[id] > 0) return 'cooldown'
   if (h.fury < furyOf(w, id)) return 'fury'
-  return h.mp < mpOf(w, id) ? 'mp' : null
+  const short = mpOf(w, id) - h.mp
+  // 灯油四件套：灵力不够，拿怒气垫上
+  return short > 0 && !(w.sets.rat >= 4 && h.fury >= short) ? 'mp' : null
 }
 
 function mpOf(w: World, id: SkillId) {
@@ -83,8 +86,9 @@ export function trySkills(w: World, dir: number): boolean {
     if (def && !fromLight && p.moveFrame < def.cancelFrom) continue
     w.buffer.consume(id)
     if (!w.freeCast) {
-      w.hero.mp -= mpOf(w, id)
-      w.hero.fury -= furyOf(w, id)
+      const short = Math.max(0, mpOf(w, id) - w.hero.mp)
+      w.hero.mp -= mpOf(w, id) - short
+      w.hero.fury -= furyOf(w, id) + short
       w.hero.cooldowns[id] = cooldownOf(w, id)
       if (w.boon('echo') && w.lucky() < atLevel(boonPower.echo.chance, w.boon('echo'))) {
         w.hero.cooldowns[id] = 0
@@ -96,6 +100,7 @@ export function trySkills(w: World, dir: number): boolean {
     startMove(w, id, dir)
     if (id === 'cloud' && w.sets.clam >= 4) addEntity(w, 'mirage', p.x, p.y, 0, MIRAGE_LIFE, 1)
     if (id === 'launcher') tug(w)
+    castShade(w, id)
     for (let i = 0; i < atLevel(boonPower.hair.clones, w.boon('hair')); i++) addEntity(w, 'clone', p.x - p.facing * (30 + i * 18), p.y, -6 - i * 6, 52, 1)
     w.emit({ type: 'cast', skill: id, x: p.x, y: p.y })
     return true
@@ -146,6 +151,7 @@ export function fireSkill(w: World) {
     if (p.move === 'light5') {
       ember(w)
       callThunder(w)
+      castDoor(w)
     }
   }
 }
@@ -295,7 +301,9 @@ export function stepEntities(w: World) {
       // 空中放出的分身会落到地面再冲
       n.y = Math.min(GROUND_Y, n.y + 7)
       entityHit(w, n, placeBox(w.moves.clones.hitbox, n.x, n.y, n.facing), 'clones')
-    } else if (n.kind === 'mirage') {
+    } else if (n.kind === 'shade') stepShade(w, n)
+    else if (n.kind === 'wyrm') stepSetWyrm(w, n)
+    else if (n.kind === 'mirage') {
       if (n.age === MIRAGE_LIFE - 1) blast(w, n.x, n.y - 44, false, 'cloud', 44)
     } else if (n.age === PILLAR_FALL) {
       w.emit({ type: 'pillarHit', x: n.x, scale: n.scale })
@@ -307,7 +315,7 @@ export function stepEntities(w: World) {
       chime(w, n.x, n.hit)
     }
   }
-  w.entities = w.entities.filter((n) => n.age < n.life && n.x > 0 && n.x < w.stage.width)
+  w.entities = w.entities.filter((n) => n.age < n.life && (n.kind === 'wyrm' || (n.x > 0 && n.x < w.stage.width)))
 }
 
 function entityHit(w: World, n: Entity, box: Rect, move: MoveId): boolean {

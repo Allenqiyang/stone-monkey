@@ -6,7 +6,9 @@ import { kill } from './combat'
 import { enemyDefs, spawnEnemy, type Enemy, type Spawn } from './enemies'
 import { blast, burstCorpse } from './foe-attacks'
 import { approach, clamp, overlaps } from './geometry'
+import { setPower } from './gear'
 import { pairUp } from './guards'
+import { inGilt } from './heirlooms'
 import { GROUND_Y, hurtbox, isDead, isFlat, RESPAWN_FRAMES, untouchable } from './state'
 import type { World } from './world'
 
@@ -98,7 +100,9 @@ export function stepEnemy(w: World, e: Enemy) {
     if (floor !== null) landEnemy(w, e, floor)
   }
 
-  e.x += e.vx + e.walk * pace
+  // 踩着金墨走不快，Boss 不受影响
+  const drag = !enemyDefs[e.kind].boss && inGilt(w, e) ? setPower.tadpole.slow : 1
+  e.x += e.vx + e.walk * pace * drag
   if (e.x < w.minX || e.x > w.maxX) {
     e.x = clamp(e.x, w.minX, w.maxX)
     e.vx *= -0.4

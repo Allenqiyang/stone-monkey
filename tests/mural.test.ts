@@ -6,13 +6,14 @@ import { BRUSH_POOL, glyphs, glyphSpan, HENG, INK_FULL, PARCH_DAZE, PARCH_WAIT, 
 import { BAFFLE_DAZE, BAFFLE_REST, copies, copySpan, LEAP_FRAMES, MEMO_FRAMES, WATCH_RANGE, type CopyId } from '../src/core/copying'
 import { enemyDefs, type Enemy, type EnemyKind, type Spawn } from '../src/core/enemies'
 import { PINCH, REFUND_TIMES } from '../src/core/foe-attacks'
+import { forge, newBag, setPower, slots, themeDefs, themes, totalStats, type Theme } from '../src/core/gear'
 import { MEND_HP, OUTLINE_FRAMES } from '../src/core/guards'
 import type { Button } from '../src/core/input'
 import { defaultMoves } from '../src/core/moves'
 import {
   INK_DODGE, INK_WALK, inkAt, LEAK_FRAMES, mired, pour, PUDDLE_HALF, PUDDLE_LIFE, PUDDLE_MAX, PUDDLE_MERGE, SLAM_REACH, SPLASH_DAMAGE, SPLASH_REACH, SWAT_REACH,
 } from '../src/core/puddles'
-import { maxHp } from '../src/core/skills'
+import { maxHp, type SkillId } from '../src/core/skills'
 import { dojo, type StageDef } from '../src/core/stage'
 import { isBrewing, isFlat, isSunk, RESPAWN_FRAMES, untouchable, World, type GameEvent } from '../src/core/world'
 import { BITE, BITE_DAZE, CROSSED_LIFE, DOT_HEIGHT, HIGH_BAND, isRinged, LOW_BAND, PASS_WARN, PASSES, RING_AT, WYRM_FUSE, wyrmBox } from '../src/core/wyrm'
@@ -1368,16 +1369,20 @@ describe('秃笔翁：画龙点睛', () => {
 })
 
 describe('墨妖出场', () => {
-  it('无底洞里墨蝌蚪从第七层、偷油鼠从第八层起出现；还没有装备可掉，先不当妖将', () => {
+  it('无底洞里墨蝌蚪从第七层、偷油鼠从第八层起出现；墨蝌蚪和临摹生能当妖将，老鼠和门神当不了', () => {
     const first: Partial<Record<EnemyKind, number>> = {}
+    const leaders = new Set<EnemyKind>()
     for (let s = 0; s < 60; s++) {
       for (let d = 1; d <= 20; d++) {
         for (const { kind, elite } of floorAt(s * 977 + 5, d).stage.sections[0].waves.flat()) {
           first[kind] = Math.min(first[kind] ?? Infinity, d)
-          if (elite) expect(enemyDefs[kind].drop, kind).toBeDefined()
+          if (elite) leaders.add(kind)
         }
       }
     }
+    for (const kind of leaders) expect(enemyDefs[kind].drop, kind).toBeDefined()
+    expect([...leaders]).toEqual(expect.arrayContaining(['tadpole', 'copycat']))
+    for (const kind of ['rat', 'guard'] as const) expect(leaders).not.toContain(kind)
     expect(first.tadpole).toBe(7)
     expect(first.rat).toBe(8)
     expect(first.guard).toBeGreaterThanOrEqual(10)
@@ -1426,5 +1431,175 @@ describe('墨妖出场', () => {
     expect(has(events, 'sectionClear')).toBe(true)
     expect(w.run!.kills).toBe(0)
     expect(PUDDLE_HALF).toBeLessThan(SLAM_REACH)
+  })
+})
+
+describe('第三关套装', () => {
+  function dress(theme: Theme, pieces: number, spawns: Spawn[] = []) {
+    const w = new World(undefined, undefined, spawns)
+    w.aggro = false
+    const bag = newBag()
+    slots.slice(0, pieces).forEach((slot, i) => (bag.worn[slot] = forge(i + 1, theme, 0, 1, () => 0.5, slot)))
+    w.useBag(bag)
+    Object.assign(w.stats, { crit: 0, attack: 0 })
+    w.player.hp = w.maxHp
+    w.player.x = 940
+    return w
+  }
+  const hits = (events: GameEvent[]) => events.flatMap((e) => (e.type === 'hit' ? [e] : []))
+  const swing = (w: World, n = 10) => run(w, 1, frame(['attack'])).concat(run(w, n))
+  const cast = (w: World, id: SkillId, n = 0) => {
+    w.hero.ranks[id] = Math.max(1, w.hero.ranks[id])
+    return run(w, 1, frame([id])).concat(run(w, n))
+  }
+
+  it('砚池两件：空中下砸更疼，别的不变', () => {
+    const slam = (pieces: number) => hits(slamDown(Object.assign(dress('tadpole', pieces, [{ kind: 'dummy', x: 950 }])))).find((e) => e.move === 'slam')!.damage
+    expect(slam(2)).toBe(Math.round(slam(1) * (1 + setPower.tadpole.slam)))
+    expect(hits(swing(dress('tadpole', 2, [{ kind: 'dummy', x: 1000 }])))[0].damage).toBe(defaultMoves.light1.damage)
+  })
+
+  it('砚池四件：下砸落地留一洼金墨，敌人踩着走得慢、受伤多，Boss 只多受伤；最多两洼，不占墨洼的名额', () => {
+    const w = dress('tadpole', 4)
+    slamDown(w)
+    expect(w.gilt).toHaveLength(1)
+    expect(w.puddles).toHaveLength(0)
+    expect(mired(w)).toBe(false)
+    for (const x of [1200, 1500]) {
+      run(w, 40)
+      Object.assign(w.player, { x })
+      slamDown(w)
+    }
+    expect(w.gilt).toHaveLength(setPower.tadpole.pools)
+    run(w, setPower.tadpole.pool)
+    expect(w.gilt).toHaveLength(0)
+
+    const walked = (kind: EnemyKind, gold: boolean) => {
+      const v = new World(undefined, undefined, [{ kind, x: 1300 }])
+      v.player.x = 1000
+      Object.assign(v.enemies[0], { cooldown: 9999, alert: true, facing: -1 })
+      if (gold) v.gilt = [1300, 1240, 1180].map((x, id) => ({ id, x, age: 0, left: 999 }))
+      const { x } = v.enemies[0]
+      run(v, 30)
+      return x - v.enemies[0].x
+    }
+    expect(walked('brute', true) / walked('brute', false)).toBeCloseTo(setPower.tadpole.slow)
+    expect(walked('bell', true)).toBeCloseTo(walked('bell', false))
+    for (const kind of ['dummy', 'bell'] as const) {
+      const v = dress('tadpole', 1, [{ kind, x: 1000 }])
+      v.gilt = [{ id: 1, x: 1000, age: 0, left: 999 }]
+      expect(hits(swing(v))[0].damage).toBe(Math.round(defaultMoves.light1.damage * (1 + setPower.tadpole.hurt)))
+    }
+  })
+
+  it('灯油两件：打倒敌人回灵力', () => {
+    const w = dress('rat', 2, [{ kind: 'shroom', x: 1000 }])
+    w.enemies[0].hp = 1
+    w.hero.mp = 20
+    const plain = dress('rat', 1, [{ kind: 'shroom', x: 1000 }])
+    plain.enemies[0].hp = 1
+    plain.hero.mp = 20
+    swing(w)
+    swing(plain)
+    expect(w.hero.mp - plain.hero.mp).toBeCloseTo(setPower.rat.mp)
+  })
+
+  it('灯油四件：灵力不够拿怒气垫，先扣灵力；怒气也不够就放不出来，擎天柱不受影响', () => {
+    const w = dress('rat', 4)
+    Object.assign(w.hero, { mp: 5, fury: 60 })
+    expect(w.castBlock('whirl')).toBeNull()
+    cast(w, 'whirl')
+    expect(w.hero.mp).toBeLessThan(1)
+    expect(w.hero.fury).toBeCloseTo(60 - 20, 0)
+    const poor = dress('rat', 4)
+    Object.assign(poor.hero, { mp: 5, fury: 10 })
+    expect(poor.castBlock('whirl')).toBe('mp')
+    poor.hero.ranks.pillar = 1
+    Object.assign(poor.hero, { mp: 100, fury: 60 })
+    expect(poor.castBlock('pillar')).toBe('fury')
+    const plain = dress('rat', 3)
+    Object.assign(plain.hero, { mp: 5, fury: 60 })
+    expect(plain.castBlock('whirl')).toBe('mp')
+  })
+
+  it('门神两件：普攻和突刺更疼，下砸和技能不算', () => {
+    const w = dress('guard', 2, [{ kind: 'dummy', x: 1000 }])
+    expect(hits(swing(w))[0].damage).toBe(Math.round(defaultMoves.light1.damage * (1 + setPower.guard.light)))
+    const t = dress('guard', 2, [{ kind: 'dummy', x: 1010 }])
+    t.player.running = true
+    expect(hits(run(t, 1, frame(['attack'], ['attack', 'right'])).concat(run(t, 14)))[0]).toMatchObject({ move: 'thrust', damage: Math.round(defaultMoves.thrust.damage * (1 + setPower.guard.light)) })
+    const s = dress('guard', 2, [{ kind: 'dummy', x: 950 }])
+    expect(hits(slamDown(s)).find((e) => e.move === 'slam')!.damage).toBe(defaultMoves.slam.damage)
+    const u = dress('guard', 2, [{ kind: 'dummy', x: 1000 }])
+    expect(hits(cast(u, 'launcher', 12))[0].damage).toBe(defaultMoves.launcher.damage)
+  })
+
+  it('门神四件：如意砸后面紧跟一记重影，不再甩窑火', () => {
+    const w = dress('guard', 4, [{ kind: 'dummy', x: 1020 }])
+    w.sets.jar = 4
+    Object.assign(w.player, { move: 'light5', moveFrame: defaultMoves.light5.startup })
+    const events = run(w, 30)
+    expect(events.filter((e) => e.type === 'doorEcho')).toHaveLength(1)
+    const strikes = hits(events).filter((e) => e.move === 'light5')
+    expect(strikes).toHaveLength(2)
+    expect(strikes[1].damage / strikes[0].damage).toBeCloseTo(setPower.guard.echo, 1)
+    expect(events.filter((e) => e.type === 'shotPop').length + w.shots.length).toBeLessThanOrEqual(1)
+  })
+
+  it('临摹两件：技能更疼，普攻不变', () => {
+    const w = dress('copycat', 2, [{ kind: 'dummy', x: 1000 }])
+    expect(hits(cast(w, 'launcher', 12))[0].damage).toBe(Math.round(defaultMoves.launcher.damage * (1 + setPower.copycat.skill)))
+    expect(hits(swing(dress('copycat', 2, [{ kind: 'dummy', x: 1000 }])))[0].damage).toBe(defaultMoves.light1.damage)
+  })
+
+  it.each<[SkillId, number]>([['launcher', 990], ['whirl', 990], ['cloud', 1060]])('临摹四件：%s 用过一秒，墨影在原地照样再使一遍；三门本事共用冷却', (id, x) => {
+    const w = dress('copycat', 4, [{ kind: 'dummy', x }])
+    const first = hits(cast(w, id, setPower.copycat.wait - 2))
+    w.player.x = 2000
+    w.enemies[0].x = x
+    Object.assign(w.enemies[0], { y: 0, vx: 0, vy: 0, state: 'idle', stun: 0, grounded: true, juggle: 0 })
+    const events = run(w, 80)
+    const again = hits(events)
+    expect(events.filter((e) => e.type === 'shade')).toHaveLength(1)
+    expect(again.length).toBeGreaterThan(0)
+    expect(again[0].move).toBe(id)
+    expect(again.at(-1)!.damage / first.at(-1)!.damage).toBeCloseTo(setPower.copycat.shade, 1)
+    // 冷却没好，再放也不会有第二道影子
+    expect(w.shadeRest).toBeGreaterThan(0)
+    Object.assign(w.hero, { mp: 100 })
+    for (const s of Object.keys(w.hero.cooldowns) as SkillId[]) w.hero.cooldowns[s] = 0
+    until(w, () => w.player.move === null && w.player.grounded, 60)
+    cast(w, 'launcher')
+    expect(w.entities.filter((n) => n.kind === 'shade')).toHaveLength(0)
+  })
+
+  it('画龙两件：会心多一成', () => {
+    expect(dress('brush', 2).sets.brush).toBe(2)
+    const crit = (pieces: number) => totalStats(Object.fromEntries(slots.slice(0, pieces).map((slot, i) => [slot, forge(i + 1, 'brush', 0, 1, () => 0.5, slot)]))).crit
+    expect(crit(2) - crit(1)).toBeCloseTo(forge(2, 'brush', 0, 1, () => 0.5, 'crown').main + setPower.brush.crit)
+  })
+
+  it('画龙四件：连击满三十下腾起墨龙，扫遍左右；它自己的命中不会接着触发', () => {
+    const far = setPower.brush.reach - 60
+    const w = dress('brush', 4, [{ kind: 'dummy', x: 1000 }, { kind: 'dummy', x: 940 + far }, { kind: 'dummy', x: 940 - far }, { kind: 'dummy', x: 940 + far + 200 }])
+    w.combo = { hits: setPower.brush.every - 1, damage: 0, linger: 99 }
+    const events = swing(w, 40)
+    expect(events.filter((e) => e.type === 'wyrm')).toHaveLength(1)
+    const swept = hits(events).filter((e) => e.damage === setPower.brush.damage)
+    expect(swept.map((e) => w.enemies.findIndex((o) => o.id === e.enemy)).sort()).toEqual([0, 1, 2])
+    expect(w.wyrmRest).toBeGreaterThan(0)
+    w.combo.hits = setPower.brush.every * 2 - 1
+    w.combo.linger = 99
+    expect(has(swing(w, 10), 'wyrm')).toBe(false)
+  })
+
+  it('五种敌人各掉各的一套，名字不重样', () => {
+    for (const kind of ['tadpole', 'rat', 'guard', 'copycat', 'brush'] as const) {
+      expect(enemyDefs[kind].drop!.theme).toBe(kind)
+      expect(themes).toContain(kind)
+    }
+    const names = themes.flatMap((t) => Object.values(themeDefs[t].items))
+    expect(new Set(names).size).toBe(names.length)
+    expect(new Set(themes.map((t) => themeDefs[t].name)).size).toBe(themes.length)
   })
 })

@@ -157,10 +157,10 @@ export interface PlayerHit {
 
 export type HurtResult = 'hit' | 'dodged' | 'immune'
 
-/** 脱离本体的攻击：分身、天降巨棍和蜃影 */
+/** 脱离本体的攻击：分身、天降巨棍、蜃影、照样再使一遍的墨影，和横扫全场的墨龙 */
 export interface Entity {
   id: number
-  kind: 'clone' | 'pillar' | 'mirage'
+  kind: 'clone' | 'pillar' | 'mirage' | 'shade' | 'wyrm'
   x: number
   y: number
   facing: Facing
@@ -169,6 +169,25 @@ export interface Entity {
   life: number
   scale: number
   hit: Set<number>
+  /** 墨影在重放哪一招，以及对每个目标打了几下 */
+  move?: SkillId
+  log?: Map<number, { count: number; frame: number }>
+}
+
+/** 砚池套装留下的一洼金墨 */
+export interface Gilt {
+  id: number
+  x: number
+  age: number
+  left: number
+}
+
+/** 门神套装的重影：过多少帧，在哪一片再打一下 */
+export interface Echo {
+  box: Rect
+  x: number
+  dir: Facing
+  wait: number
 }
 
 export const PILLAR_FALL = 14
@@ -277,6 +296,10 @@ export type GameEvent =
   | { type: 'crosseyed'; x: number; y: number; damage: number }
   | { type: 'awaken'; x: number; y: number }
   | { type: 'swoop'; x: number; dir: Facing; high: boolean }
+  | { type: 'gild'; x: number }
+  | { type: 'doorEcho'; x: number; dir: Facing }
+  | { type: 'shade'; move: SkillId; x: number; y: number; dir: Facing }
+  | { type: 'wyrm'; x: number; dir: Facing }
   | { type: 'sand'; x: number; y: number; amount: number }
   | { type: 'ward'; x: number; y: number }
   | { type: 'wardBreak'; x: number; y: number }

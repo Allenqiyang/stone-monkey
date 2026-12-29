@@ -16,7 +16,7 @@ import { Sfx } from './audio'
 import { Background, buildProps, drawGround, drawPlatform, HORIZON, VIEW_H, VIEW_W } from './background'
 import { playCue } from './cues'
 import { clamp01, lerp, type G } from './draw'
-import { InkDragon } from './dragon'
+import { GoldenDragon, InkDragon } from './dragon'
 import { Effects, preloadEffects, prepareEffects } from './effects'
 import { EnemyRig, type Guise } from './enemy'
 import { Floaters } from './floaters'
@@ -26,7 +26,7 @@ import { drawGlyphs } from './calligraphy'
 import { drawInk } from './ink'
 import { Keyboard } from './keyboard'
 import { enemyLooks, shotLooks } from './looks'
-import { ClonePool, GhostTrail, MonkeyRig } from './monkey'
+import { ClonePool, GhostTrail, MonkeyRig, ShadeRig } from './monkey'
 import { moodAt } from './cavern'
 import { Pit } from './pit'
 import { Music, tuneFor } from './music'
@@ -115,6 +115,9 @@ export class GameScene extends Phaser.Scene {
   private skinLayer!: Phaser.GameObjects.Container
   private actor: Enemy = spawnEnemy(0, { kind: 'brute', x: 0 })
   private dragon!: InkDragon
+  /** 第三关套装的墨影和墨龙 */
+  private inkShade!: ShadeRig
+  private golden!: GoldenDragon
   private homestead: Homestead | null = null
   private pit: Pit | null = null
   /** 灯灭时的暗幕，盖在角色上、特效下 */
@@ -182,6 +185,8 @@ export class GameScene extends Phaser.Scene {
     this.ward = makePart(this, 'lampShade').setVisible(false)
     this.monkey = new MonkeyRig(this, scarfG)
     this.clones = new ClonePool(this, cloneLayer, MAX_CLONES)
+    this.inkShade = new ShadeRig(this, cloneLayer)
+    this.golden = new GoldenDragon(this, front)
     this.rideCloud = makePart(this, 'cloud').setVisible(false)
     this.stage.add([
       props, this.ground, back, wall, this.shadows, pillarLayer, this.enemyLayer, cloneLayer, ghostLayer, scarfG, this.monkey.puppet.root, this.skinLayer,
@@ -380,6 +385,7 @@ export class GameScene extends Phaser.Scene {
     this.emitMoveEffects()
     this.tickForm()
     this.monkey.tick(this.world)
+    this.inkShade.tick(this.world)
     for (const e of this.world.enemies) this.rigs.get(e.id)?.tick(e, this.world.slow > 0, this.world.moves)
     this.ghosts.tick()
     this.floaters.tick()
@@ -618,6 +624,8 @@ export class GameScene extends Phaser.Scene {
     this.floaters.draw({ time: this.time0, alpha, px, py, enemies: o.enemies, near, shadows: this.shadows, overlay: this.overlay })
 
     this.clones.draw(world)
+    this.inkShade.draw(world, this.overlay)
+    this.golden.draw(world, this.time0)
     this.monkey.reach = world.reach
     this.drawMonkey(px, py)
     // 受击后的无敌时间用闪烁表示

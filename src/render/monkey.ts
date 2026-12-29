@@ -124,8 +124,8 @@ export class MonkeyPuppet {
   private images: Img[] = []
   private tailTones = FUR_TAIL
 
-  /** inked 是临摹生：同一副骨架洗成淡墨，脸上贴张纸面具 */
-  constructor(scene: Phaser.Scene, inked = false) {
+  /** inked 是临摹生：同一副骨架洗成淡墨，脸上贴张纸面具。临摹套装的墨影不贴面具 */
+  constructor(scene: Phaser.Scene, inked = false, masked = inked) {
     this.tail = scene.add.graphics()
     this.inner = scene.add.container(0, -BODY_PIVOT, [this.tail])
     this.root = scene.add.container(0, 0, [this.inner])
@@ -146,8 +146,8 @@ export class MonkeyPuppet {
     }
     // 后侧肢体压暗，拉开前后层次
     for (const name of BACK_LIMBS) this.img[name].setTint(0x9a93b8)
-    if (!inked) return
-    this.tailTones = INK_TAIL
+    if (inked) this.tailTones = INK_TAIL
+    if (!masked) return
     const mask = makePart(scene, 'paperMask')
     this.img.mask = mask
     this.images.push(mask)
@@ -448,6 +448,45 @@ export class GhostTrail {
       if (ghost.life > 0) ghost.life--
       ghost.puppet.root.setVisible(ghost.life > 0).setAlpha(ghost.life * 0.036)
     }
+  }
+}
+
+/** 临摹套装的墨影：先在原地候着，时候到了把整招照样使一遍 */
+export class ShadeRig {
+  private puppet: MonkeyPuppet
+  private trail = new StaffTrail()
+  private last: V = { x: 0, y: 0 }
+  private pose = idlePose(0)
+
+  constructor(scene: Phaser.Scene, layer: Phaser.GameObjects.Container) {
+    this.puppet = new MonkeyPuppet(scene, true, false)
+    this.puppet.root.setVisible(false)
+    layer.add(this.puppet.root)
+  }
+
+  tick(world: World) {
+    const n = world.entities.find((o) => o.kind === 'shade')
+    if (!n || n.age <= 0) {
+      this.trail.rest()
+      if (n) this.pose = idlePose(n.age * 2)
+    } else {
+      const id = n.move!
+      const def = world.moves[id]
+      const grounded = n.y >= 0
+      this.pose = blendPose(this.pose, movePose(id, def, n.age, grounded), 0.75)
+      this.trail.sweep({ id, def, frame: n.age, grounded, from: this.last, to: n, facing: n.facing, color: 0x4a4270 })
+    }
+    if (n) this.last = { x: n.x, y: n.y }
+  }
+
+  draw(world: World, g: G) {
+    const n = world.entities.find((o) => o.kind === 'shade')
+    this.puppet.root.setVisible(!!n)
+    if (!n) return
+    this.puppet.apply(this.pose, n.x, n.y, n.facing, n.age, { vx: n.age > 0 && n.move === 'cloud' ? 12 : 0, vy: 0, shout: n.age > 4 })
+    // 候着的时候若隐若现，越临近越实
+    this.puppet.root.setAlpha(n.age > 0 ? Math.min(0.95, (n.life - n.age) / 7) : 0.22 + 0.3 * Math.max(0, 1 + n.age / 60) + Math.sin(n.age * 0.4) * 0.06)
+    this.trail.draw(g, 0xd8d2ee)
   }
 }
 

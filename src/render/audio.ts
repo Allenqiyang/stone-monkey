@@ -392,6 +392,12 @@ export class Sfx {
     this.tone(480, 240, 0.08, 0.2, 'triangle', 0.05)
   }
 
+  /** 金墨泼开：水声里带一串碎金 */
+  gild() {
+    this.inkDrop()
+    ;[1760, 2217, 2637].forEach((f, i) => this.tone(f, f * 1.01, 0.18, 0.07, 'triangle', 0.03 + i * 0.045))
+  }
+
   /** 秃笔翁腾空而起 */
   whoosh() {
     this.burst(380, 2400, 0.4, 0.5)

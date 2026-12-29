@@ -1,4 +1,5 @@
 import { attacks } from '../core/attacks'
+import { setPower } from '../core/gear'
 import { LEAK_FRAMES, PUDDLE_FADE, PUDDLE_HALF } from '../core/puddles'
 import { isBrewing, isSunk, type World } from '../core/world'
 import { clamp01, easeOut, type G } from './draw'
@@ -28,6 +29,25 @@ function drawPuddles(g: G, world: World, time: number) {
     const drift = Math.sin(time * 0.03 + n.id) * 4
     g.fillStyle(SHEEN, 0.5).fillEllipse(n.x - w * 0.2 + drift, 2.6, w * 0.3, 2.6 * k)
     g.fillStyle(SHEEN, 0.3).fillEllipse(n.x + w * 0.2 + drift, 6.6, w * 0.14, 1.8 * k)
+  }
+}
+
+/** 砚池套装的金墨：泥金的一洼，亮晶晶的，一眼能和妖怪的墨分开 */
+function drawGilt(g: G, world: World, time: number) {
+  for (const n of world.gilt) {
+    const k = easeOut(clamp01(n.age / 10)) * clamp01(n.left / 40) ** 0.6
+    if (k <= 0.02) continue
+    const [w, h] = [PUDDLE_HALF * 2 * k, 18 * k]
+    g.fillStyle(0x6b4310, 0.85).fillEllipse(n.x, 5, w + 9, h + 5)
+    g.fillStyle(0xd99a2e, 1).fillEllipse(n.x, 5, w, h)
+    g.fillStyle(0xffd25e, 1).fillEllipse(n.x, 4, w * 0.78, h * 0.62)
+    g.fillStyle(0xfff3b8, 0.9).fillEllipse(n.x - w * 0.16 + Math.sin(time * 0.04 + n.id) * 5, 2.4, w * 0.3, 2.8 * k)
+    for (let i = 0; i < 4; i++) {
+      const t = (time * 0.02 + i * 0.27) % 1
+      g.fillStyle(0xffe9a0, (1 - t) * 0.9 * k).fillCircle(n.x + Math.sin(i * 2.4 + n.id) * w * 0.4, 2 - t * 26, 2.2 * (1 - t) + 0.6)
+    }
+    // 快干时边上一圈金线往里收
+    g.lineStyle(2, 0xffe08a, 0.8).strokeEllipse(n.x, 5, (w + 14) * (n.left / setPower.tadpole.pool), (h + 7) * (n.left / setPower.tadpole.pool))
   }
 }
 
@@ -72,6 +92,7 @@ function drawLeaks(g: G, world: World) {
 
 export function drawInk(g: G, world: World, time: number, at: (id: number, x: number) => number) {
   drawPuddles(g, world, time)
+  drawGilt(g, world, time)
   drawLeaks(g, world)
   drawBulges(g, world, time, at)
 }

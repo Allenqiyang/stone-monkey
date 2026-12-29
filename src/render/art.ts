@@ -734,6 +734,7 @@ export const parts: Record<string, Part> = {
   // 墙上的龙：没点睛时眼眶是空的
   wyrmHead: wyrmHead('#eee3cf', '#cfc3d6', '#d9cdb8'),
   wyrmHeadInk: wyrmHead('#6a6196', '#3a3460', '#e3bd62'),
+  wyrmHeadGold: wyrmHead('#eab54a', '#3a3260', '#fff0b4'),
   /** 点歪了的斗鸡眼 */
   wyrmCross: {
     box: [-16, -14, 54, 26],

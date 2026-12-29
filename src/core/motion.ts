@@ -1,5 +1,6 @@
 import { ember, shock } from './casting'
 import { approach, clamp, type Facing } from './geometry'
+import { gild } from './heirlooms'
 import type { InputFrame } from './input'
 import { CLOUD_SPEED, THRUST_DRAG } from './moves'
 import { endMove } from './player'
@@ -130,7 +131,10 @@ function landPlayer(w: World, floor: number) {
     // 跳过剩余判定帧，直接进入后摇
     p.moveFrame = Math.max(p.moveFrame, def.startup + def.active)
     w.emit({ type: 'slamLand', x: p.x, y: p.y })
-    if (floor === GROUND_Y) pound(w, p.x, SLAM_REACH, SWAT_REACH)
+    if (floor === GROUND_Y) {
+      pound(w, p.x, SLAM_REACH, SWAT_REACH)
+      gild(w, p.x)
+    }
     shock(w, p.x, p.facing, 'slam')
     ember(w)
     return
