@@ -23,6 +23,7 @@ import { dojo, STATION_REACH, type Section, type StageDef, type Station } from '
 import { EDGE, GROUND_Y, grown, isDead, newRun, type Bolt, type Combo, type DenyReason, type Entity, type GameEvent, type HurtResult, type Leak, type LevelRun, type Loot, type Peach, type Player, type PlayerHit, type Puddle, type Shot, type Trial } from './state'
 import { stepStorm } from './storm'
 import { cloneTuning, type Tuning } from './tuning'
+import { stepWyrm, type Wyrm } from './wyrm'
 
 export { overlaps, placeBox } from './geometry'
 export type { Facing, Rect } from './geometry'
@@ -43,6 +44,8 @@ export class World {
   puddles: Puddle[] = []
   leaks: Leak[] = []
   leakClock = 0
+  /** 秃笔翁画在墙上的龙 */
+  wyrm: Wyrm | null = null
   /** 上一帧是不是踩在墨里，和这一趟已经提点过的事 */
   wet = false
   told = new Set<'ink' | 'pair'>()
@@ -164,6 +167,7 @@ export class World {
     this.puddles = []
     this.leaks = []
     this.leakClock = 0
+    this.wyrm = null
     this.wet = false
     this.ward = false
     this.wardClock = 0
@@ -289,6 +293,7 @@ export class World {
     resolveMelee(this)
     stepShots(this, foesMove)
     if (foesMove) stepStorm(this)
+    if (foesMove) stepWyrm(this)
     stepPuddles(this)
     stepEntities(this)
     stepBurn(this)

@@ -119,7 +119,7 @@ export const enemyDefs: Record<EnemyKind, EnemyDef> = {
     name: '秃笔翁', hp: 3000, weight: 3.2, xp: 480, speed: 1.5, poise: 300, turnFrames: 18, boss: true, body: { x: -52, y: -168, w: 104, h: 168 },
     // 他自己的套装还没做好，先掉蜃楼的
     bounty: 50, drop: { theme: 'clam', chance: 1, count: 3, weights: [0, 58, 40.2, 1.8] }, helpers: [['tadpole', 'tadpole'], ['rat', 'tadpole']],
-    gates: [[0.75, 'summon']],
+    gates: [[0.75, 'summon'], [0.5, 'dragon'], [0.35, 'summon'], [0.2, 'dragon']],
   },
 }
 

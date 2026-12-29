@@ -271,6 +271,12 @@ export type GameEvent =
   | { type: 'dip'; x: number }
   | { type: 'parched'; x: number; y: number }
   | { type: 'spit'; x: number; y: number }
+  | { type: 'sketch'; x: number; y: number }
+  | { type: 'sketched'; x: number; y: number }
+  | { type: 'ring'; x: number; y: number }
+  | { type: 'crosseyed'; x: number; y: number; damage: number }
+  | { type: 'awaken'; x: number; y: number }
+  | { type: 'swoop'; x: number; dir: Facing; high: boolean }
   | { type: 'sand'; x: number; y: number; amount: number }
   | { type: 'ward'; x: number; y: number }
   | { type: 'wardBreak'; x: number; y: number }
@@ -318,7 +324,9 @@ export const isSunk = (e: Enemy) => e.act === 'lurk' && e.actFrame > e.windup &&
 export const isBrewing = (e: Enemy) => isSunk(e) && e.actFrame > e.windup + LURK_CREEP
 /** 门神倒成了地上一圈白描轮廓 */
 export const isFlat = (e: Enemy) => e.state === 'flat'
-/** 已消散、刚起身、潜在地下或只剩轮廓的小怪打不到 */
-export const untouchable = (e: Enemy) => isDead(e) || e.safe > 0 || isSunk(e) || isFlat(e)
+/** 秃笔翁正跃在墙前画龙 */
+export const isPainting = (e: Enemy) => e.act === 'dragon' && e.actFrame <= e.windup
+/** 已消散、刚起身、潜在地下、只剩轮廓、正跃在墙前画龙的打不到 */
+export const untouchable = (e: Enemy) => isDead(e) || e.safe > 0 || isSunk(e) || isFlat(e) || isPainting(e)
 export const grown = (b: Rect, k: number): Rect => (k === 1 ? b : { x: b.x * k, y: b.y * k, w: b.w * k, h: b.h * k })
 export const hurtbox = (e: Enemy) => placeBox(grown(enemyDefs[e.kind].body, e.size), e.x, e.y, 1)

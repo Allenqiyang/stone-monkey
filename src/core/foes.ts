@@ -13,7 +13,7 @@ import type { World } from './world'
 /** 打不出硬直的 Boss 醒来后，这段时间里韧性掉得很慢 */
 const STEADY_FRAMES = 260
 /** 这些招式全程自己控制高度，不受重力影响 */
-const steersItself = (e: Enemy) => e.act === 'drop' || e.act === 'dive' || ((e.act === 'lurk' || (e.act === 'copy' && e.copy === 'plunge')) && !e.grounded)
+const steersItself = (e: Enemy) => e.act === 'drop' || e.act === 'dive' || ((e.act === 'dragon' || e.act === 'dot') && e.actFrame <= e.windup) || ((e.act === 'lurk' || (e.act === 'copy' && e.copy === 'plunge')) && !e.grounded)
 
 export function stepEnemy(w: World, e: Enemy) {
   const t = w.tuning.enemy
@@ -175,8 +175,8 @@ function landEnemy(w: World, e: Enemy, floor: number) {
   const speed = e.vy
   e.y = floor
   w.emit({ type: 'enemyLand', x: e.x, y: e.y, speed })
-  if (e.state === 'idle' && !e.act && !e.dying) {
-    // 只是从高处落下，不算被击倒
+  if (e.state === 'idle' && (!e.act || enemyDefs[e.kind].gates) && !e.dying) {
+    // 只是从高处落下，不算被击倒。身形太重的总是稳稳落地
     e.vy = 0
     e.grounded = true
     return

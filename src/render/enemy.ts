@@ -178,7 +178,8 @@ const bones: Record<EnemyKind, Bone[]> = {
   copycat: [],
   brush: [
     { key: 'brushArm', x: -31, y: -78, flip: true, dark: true, move: (m) => ({ rot: brushArm(m, -1), dx: brushDip(m) * 4, dy: brushDip(m) * 12 }) },
-    { key: 'brushSlab', x: 0, y: 0, move: (m) => ({ rot: m.walk ? sin(m.t * 0.24) * 0.02 : 0 }) },
+    // 腾空时把砚台托在手里
+    { key: 'brushSlab', x: 0, y: 0, move: (m) => (aloft(m) ? { dx: -52, dy: -58 + sin(m.t * 0.1) * 3, sx: 0.6, sy: 0.6, rot: -0.12 } : { rot: m.walk ? sin(m.t * 0.24) * 0.02 : 0 }) },
     { key: 'brushFray', x: 0, y: -58, move: (m) => { const k = m.parched ? 1.14 + sin(m.t * 0.5) * 0.04 : m.ink < 0.02 ? 0.8 : 0; return { sx: k, sy: k } } },
     { key: 'brushTuft', x: 0, y: -88, move: (m) => ({ rot: tuftSway(m), sx: 1 + brushDip(m) * 0.12 + (m.parched ? 0.2 : 0), sy: 1 + sin(m.t * 0.05) * 0.015 - brushDip(m) * 0.14 - (m.parched ? 0.1 : 0) }) },
     { key: 'brushInk', x: 2, y: -13, move: (m) => { const k = m.parched ? 0 : Math.min(1, 0.34 + m.ink * 0.66) * (m.ink > 0 ? 1 : 0); return { sx: 0.7 * k + 0.3 * Math.sign(k), sy: k, dx: -sin(tuftSway(m)) * 74, dy: brushDip(m) * -2 } } },
@@ -188,12 +189,16 @@ const bones: Record<EnemyKind, Bone[]> = {
   ],
 }
 
+/** 秃笔翁正悬在墙前画龙或者点睛 */
+const aloft = (m: Mood) => (m.act === 'dragon' || m.act === 'dot') && m.rec === 0 && m.air
 const brushBob = (m: Mood) => sin(m.t * 0.05) * 1.6
 /** 蘸墨时整个人往砚台里压下去多少 */
 const brushDip = (m: Mood) => (m.act === 'dip' ? (m.wind > 0 ? easeOut(m.wind) * (0.85 + sin(m.t * 0.35) * 0.15) : m.strike > 0 ? 1 : settle(m.rec)) : 0)
 /** 胡子往前甩多少：负的往前 */
 function tuftSway(m: Mood) {
   if (m.act === 'swab') return swing(m, 0.5, -1.05)
+  if (m.act === 'dragon') return m.wind > 0.16 ? sin(m.t * 0.46) * 0.42 : 0.2
+  if (m.act === 'dot') return m.wind > 0 ? sin(m.t * 0.24) * 0.1 : 0
   if (m.act === 'splash') return m.strike > 0 ? -0.5 + sin(m.strike * 19) * 0.5 : swing(m, 0.42, -0.3)
   if (m.act === 'glyph') return m.wind > 0 ? sin(m.t * 0.2) * 0.14 : m.strike > 0 ? sin(m.t * 0.42) * 0.3 : 0.1 * settle(m.rec)
   return sin(m.t * 0.05 + 0.6) * 0.045 + m.hurt * 0.2 - m.walk * 0.12
@@ -206,6 +211,8 @@ function brushArm(m: Mood, side: 1 | -1) {
     return m.wind > 0 ? -2.3 * easeOut(Math.min(1, m.wind * 1.6)) + sin(m.t * 0.22) * 0.12 : m.strike > 0 ? -1.7 + sin(m.t * 0.42) * 0.7 : -1.2 * settle(m.rec)
   }
   if (m.act === 'summon') return side * swing(m, -2.5, -2.1)
+  // 一手托砚，一手挥着袖子
+  if (aloft(m)) return side < 0 ? 0.9 : m.act === 'dragon' ? -1.2 + sin(m.t * 0.46) * 0.8 : -0.9 - m.wind * 0.5
   if (m.act === 'swab') return idle + swing(m, side * -0.7, side > 0 ? -1.2 : 0.9)
   if (m.act === 'splash') return idle + swing(m, side * -1.1, side > 0 ? -1.4 : 0.5)
   return idle
@@ -386,6 +393,9 @@ function stance(kind: EnemyKind, m: Mood): Required<Shift> {
     else if (m.air) out.rot = -0.2
     else if (m.walk) Object.assign(out, { rot: sin(m.t * 0.16) * 0.075, dy: -abs(sin(m.t * 0.16)) * 4, sx: 0.94 + abs(sin(m.t * 0.16)) * 0.06 })
     else if (!m.dizzy) out.rot = sin(m.t * 0.045) * 0.02
+  } else if (kind === 'brush' && aloft(m)) {
+    // 点睛时整支笔慢慢提起，再往下一顿
+    Object.assign(out, m.act === 'dragon' ? { rot: 0.16 + sin(m.t * 0.23) * 0.06 } : { dy: m.wind > 0 ? -16 * m.wind + sin(m.t * 0.12) * 2 : 12 })
   } else if (kind === 'brush') {
     if (m.act === 'swab') Object.assign(out, { rot: swing(m, -0.14, 0.2), dx: swing(m, -12, 24) })
     else if (m.act === 'splash') out.rot = swing(m, -0.16, 0.1)
@@ -403,7 +413,7 @@ function stance(kind: EnemyKind, m: Mood): Required<Shift> {
 
 const POP_FRAMES = 14
 /** 这些招不伤人，前摇里不泛红，也不冒惊叹号 */
-const harmless: ReadonlySet<AttackId> = new Set(['repaint', 'dip'])
+const harmless: ReadonlySet<AttackId> = new Set(['repaint', 'dip', 'dragon'])
 
 /** 玩家变成的妖怪：出招进度由招式帧直接给，不看妖怪自己的招式表 */
 export interface Guise {

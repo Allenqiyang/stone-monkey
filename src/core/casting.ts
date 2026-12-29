@@ -1,5 +1,5 @@
 import { interrupt } from './ai'
-import { nextGate } from './brains'
+import { staunch } from './brains'
 import { BOLT_HALF } from './attacks'
 import { atLevel, boonPower, type BoonId } from './boons'
 import { applyHit, kill } from './combat'
@@ -202,7 +202,7 @@ export function stepBurn(w: World) {
     w.emit({ type: 'burn', x: e.x, y: e.y - enemyDefs[e.kind].body.h * 0.6, damage })
     if (e.shield > 0) e.shield = Math.max(0, e.shield - damage)
     else e.hp -= damage
-    if (nextGate(e)) e.hp = Math.max(1, e.hp)
+    if (staunch(w, e)) e.hp = Math.max(1, e.hp)
     if (e.hp > 0) continue
     interrupt(e, 0)
     Object.assign(e, { state: 'stun', stun: 30, vx: 0 })

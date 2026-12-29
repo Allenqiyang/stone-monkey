@@ -4,7 +4,7 @@ export type AttackId =
   | 'butt' | 'orb' | 'volley' | 'snare' | 'whip' | 'slam' | 'charge' | 'drop' | 'toll' | 'clap' | 'summon'
   | 'peck' | 'dive' | 'riposte' | 'drip' | 'burst' | 'hook' | 'bless' | 'petal' | 'snap' | 'gulp' | 'pearls' | 'surge' | 'mirage'
   | 'lurk' | 'pilfer' | 'burrow' | 'shut' | 'swat' | 'repaint' | 'copy'
-  | 'swab' | 'splash' | 'glyph' | 'dip'
+  | 'swab' | 'splash' | 'glyph' | 'dip' | 'dragon' | 'dot'
 
 export interface AttackDef {
   name: string
@@ -177,6 +177,15 @@ export const attacks: Record<AttackId, AttackDef> = {
   },
   dip: {
     name: '蘸墨', windup: 50, active: 2, recovery: 30, cooldown: 30, damage: 0, stun: 0, knockX: 0, knockY: 0,
+    token: false, box: none,
+  },
+  // 画出来的龙和它活过来之后怎么飞，见 wyrm.ts
+  dragon: {
+    name: '画龙', windup: 90, active: 2, recovery: 10, cooldown: 30, damage: 0, stun: 0, knockX: 0, knockY: 0,
+    token: false, box: none,
+  },
+  dot: {
+    name: '点睛', windup: 110, active: 2, recovery: 40, cooldown: 60, damage: 0, stun: 0, knockX: 0, knockY: 0,
     token: false, box: none,
   },
 }

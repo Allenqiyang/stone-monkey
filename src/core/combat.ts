@@ -1,5 +1,5 @@
 import { daze, interrupt, isExposed, isShut } from './ai'
-import { counter, nextGate, rally } from './brains'
+import { cornered, counter, rally, staunch } from './brains'
 import { atLevel, boonPower } from './boons'
 import { enemyDefs, type Enemy } from './enemies'
 import { blast, REFUND_TIMES } from './foe-attacks'
@@ -13,6 +13,7 @@ import { claim, dropLoot, gainSand, gainXp, mend } from './rewards'
 import { MAX_FURY, MAX_MP, perkPower, rankPower, skillIds, skills, type SkillId } from './skills'
 import { hurtbox, isDead, isFlat, RESPAWN_FRAMES, untouchable } from './state'
 import type { World } from './world'
+import { isRinged, spoil } from './wyrm'
 
 /** 洞里小怪多：经验减半，收服和升级时回复的体力也少 */
 const DEEP_XP = 0.5
@@ -138,8 +139,9 @@ export function applyHit(w: World, e: Enemy, spec: HitSpec, dir: Facing, move: M
   e.calm = 0
   // 有体力关口的 Boss 身形太重，打不出硬直；关口没闯完之前也不会倒下
   const hulk = !!enemyDefs[e.kind].gates
-  const gate = nextGate(e)
-  if (gate) e.hp = Math.max(1, e.hp)
+  if (staunch(w, e)) e.hp = Math.max(1, e.hp)
+  // 点睛的金环亮着，哪怕只是蹭到一下，这一笔也歪了
+  const spoilt = !foe && isRinged(e)
   if (!foe && w.dive && !e.dying) {
     // 收妖葫芦：剩下一口气的小怪直接收走
     if (w.boon('reap') && !enemyDefs[e.kind].boss && e.hp > 0 && !soaked && e.hp < e.maxHp * atLevel(boonPower.reap.life, w.boon('reap'))) {
@@ -164,7 +166,7 @@ export function applyHit(w: World, e: Enemy, spec: HitSpec, dir: Facing, move: M
   // 霸体：韧性打空前只掉血、不后退、不中断出招。技能削韧更快，绝技直接击破
   const { boss, poise } = enemyDefs[e.kind]
   let armored = soaked
-  if (poise > 0 && !soaked && w.aggro && !bound && !lethal && e.dizzy === 0 && (e.grounded || boss) && e.state === 'idle') {
+  if (poise > 0 && !soaked && !spoilt && w.aggro && !bound && !lethal && e.dizzy === 0 && (e.grounded || boss) && e.state === 'idle') {
     const steady = e.steady > 0 ? 0.25 : 1
     // 门神埋头补画时下盘不稳，一挑就起
     const uprooted = e.act === 'repaint' && move === 'launcher'
@@ -192,7 +194,8 @@ export function applyHit(w: World, e: Enemy, spec: HitSpec, dir: Facing, move: M
   })
 
   if (hulk && !lethal) {
-    if (gate && e.hp < e.maxHp * gate[0]) rally(w, e)
+    if (spoilt) spoil(w, e)
+    else if (cornered(w, e)) rally(w, e)
     return
   }
   if (armored) return
@@ -237,6 +240,7 @@ export function kill(w: World, e: Enemy, dir: Facing) {
     w.slow = 90
     w.shots = []
     w.bolts = []
+    w.wyrm = null
     w.emit({ type: 'bossDown', kind: e.kind, x: e.x, y: e.y })
     for (const o of w.enemies) {
       if (o === e || o.state === 'dead') continue

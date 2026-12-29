@@ -7,6 +7,7 @@ import { clamp, type Facing } from './geometry'
 import { fallenMate, flanked, free, mateOf, mendSpot, pincer, rebound, regroup } from './guards'
 import type { Puddle } from './state'
 import type { World } from './world'
+import { unfinished } from './wyrm'
 
 /** 出手前打量到的情形 */
 export interface Sight {
@@ -20,6 +21,8 @@ export interface Sight {
 
 /** 一种小怪的脾气 */
 export interface Brain {
+  /** 等不及歇够就要出的招 */
+  urge?: (w: World, e: Enemy) => AttackId | null
   /** 歇够了出哪一招，null 表示先不出手 */
   choose: (w: World, e: Enemy, see: Sight) => AttackId | null
   /** 不出手时怎么走动 */
@@ -300,6 +303,8 @@ export const brains: Record<EnemyKind, Brain | null> = {
     },
   },
   brush: {
+    // 墙上的龙画完好一阵了，该去点睛了
+    urge: (w) => (unfinished(w) && w.wyrm!.fuse <= 0 ? 'dot' : null),
     choose(w, e, { dist, facing }) {
       // 没墨了什么也写不了，走到墨洼跟前才蘸得着
       if (e.ink <= 0) return atWell(w, e) ? 'dip' : null
@@ -393,15 +398,30 @@ export function needy(w: World, e: Enemy) {
     .sort((a, b) => b.maxHp - a.maxHp)[0]
 }
 
-/** 下一道还没闯的体力关口。没闯完之前不会倒下 */
-export const nextGate = (e: Enemy) => enemyDefs[e.kind].gates?.[e.gate]
+/** 下一道还没闯的体力关口 */
+const nextGate = (e: Enemy) => enemyDefs[e.kind].gates?.[e.gate]
+
+/** 关口没闯完，或者墙上的龙还没点睛，就不会倒下 */
+export const staunch = (w: World, e: Enemy) => !!nextGate(e) || (e.kind === 'brush' && unfinished(w))
+
+/** 体力已经跌破下一道关口，而且此刻闯得过去 */
+export function cornered(w: World, e: Enemy) {
+  const gate = nextGate(e)
+  if (!gate || e.hp >= e.maxHp * gate[0]) return false
+  if (e.kind !== 'brush') return true
+  // 正点着睛、刚被龙咬晕，都先等一等；墨龙还在飞，也画不了下一条
+  const phase = w.wyrm?.phase
+  return e.act !== 'dot' && phase !== 'crossed' && !(phase === 'alive' && gate[1] === 'dragon')
+}
 
 /** 跌破体力关口：强行挣脱眩晕，放出对应的招式 */
 export function rally(w: World, e: Enemy) {
-  const [, act] = nextGate(e)!
+  let [, act] = nextGate(e)!
   e.gate++
+  // 墙上还有一条没点睛的，不再另画，立刻去点
+  if (act === 'dragon' && unfinished(w)) act = 'dot'
   spit(w, e)
-  Object.assign(e, { dizzy: 0, bound: 0, veil: 0, safe: 46, state: 'idle', stun: 0, vx: 0, vy: 0, poise: enemyDefs[e.kind].poise })
+  Object.assign(e, { dizzy: 0, bound: 0, veil: 0, safe: act === 'dot' ? 20 : 46, state: 'idle', stun: 0, vx: 0, vy: 0, poise: enemyDefs[e.kind].poise })
   // 让蜃景之后轮到吐珠，真身和幻身动作一致
   if (act === 'mirage') e.count = 3
   begin(w, e, act)

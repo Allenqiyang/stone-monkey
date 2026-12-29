@@ -13,6 +13,7 @@ import { hurtPlayer } from './player'
 import { pour } from './puddles'
 import { RESPAWN_FRAMES } from './state'
 import type { World } from './world'
+import { awaken, hoverDot, paintWyrm, sketchWyrm } from './wyrm'
 
 /** 发现玩家后，超过这个距离才会放弃追击 */
 const LOSE_RANGE = 640
@@ -89,7 +90,7 @@ export function stepAi(w: World, e: Enemy) {
 
   turnTo(e, p.x > e.x ? 1 : -1)
   const see = sizeUp(w, e)
-  const next = e.cooldown === 0 ? brain.choose(w, e, see) : null
+  const next = brain.urge?.(w, e) ?? (e.cooldown === 0 ? brain.choose(w, e, see) : null)
   if (next) begin(w, e, next)
   else brain.wander(w, e, see)
 }
@@ -145,6 +146,7 @@ export function begin(w: World, e: Enemy, id: AttackId) {
     e.span = glyphSpan(e.glyph)
   }
   if (id === 'dip') e.hole = atWell(w, e)?.id ?? 0
+  if (id === 'dragon') sketchWyrm(w, e)
   e.reeling = false
   e.struck = false
   e.trampled = []
@@ -152,6 +154,7 @@ export function begin(w: World, e: Enemy, id: AttackId) {
   if (id === 'shut') shutTogether(w, e)
   if (id === 'repaint') e.facing = (fallenMate(w, e)?.x ?? e.x) >= e.x ? 1 : -1
   w.emit({ type: 'windup', enemy: e.id, attack: id, x: e.x, y: e.y })
+  if (id === 'dragon') w.emit({ type: 'sketch', x: w.wyrm!.x, y: w.wyrm!.y })
 }
 
 function finish(w: World, e: Enemy) {
@@ -159,7 +162,9 @@ function finish(w: World, e: Enemy) {
   e.act = null
   e.actFrame = 0
   e.count++
-  e.cooldown = Math.round(attacks[id].cooldown * w.tuning.foe.cooldownScale * (e.rage ? 0.6 : 1) * (0.8 + w.random() * 0.5))
+  // 墨龙在场时他歇得久些，不会两头一起压上来
+  const pause = enemyDefs[e.kind].boss && w.wyrm?.phase === 'alive' ? 2 : 1
+  e.cooldown = Math.round(attacks[id].cooldown * w.tuning.foe.cooldownScale * (e.rage ? 0.6 : 1) * (0.8 + w.random() * 0.5) * pause)
 }
 
 /** 被打断或撞墙时提前收招 */
@@ -202,6 +207,8 @@ function runAttack(w: World, e: Enemy) {
     }
     if (id === 'copy') rehearse(w, e, f)
     if (id === 'glyph') aimPen(w, e)
+    if (id === 'dragon') paintWyrm(w, e, f)
+    if (id === 'dot') hoverDot(w, e, f)
     // 搓着手一直盯着玩家，窜出去前才定下方向
     if (id === 'pilfer' && f < e.windup - 6) e.facing = w.player.x > e.x ? 1 : -1
     // 鼓气时一路追着玩家
@@ -320,6 +327,8 @@ function release(w: World, e: Enemy, id: AttackId) {
   } else if (id === 'slam') w.emit({ type: 'quake', x: e.x + e.facing * 62 })
   else if (id === 'summon') summon(w, e)
   else if (id === 'dip') dip(w, e)
+  else if (id === 'dragon') w.emit({ type: 'sketched', x: w.wyrm!.x, y: w.wyrm!.y })
+  else if (id === 'dot') awaken(w)
   // 出手才耗墨，前摇里被打断的不算
   if (id === 'swab' || id === 'splash' || id === 'glyph') e.ink--
   if (id === 'swab') swabPool(w, e)

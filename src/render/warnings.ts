@@ -124,6 +124,9 @@ const painters: Record<AttackId, Painter | null> = {
   repaint: null,
   splash: null,
   dip: null,
+  // 画龙和点睛都画在墙上，见 dragon.ts
+  dragon: null,
+  dot: null,
   // 写字的预警从前摇一直画到最后一笔，画在 calligraphy.ts
   glyph: null,
   copy(g, e, k, _time, world) {

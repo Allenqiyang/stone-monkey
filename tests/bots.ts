@@ -9,6 +9,7 @@ import type { Button, InputFrame } from '../src/core/input'
 import { inkAt, SPLASH_REACH } from '../src/core/puddles'
 import { skillIds, upgradeBlock } from '../src/core/skills'
 import { isBrewing, isFlat, World } from '../src/core/world'
+import { DOT_HEIGHT, isRinged, PASS_WARN, WYRM_SPEED } from '../src/core/wyrm'
 
 export const frame = (pressed: Button[] = [], held: Button[] = pressed): InputFrame => ({ pressed, held: new Set(held) })
 export type Bot = (w: World, t: number) => InputFrame
@@ -81,6 +82,29 @@ function denyInk(w: World, t: number, e: Enemy): InputFrame | null {
   return frame(!p.running && t % 8 === 0 ? [gap > 0 ? 'right' : 'left'] : [], [gap > 0 ? 'right' : 'left'])
 }
 
+/** 墨龙和点睛：低飞跳、高飞不跳；金环一亮就跳起来打 */
+function faceWyrm(w: World, e: Enemy | undefined): InputFrame | null {
+  const { wyrm, player: p } = w
+  if (wyrm?.phase === 'alive') {
+    const gap = (p.x - wyrm.x) * wyrm.facing
+    const wait = Math.max(0, PASS_WARN - wyrm.age) + gap / WYRM_SPEED
+    if (gap > -260 && wait < 16) {
+      if (wyrm.high) return p.grounded ? frame() : frame([], ['down'])
+      if (wait < 9 && p.grounded) return p.move ? frame(['dodge']) : frame(['jump'], ['jump'])
+      return frame([], ['jump'])
+    }
+  }
+  if (e?.act !== 'dot' || !wyrm || e.actFrame > e.windup) return null
+  const gap = wyrm.x - p.x
+  const go: Button[] = Math.abs(gap) > 26 ? [gap > 0 ? 'right' : 'left'] : []
+  if (p.grounded) {
+    if (Math.abs(gap) > 200) return frame(!p.running && e.actFrame % 8 === 0 ? go : [], go)
+    // 金环亮起之前先站到底下等着
+    return isRinged(e) && !p.move && Math.abs(gap) < 70 ? frame(['jump'], ['jump', ...go]) : frame([], go)
+  }
+  return -p.y > DOT_HEIGHT - 70 && isRinged(e) ? frame(['attack'], ['attack', 'jump', ...go]) : frame([], ['jump', ...go])
+}
+
 /** 看得懂预警：该闪就闪，该跳就跳，会打回鬼火 */
 export const careful: Bot = (w, t) => {
   const p = w.player
@@ -94,6 +118,8 @@ export const careful: Bot = (w, t) => {
   })
   if (danger) return p.dodge > 0 ? frame() : frame(['dodge'])
   const writer = w.enemies.find((e) => e.kind === 'brush' && e.state === 'idle')
+  const dodgeWyrm = faceWyrm(w, writer)
+  if (dodgeWyrm) return dodgeWyrm
   if (writer?.act === 'glyph') {
     const out = readGlyph(w, writer)
     if (out) return out

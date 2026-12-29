@@ -16,6 +16,7 @@ import { Sfx } from './audio'
 import { Background, buildProps, drawGround, drawPlatform, HORIZON, VIEW_H, VIEW_W } from './background'
 import { playCue } from './cues'
 import { clamp01, lerp, type G } from './draw'
+import { InkDragon } from './dragon'
 import { Effects, preloadEffects, prepareEffects } from './effects'
 import { EnemyRig, type Guise } from './enemy'
 import { Floaters } from './floaters'
@@ -113,6 +114,7 @@ export class GameScene extends Phaser.Scene {
   skin: EnemyRig | null = null
   private skinLayer!: Phaser.GameObjects.Container
   private actor: Enemy = spawnEnemy(0, { kind: 'brute', x: 0 })
+  private dragon!: InkDragon
   private homestead: Homestead | null = null
   private pit: Pit | null = null
   /** 灯灭时的暗幕，盖在角色上、特效下 */
@@ -168,6 +170,8 @@ export class GameScene extends Phaser.Scene {
     this.overlay = graphics()
     const scarfG = graphics()
     this.scarfG = scarfG
+    const wall = layer()
+    this.dragon = new InkDragon(this, wall)
     const [back, pillarLayer, cloneLayer, front, props, ghostLayer, rootLayer] = [layer(), layer(), layer(), layer(), layer(), layer(), layer()]
     this.orbLayer = layer()
     this.shade = layer()
@@ -180,7 +184,7 @@ export class GameScene extends Phaser.Scene {
     this.clones = new ClonePool(this, cloneLayer, MAX_CLONES)
     this.rideCloud = makePart(this, 'cloud').setVisible(false)
     this.stage.add([
-      props, this.ground, back, this.shadows, pillarLayer, this.enemyLayer, cloneLayer, ghostLayer, scarfG, this.monkey.puppet.root, this.skinLayer,
+      props, this.ground, back, wall, this.shadows, pillarLayer, this.enemyLayer, cloneLayer, ghostLayer, scarfG, this.monkey.puppet.root, this.skinLayer,
       this.floaters.shackle, rootLayer, this.rideCloud, this.shade, this.ward, this.orbLayer, this.trailG, front, this.overlay,
     ])
     this.effects = new Effects(this, front, back)
@@ -460,7 +464,9 @@ export class GameScene extends Phaser.Scene {
     if (boss && boss.veil === 0) focus = p.x + Math.max(-420, Math.min(420, boss.x - p.x)) * (boss.safe > 20 ? 0.55 : 0.36)
     const left = locked && section ? section.left : 0
     const right = locked && section ? section.right : stage.width
-    return { x: Math.max(left, Math.min(right - SPAN, focus - SPAN / 2)), y: Math.min(0, (p.y + 130) * 0.6) }
+    // 秃笔翁腾到半空时镜头抬一点，免得只看见半截
+    const lift = boss && !boss.grounded && (boss.act === 'dragon' || boss.act === 'dot') ? -46 : 0
+    return { x: Math.max(left, Math.min(right - SPAN, focus - SPAN / 2)), y: Math.min(lift, (p.y + 130) * 0.6) }
   }
 
   /** 把逻辑帧之外产生的事件交给特效和音效，比如在界面里挑完机缘 */
@@ -587,6 +593,7 @@ export class GameScene extends Phaser.Scene {
     // 墨在最底下，影子和预警都盖在它上面
     drawInk(this.shadows, world, this.time0, (id, x) => near(o.enemies.get(id)?.x ?? x, x))
     drawOutlines(this.shadows, this.overlay, world, this.time0)
+    this.dragon.draw(world, this.shadows, this.overlay, this.time0, alpha)
     drawGlyphs(this.shadows, this.overlay, world, this.time0)
     world.enemies.forEach((e, i) => {
       const from = o.enemies.get(e.id) ?? e

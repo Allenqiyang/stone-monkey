@@ -32,11 +32,14 @@ export interface Stroke {
   at: number
   dx?: number
 }
-export type GlyphId = 'yi' | 'shi' | 'chuan'
-export const glyphs: Record<GlyphId, { char: string; strokes: Stroke[] }> = {
+export type GlyphId = 'yi' | 'shi' | 'chuan' | 'san' | 'jing'
+/** rage 是发怒之后才会写的 */
+export const glyphs: Record<GlyphId, { char: string; strokes: Stroke[]; rage?: boolean }> = {
   yi: { char: '一', strokes: [{ kind: 'heng', at: 0 }] },
   shi: { char: '十', strokes: [{ kind: 'heng', at: 0 }, { kind: 'shu', at: 30 }] },
   chuan: { char: '川', strokes: [{ kind: 'shu', at: 0, dx: -150 }, { kind: 'shu', at: 18 }, { kind: 'shu', at: 36, dx: 150 }] },
+  san: { char: '三', rage: true, strokes: [{ kind: 'heng', at: 0 }, { kind: 'heng', at: 40 }, { kind: 'heng', at: 80 }] },
+  jing: { char: '井', rage: true, strokes: [{ kind: 'heng', at: 0 }, { kind: 'heng', at: 40 }, { kind: 'shu', at: 70, dx: -75 }, { kind: 'shu', at: 84, dx: 75 }] },
 }
 export const strokeFrames = (s: Stroke) => (s.kind === 'heng' ? HENG : SHU).frames
 
@@ -50,9 +53,9 @@ export const penAt = (e: Enemy) => e.actFrame - e.windup
 const lockAt = (id: GlyphId) => Math.min(...glyphs[id].strokes.filter((s) => s.kind === 'shu').map((s) => s.at)) - STROKE_LOCK
 export const strokesLocked = (e: Enemy) => penAt(e) >= lockAt(e.glyph!)
 
-/** 挑一个字写，不和上一次重样 */
+/** 从会写的字里挑一个，不和上一次重样 */
 export function pickGlyph(w: World, e: Enemy): GlyphId {
-  const known = (Object.keys(glyphs) as GlyphId[]).filter((id) => id !== e.glyph)
+  const known = (Object.keys(glyphs) as GlyphId[]).filter((id) => id !== e.glyph && (e.rage || !glyphs[id].rage))
   return known[Math.min(known.length - 1, Math.floor(w.random() * known.length))]
 }
 

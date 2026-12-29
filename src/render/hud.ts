@@ -206,8 +206,8 @@ export class Hud {
     const upgradable = skillIds.some((id) => !upgradeBlock(hero, id))
     const news = [upgradable && `余 ${hero.points} 点未悟，按 C`, this.fresh > 0 && `新得 ${this.fresh} 件装备，按 B`].filter(Boolean)
     this.hint.setVisible(news.length > 0).setText(news.join('　')).setAlpha(0.7 + Math.sin(this.time * 0.1) * 0.3)
-    // 石魈个头高，提示往上挪一截，免得压在头上
-    this.message.setY(world.form ? 226 : 290).setVisible(this.messageLife > 0).setAlpha(Math.min(1, this.messageLife / 20))
+    // 石魈个头高，墙上有龙时又要看清龙眼，提示往上挪一截，免得压在上面
+    this.message.setY(world.wyrm ? 178 : world.form ? 226 : 290).setVisible(this.messageLife > 0).setAlpha(Math.min(1, this.messageLife / 20))
 
     const show = combo.hits > 1
     this.combo.setVisible(show)
@@ -257,10 +257,10 @@ export class Hud {
     const def = { ...enemyDefs[boss.kind], hp: boss.maxHp }
     const life = Math.max(0, boss.hp)
     // 老蜃的壳开着还是合着、秃笔翁还剩多少墨，直接写在名字后面
-    const state = boss.kind === 'clam' ? (isShut(boss) ? '合壳' : '张口') : boss.kind === 'brush' ? inkMood(boss) : ''
-    const mood = [boss.elite && `「${affixDefs[boss.elite].glyph}」`, boss.dizzy > 0 ? (boss.thirst >= PARCH_WAIT ? '断墨' : '破防') : state, boss.rage && '怒'].filter(Boolean).join('　')
+    const state = boss.kind === 'clam' ? (isShut(boss) ? '合壳' : '张口') : boss.act === 'dot' ? '点睛' : boss.kind === 'brush' ? inkMood(boss) : ''
+    const mood = [boss.elite && `「${affixDefs[boss.elite].glyph}」`, boss.dizzy > 0 ? (boss.thirst >= PARCH_WAIT ? '断墨' : world.wyrm?.phase === 'crossed' ? '点歪了' : '破防') : state, boss.rage && '怒'].filter(Boolean).join('　')
     this.bossName.setText(mood ? `${def.name}　${mood}` : def.name)
-    this.bossName.setColor(boss.dizzy > 0 || state === '张口' || state === '枯笔' ? '#ffe14d' : state ? '#c9c2f0' : boss.rage ? '#ff9a7a' : '#ffe9b8')
+    this.bossName.setColor(boss.dizzy > 0 || state === '张口' || state === '枯笔' || state === '点睛' ? '#ffe14d' : state ? '#c9c2f0' : boss.rage ? '#ff9a7a' : '#ffe9b8')
     const [w, x, y] = [460, VIEW_W / 2 - 230, 126]
     g.fillStyle(0x1b1526, 0.9).fillRect(x - 3, y - 3, w + 6, 24)
     g.fillStyle(0xffe2b0, 1).fillRect(x, y, w * (this.bossLag / def.hp), 11)

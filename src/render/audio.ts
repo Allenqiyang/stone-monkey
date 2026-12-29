@@ -392,6 +392,43 @@ export class Sfx {
     this.tone(480, 240, 0.08, 0.2, 'triangle', 0.05)
   }
 
+  /** 秃笔翁腾空而起 */
+  whoosh() {
+    this.burst(380, 2400, 0.4, 0.5)
+    this.tone(150, 420, 0.34, 0.2, 'triangle')
+  }
+
+  /** 画龙：一笔接一笔地刷 */
+  sketch() {
+    ;[0.2, 0.44, 0.66, 0.9, 1.1].forEach((t, i) => this.brush(0.24 + (i % 2) * 0.08, t))
+  }
+
+  /** 金环亮起：清亮的一声磬 */
+  chime(pitch = 1) {
+    ;[[1046, 0.3], [1571, 0.14], [2637, 0.08]].forEach(([f, g]) => this.tone(f * pitch, f * pitch * 0.998, 1.5, g, 'sine'))
+  }
+
+  /** 点歪了：磬声走了调，接一声龙吟 */
+  askew() {
+    this.tone(1046, 610, 0.5, 0.3)
+    this.tone(1571, 830, 0.5, 0.14)
+    this.roar(0.32)
+  }
+
+  /** 墨龙低吼 */
+  roar(delay = 0) {
+    this.tone(118, 210, 0.3, 0.42, 'sawtooth', delay)
+    this.tone(212, 74, 0.8, 0.4, 'sawtooth', delay + 0.26)
+    this.burst(320, 900, 0.9, 0.5, 'lowpass', 1, delay)
+  }
+
+  /** 墨龙飞过 */
+  swoop(delay = 0) {
+    this.tone(150, 230, 0.4, 0.2, 'sawtooth')
+    this.burst(260, 1900, 0.5, 0.8, 'bandpass', 0.7, delay)
+    this.tone(96, 60, 0.6, 0.4, 'sawtooth', delay)
+  }
+
   // ---- 界面 ----
 
   /** 展卷 */
@@ -491,6 +528,8 @@ export class Sfx {
       s.tone(294, 440, 0.5, 0.13, 'triangle', 0.1)
     },
     dip: (s) => s.gurgle(0.8),
+    dragon: (s) => s.whoosh(),
+    dot: (s) => s.whoosh(),
   }
 
   shoot() {

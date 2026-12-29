@@ -4,6 +4,7 @@ import { formDefs } from '../core/forms'
 import { THRUST_DRAG } from '../core/moves'
 import { SPLASH_REACH } from '../core/puddles'
 import type { GameEvent } from '../core/world'
+import { PASS_WARN } from '../core/wyrm'
 import { enemyLooks, gradeGlow, gradeText } from './looks'
 import type { GameScene } from './scene'
 
@@ -442,6 +443,30 @@ export function playCue(s: Stagehands, e: GameEvent) {
     case 'spit':
       sfx.spit()
       fx.shout(e.x, e.y - 186, '呸', '#d8d2ee')
+      break
+    case 'sketch':
+      sfx.sketch()
+      break
+    case 'sketched':
+      hud.say('龙还差一双眼睛，别让他点上', '#ffe9b8', 170)
+      break
+    case 'ring':
+      sfx.chime()
+      fx.glint(e.x, e.y)
+      hud.say('金环亮了，跳起来打', '#ffe14d', 60)
+      break
+    case 'crosseyed':
+      sfx.askew()
+      fx.crosseyed(e.x, e.y, e.damage)
+      hud.say('墨龙瞪成了斗鸡眼，掉头咬了他一口', '#ffe14d', 130)
+      break
+    case 'awaken':
+      sfx.roar()
+      fx.awaken(e.x, e.y)
+      hud.say('墨龙活了！贴地飞来就跳，高处飞过别跳', '#ffb9a0', 150)
+      break
+    case 'swoop':
+      sfx.swoop(PASS_WARN / 60)
       break
     case 'snag':
       sfx.roots()

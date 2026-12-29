@@ -15,7 +15,8 @@ import {
 import { maxHp } from '../src/core/skills'
 import { dojo, type StageDef } from '../src/core/stage'
 import { isBrewing, isFlat, isSunk, RESPAWN_FRAMES, untouchable, World, type GameEvent } from '../src/core/world'
-import { careful, frame, skilled, veteran } from './bots'
+import { BITE, BITE_DAZE, CROSSED_LIFE, DOT_HEIGHT, HIGH_BAND, isRinged, LOW_BAND, PASS_WARN, PASSES, RING_AT, WYRM_FUSE, wyrmBox } from '../src/core/wyrm'
+import { careful, frame, masher, skilled, veteran, type Bot } from './bots'
 
 function run(w: World, n: number, input = frame()) {
   const events: GameEvent[] = []
@@ -1081,6 +1082,47 @@ describe('秃笔翁：写字和墨量', () => {
     expect(e.ink).toBe(INK_FULL)
   })
 
+  it('「三」和「井」要等发怒之后才会写', () => {
+    const seen = (rage: boolean) => {
+      const { w, e } = boss()
+      e.rage = rage
+      return new Set(Array.from({ length: 60 }, () => {
+        begin(w, e, 'glyph')
+        return e.glyph
+      }))
+    }
+    expect([...seen(false)].sort()).toEqual(['chuan', 'shi', 'yi'])
+    expect(seen(true).size).toBe(Object.keys(glyphs).length)
+  })
+
+  it('「三」：踩着节拍跳三下，一下也挨不着', () => {
+    const { w, e } = boss()
+    write(w, e, 'san', 6)
+    const events: GameEvent[] = []
+    for (const s of glyphs.san.strokes) {
+      events.push(...until(w, () => w.player.grounded && s.at - (e.actFrame - e.windup) <= 6, 60))
+      events.push(...run(w, 1, frame(['jump'])), ...run(w, 12, frame([], ['jump'])))
+    }
+    events.push(...rest(w, e))
+    expect(count(events, 'stroke')).toBe(3)
+    expect(hurt(events)).toBe(0)
+    const v = boss()
+    write(v.w, v.e, 'san', 0)
+    expect(hurt(rest(v.w, v.e))).toBeGreaterThanOrEqual(2)
+  })
+
+  it('「井」：待在原地跳两下，两竖正好落在两旁；乱跑反而挨砸', () => {
+    const play = (after: Button[]) => {
+      const { w, e } = boss()
+      write(w, e, 'jing', 6)
+      const events = run(w, 1, frame(['jump'])).concat(until(w, () => w.player.grounded, 60, frame([], ['jump'])))
+      events.push(...run(w, 1, frame(['jump'])), ...until(w, () => w.player.grounded, 150, frame([], ['jump', ...after])))
+      return hurt(events.concat(rest(w, e)))
+    }
+    expect(play([])).toBe(0)
+    expect(play(['left'])).toBeGreaterThan(0)
+  })
+
   it('守在无底洞第十五层，会躲会放技能的多半打得过', () => {
     const won = [1, 2, 3, 4, 5, 6].filter((s) => {
       const w = veteran(14, 1, 5)
@@ -1094,6 +1136,234 @@ describe('秃笔翁：写字和墨量', () => {
       return w.dive!.phase === 'clear'
     })
     expect(won.length).toBeGreaterThanOrEqual(3)
+  })
+})
+
+describe('秃笔翁：画龙点睛', () => {
+  /** 体力停在 life 成，下一棍就跌破关口。没有平台 */
+  const boss = (gate = 1, life = 0.5, gap = 80) => {
+    const { w, e } = face('brush', gap)
+    w.immortal = true
+    Object.assign(e, { gate, rage: true, hp: Math.ceil(e.maxHp * life) + 2 })
+    return { w, e }
+  }
+  const poke = (w: World, e: Enemy) => {
+    Object.assign(w.player, { x: e.x - 80, y: 0, vy: 0, grounded: true, facing: 1, move: null, hitstop: 0 })
+    return run(w, 1, frame(['attack'])).concat(run(w, 7))
+  }
+  /** 画完了龙，接下来随时可以去点睛 */
+  const drawn = (gate = 1, life = 0.5) => {
+    const { w, e } = boss(gate, life)
+    poke(w, e)
+    until(w, () => w.wyrm?.drawn === 1, 120)
+    until(w, () => e.act === null, 60)
+    e.cooldown = 9999
+    return { w, e }
+  }
+  /** 正点着睛，走到金环刚亮 */
+  const dotting = () => {
+    const { w, e } = drawn()
+    w.wyrm!.fuse = 0
+    until(w, () => e.act === 'dot', 60)
+    until(w, () => isRinged(e), 80)
+    return { w, e }
+  }
+  /** 站到他脚下跳起来打一棍。lead 是起跳前还等多少帧 */
+  const leapAt = (w: World, e: Enemy) => {
+    Object.assign(w.player, { x: e.x - 40, facing: 1 })
+    const events = run(w, 1, frame(['jump'])).concat(until(w, () => w.player.y < -100, 40, frame([], ['jump'])))
+    return events.concat(run(w, 1, frame(['attack'], ['attack', 'jump'])), run(w, 8, frame([], ['jump'])))
+  }
+
+  it('跌破一半就跃到墙前画龙：挣脱眩晕，画的时候打不到，画完落回地上；龙还没有眼睛', () => {
+    const { w, e } = boss()
+    e.dizzy = 200
+    const events = poke(w, e)
+    expect(e.act).toBe('dragon')
+    expect(e.dizzy).toBe(0)
+    until(w, () => e.y < -60, 40)
+    expect(untouchable(e)).toBe(true)
+    expect(e.state).not.toBe('dead')
+    const { hp } = e
+    events.push(...run(w, 1, frame(['pillar'])), ...until(w, () => w.wyrm!.drawn === 1, 120))
+    expect(e.hp).toBe(hp)
+    expect(has(events, 'sketch')).toBe(true)
+    events.push(...until(w, () => e.grounded, 60))
+    expect(has(events, 'sketched')).toBe(true)
+    expect(e.state).toBe('idle')
+    expect(untouchable(e)).toBe(false)
+    expect(w.wyrm!.phase).toBe('sketch')
+  })
+
+  it('照常打一阵再去点睛；正晕着就等醒了再去', () => {
+    const { w, e } = drawn()
+    const left = w.wyrm!.fuse
+    expect(left).toBeGreaterThan(WYRM_FUSE - 40)
+    until(w, () => w.wyrm!.fuse === 0, WYRM_FUSE)
+    expect(e.act).toBeNull()
+    e.dizzy = 60
+    run(w, 40)
+    expect(e.act).toBeNull()
+    until(w, () => e.act === 'dot', 30)
+  })
+
+  it('悬在龙头前，地面的普攻够不着；不靠平台，跳起来就打得到', () => {
+    const { w, e } = dotting()
+    expect(w.stage.platforms).toHaveLength(0)
+    expect(e.y).toBe(-DOT_HEIGHT)
+    expect(Math.abs(e.x - w.wyrm!.x)).toBeLessThan(1)
+    const { hp } = e
+    Object.assign(w.player, { x: e.x - 40, facing: 1 })
+    for (let i = 0; i < 5; i++) run(w, 1, frame(['attack'])).concat(run(w, 9))
+    expect(e.hp).toBe(hp)
+    expect(e.act).toBe('dot')
+    const v = dotting()
+    expect(has(leapAt(v.w, v.e), 'crosseyed')).toBe(true)
+  })
+
+  it('金环亮着时打中：龙成了斗鸡眼，掉头咬他，晕上好一阵', () => {
+    const { w, e } = dotting()
+    const { hp } = e
+    leapAt(w, e)
+    expect(e.act).toBeNull()
+    expect(e.dizzy).toBeGreaterThan(BITE_DAZE - 20)
+    expect(hp - e.hp).toBeGreaterThanOrEqual(e.maxHp * BITE)
+    expect(w.wyrm!.phase).toBe('crossed')
+    until(w, () => e.grounded, 60)
+    // 晕着的时候再怎么打，也不会急着闯下一道关口
+    e.hp = Math.floor(e.maxHp * 0.3)
+    poke(w, e)
+    expect(e.act).toBeNull()
+    expect(e.dizzy).toBeGreaterThan(100)
+    run(w, CROSSED_LIFE)
+    until(w, () => e.dizzy === 0, BITE_DAZE)
+    until(w, () => w.wyrm === null, 5)
+    poke(w, e)
+    expect(e.act).toBe('summon')
+  })
+
+  it.each<[string, (w: World, e: Enemy) => void]>([
+    ['擎天柱', (w, e) => {
+      Object.assign(w.player, { x: e.x - 150, facing: 1 })
+      run(w, 1, frame(['pillar']))
+    }],
+    ['半空的风火棍', (w, e) => {
+      Object.assign(w.player, { x: e.x - 30, y: -110, grounded: false, vy: 0 })
+      run(w, 1, frame(['whirl']))
+    }],
+  ])('%s够得着也算', (_name, act) => {
+    const { w, e } = dotting()
+    w.freeCast = true
+    w.hero.ranks.pillar = 1
+    act(w, e)
+    expect(has(until(w, () => e.act === null, 40), 'crosseyed')).toBe(true)
+  })
+
+  it('金环还没亮就打中不算，只是普通的一棍', () => {
+    const { w, e } = drawn()
+    w.wyrm!.fuse = 0
+    until(w, () => e.act === 'dot' && e.y < -DOT_HEIGHT + 1, 60)
+    expect(isRinged(e)).toBe(false)
+    e.windup = 400
+    const events = leapAt(w, e)
+    expect(e.actFrame).toBeLessThan(e.windup * RING_AT)
+    expect(has(events, 'hit')).toBe(true)
+    expect(has(events, 'crosseyed')).toBe(false)
+    expect(e.act).toBe('dot')
+  })
+
+  it('没拦住：墨龙飞三趟，头一趟低飞，每趟都先预警；飞完散成三洼墨', () => {
+    const { w, e } = dotting()
+    // 场地太宽，挪到一间石室那么大的地方
+    const events = until(w, () => w.wyrm?.phase === 'alive', 120)
+    expect(has(events, 'awaken')).toBe(true)
+    expect(e.act).toBe('dot')
+    w.puddles = []
+    w.player.x = 3000
+    const rest = until(w, () => w.wyrm === null, 3000)
+    const dives = [...events, ...rest].filter((n) => n.type === 'swoop')
+    expect(dives).toHaveLength(PASSES)
+    expect(dives[0]).toMatchObject({ high: false })
+    expect(dives.map((n) => n.type === 'swoop' && n.dir)).toEqual([dives[0], dives[1], dives[2]].map((_, i) => (i % 2 ? -1 : 1) * (dives[0].type === 'swoop' ? dives[0].dir : 1)))
+    expect(w.puddles).toHaveLength(3)
+  })
+
+  it('低飞跳过去，高飞站着别跳', () => {
+    const pass = (high: boolean, jump: boolean) => {
+      const { w } = face('dummy', 2000)
+      w.wyrm = { x: 1000 - 28 * 9, y: 0, facing: 1, phase: 'alive', age: PASS_WARN, drawn: 1, fuse: 0, pass: 1, high }
+      const events = jump ? run(w, 1, frame(['jump'])) : []
+      return count(events.concat(run(w, 22, frame([], jump ? ['jump'] : []))), 'playerHit')
+    }
+    expect([pass(false, true), pass(false, false)]).toEqual([0, 1])
+    expect([pass(true, false), pass(true, true)]).toEqual([0, 1])
+    // 站着的石猴正好矮高飞的一截
+    expect(HIGH_BAND.bottom).toBeLessThan(new World().playerHurtbox.y)
+    expect(LOW_BAND.top).toBeGreaterThan(-100)
+    // 预警的时候碰不到人
+    const { w } = face('dummy', 2000)
+    w.wyrm = { x: 1000, y: 0, facing: 1, phase: 'alive', age: 0, drawn: 1, fuse: 0, pass: 0, high: false }
+    expect(wyrmBox(w.wyrm)).toBeNull()
+    expect(has(run(w, PASS_WARN - 1), 'playerHit')).toBe(false)
+  })
+
+  it('龙还没点睛就打不死；这时跌破两成立刻去点睛，不再另画一条', () => {
+    const { w, e } = drawn()
+    Object.assign(e, { gate: 3, hp: 4 })
+    const events = poke(w, e)
+    expect(e.dying).toBe(false)
+    expect(e.act).toBe('dot')
+    expect(events.filter((n) => n.type === 'sketch')).toHaveLength(0)
+    expect(e.gate).toBe(enemyDefs.brush.gates!.length)
+    // 关口都闯完了，龙没点睛照样倒不下
+    e.act = null
+    Object.assign(e, { hp: 2, safe: 0, y: 0, grounded: true })
+    w.wyrm!.fuse = 999
+    poke(w, e)
+    expect(e.hp).toBe(1)
+    w.wyrm = null
+    e.safe = 0
+    poke(w, e)
+    expect(e.dying).toBe(true)
+  })
+
+  it('墨龙在场时，他歇得久一倍', () => {
+    const idle = (alive: boolean) => {
+      const { w, e } = boss(4, 0.9, 300)
+      if (alive) w.wyrm = { x: 0, y: 0, facing: 1, phase: 'alive', age: 0, drawn: 1, fuse: 0, pass: 0, high: false }
+      e.cooldown = 0
+      begin(w, e, 'dip')
+      e.hole = 0
+      Object.assign(e, { actFrame: e.windup + attacks.dip.active + attacks.dip.recovery })
+      run(w, 1)
+      return e.cooldown
+    }
+    expect(idle(true) / idle(false)).toBeCloseTo(2, 0)
+  })
+
+  /** 在一块平地上从头打到尾，数一数见到几次点睛 */
+  const duel = (bot: Bot, seed: number, boost = 1) => {
+    const w = veteran(12)
+    w.luck = seed * 7919
+    w.stats.attack = (1 + w.stats.attack) * boost - 1
+    w.immortal = true
+    const arena: StageDef = { ...dojo, width: 1120, start: 260, spawns: [], steles: [], power: { hp: 2, damage: 1.8 }, sections: [{ title: '', tip: '', left: 0, right: 1120, boss: true, waves: [[{ kind: 'brush', x: 800 }]] }] }
+    w.enterStage(arena)
+    let dots = 0
+    for (let t = 0; t < 60 * 400 && w.run!.phase !== 'won'; t++) {
+      w.step(bot(w, t))
+      dots += w.events.filter((e) => e.type === 'windup' && e.attack === 'dot').length
+    }
+    expect(w.run!.phase).toBe('won')
+    return dots
+  }
+
+  it('正常打见到两次点睛；伤害高得离谱，也至少见到一次', () => {
+    for (const seed of [1, 2, 3]) {
+      expect(duel(skilled(careful), seed)).toBeGreaterThanOrEqual(2)
+      expect(duel(masher, seed)).toBeGreaterThanOrEqual(2)
+      expect(duel(skilled(careful), seed, 60)).toBeGreaterThanOrEqual(1)
+    }
   })
 })
 

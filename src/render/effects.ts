@@ -501,6 +501,28 @@ export class Effects {
     this.shake(4)
   }
 
+  /** 点歪了：墨点乱溅，龙咬下一大口 */
+  crosseyed(x: number, y: number, damage: number) {
+    this.add({ tex: 'circle_05', x, y: y - 40, from: 50, to: 460, life: 22, tint: 0xffd75e })
+    this.shatter(x, y - 60, 0, 34, [...INK, 0xe3bd62, 0xfbf3e0], 12)
+    this.numbers.push({ x, y: y - 70, vx: 0, vy: -1.2, life: 54, text: '点歪了', size: 38, color: '#ffe14d' })
+    this.numbers.push({ x: x + 34, y: y - 20, vx: 0.8, vy: -2, life: 48, text: String(damage), size: 30, color: '#ff9a3c' })
+    this.flash = Math.max(this.flash, 0.3)
+    this.flashColor = 0xfff0c0
+    this.punch = Math.max(this.punch, 0.08)
+    this.shake(12)
+  }
+
+  /** 墨龙睁开了眼 */
+  awaken(x: number, y: number) {
+    for (let i = 0; i < 3; i++) this.add({ tex: 'circle_02', x, y, from: 40, to: 460 + i * 130, life: 24, delay: i * 6, tint: 0xffc83d, alpha: 0.8 })
+    this.add({ tex: 'star_08', x, y, from: 60, to: 320, life: 14, tint: 0xfff0b0 })
+    this.ink(x, y, 30, 12)
+    this.flash = Math.max(this.flash, 0.35)
+    this.flashColor = 0xffd98a
+    this.shake(13)
+  }
+
   /** 笔毛炸开 */
   parched(x: number, y: number) {
     this.shatter(x, y, 0, 26, [0xfbf3e0, 0xe8dccb, 0xa5968a], 10)
