@@ -65,7 +65,8 @@ const bossPower = (depth: number) => {
   const { hp, damage } = depthPower(depth)
   return { hp: hp * 0.68, damage: damage ** 0.82 * 0.86 }
 }
-export const depthFortune = (depth: number) => Math.min(1.6, 0.1 + depth * 0.07)
+/** 头几层没有福缘，往后越深越容易出好东西：仙品主要靠往深处走 */
+export const depthFortune = (depth: number) => Math.min(3, Math.max(0, depth - 4) * 0.1)
 
 /** 清完一层给的灵砂，不含打怪掉的 */
 export const floorSand = (depth: number, omen: Omen) => Math.round((3 + depth * 0.95) * omenDefs[omen].sand)

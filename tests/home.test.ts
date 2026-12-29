@@ -220,9 +220,9 @@ describe('听瀑崖', () => {
 /** 核算收支：刷几遍能把装备养起来 */
 describe('灵砂收支', () => {
   const spend = (w: World) => {
-    // 先换上更好的，其余全熔，再把灵砂平均花在身上
+    // 先换上更好的，其余全熔，再把灵砂平均花在身上。品质高的潜力大，哪怕眼下弱一点也换上
     for (const slot of slots) {
-      const power = (i: Item) => itemStats(i)[0][1]
+      const power = (i: Item) => i.rarity * 1000 + itemStats(i)[0][1]
       const best = w.bag.items.filter((i) => i.slot === slot).sort((a, b) => power(b) - power(a))[0]
       if (best && (!w.bag.worn[slot] || power(best) > power(w.bag.worn[slot]!))) w.equip(best.id)
     }
@@ -250,16 +250,41 @@ describe('灵砂收支', () => {
     return rows
   }
 
+  /** 先打一趟夜渡云台，再一直刷沉灯古渡，记下第几趟头一回全身灵品、全身仙品 */
+  const grind = (seed: number, limit = 80) => {
+    const w = new World(undefined, undefined, [])
+    w.luck = seed
+    const all = (rarity: Rarity) => slots.every((slot) => (w.bag.worn[slot]?.rarity ?? -1) >= rarity)
+    let [runs, fine] = [0, 0]
+    while (runs < limit && !all(3)) {
+      w.enterStage(runs++ ? sunkenFerry : cloudTerrace)
+      play(w, skilled(careful))
+      spend(w)
+      if (!fine && all(2)) fine = runs
+    }
+    return { 全身灵品: fine, 全身仙品: runs }
+  }
+
   const good = journey(skilled(careful), 7)
   const rough = journey(masher, 4)
+  const pace = Array.from({ length: 8 }, (_, i) => grind(i * 7919 + 1))
   if (process.env.BALANCE) {
     console.table(good)
     console.table(rough)
+    console.table(pace)
   }
 
   it('每闯一关都够锻几锤，但养满一身要刷不少遍', () => {
     for (const row of good) expect(row.灵砂 + row.装备可熔).toBeGreaterThan(enhanceCost(make(1, 2)) * 3)
     expect(good.at(-1)!.身上).not.toMatch(/^(仙9 ?){6}$/)
+  })
+
+  it('全身灵品几趟就有，全身仙品平均要四十趟上下，运气再好也得二十趟', () => {
+    const mean = (key: keyof (typeof pace)[number]) => pace.reduce((sum, r) => sum + r[key], 0) / pace.length
+    expect(mean('全身灵品')).toBeLessThan(7)
+    expect(mean('全身仙品')).toBeGreaterThan(33)
+    expect(mean('全身仙品')).toBeLessThan(47)
+    expect(Math.min(...pace.map((r) => r.全身仙品))).toBeGreaterThanOrEqual(20)
   })
 
   it('越养越轻松：同一关后面打得比第一次快', () => {

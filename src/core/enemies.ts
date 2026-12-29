@@ -22,7 +22,7 @@ export interface EnemyDef {
   hover?: number
   /** 打倒直接得到的灵砂 */
   bounty: number
-  /** 掉哪套装备，不写就什么也不掉 */
+  /** 掉哪套装备，不写就什么也不掉。仙品的权重要压得很低，tests/loot.test.ts 会算产出并卡住上限 */
   drop?: DropRule
   /** 在无底洞的小怪队伍里怎么出场，不写就不会混在队伍里 */
   squad?: SquadRule
@@ -49,44 +49,44 @@ export const enemyDefs: Record<EnemyKind, EnemyDef> = {
   dummy: { name: '木桩', hp: Infinity, weight: 1, xp: 0, speed: 0, poise: 0, turnFrames: 0, body: { x: -24, y: -92, w: 48, h: 92 }, bounty: 0 },
   shroom: {
     name: '菇伞童', hp: 150, weight: 0.88, xp: 14, speed: 2.3, poise: 0, turnFrames: 0, body: { x: -28, y: -66, w: 56, h: 66 },
-    bounty: 1, drop: { theme: 'shroom', chance: 0.2, count: 1, weights: [60, 29, 9, 2] }, squad: { cost: 1, from: 1, most: 4 },
+    bounty: 1, drop: { theme: 'shroom', chance: 0.2, count: 1, weights: [62, 29, 9, 0] }, squad: { cost: 1, from: 1, most: 4 },
   },
   jar: {
     name: '瓮中灵', hp: 170, weight: 1, xp: 20, speed: 1.7, poise: 0, turnFrames: 6, body: { x: -30, y: -84, w: 60, h: 84 },
-    bounty: 2, drop: { theme: 'jar', chance: 0.3, count: 1, weights: [52, 33, 12, 3] }, squad: { cost: 1.5, from: 1, most: 2 },
+    bounty: 2, drop: { theme: 'jar', chance: 0.3, count: 1, weights: [54, 34, 12, 0] }, squad: { cost: 1.5, from: 1, most: 2 },
   },
   vine: {
     name: '缠根藤', hp: 210, weight: 1.15, xp: 26, speed: 0.5, poise: 0, turnFrames: 10, body: { x: -27, y: -98, w: 54, h: 98 },
-    bounty: 2, drop: { theme: 'vine', chance: 0.32, count: 1, weights: [50, 34, 13, 3] }, squad: { cost: 1.8, from: 2, most: 2 },
+    bounty: 2, drop: { theme: 'vine', chance: 0.32, count: 1, weights: [52, 35, 13, 0] }, squad: { cost: 1.8, from: 2, most: 2 },
   },
   brute: {
     name: '苔石魈', hp: 640, weight: 1.4, xp: 60, speed: 1, poise: 95, turnFrames: 46, body: { x: -44, y: -116, w: 88, h: 116 },
-    bounty: 4, drop: { theme: 'brute', chance: 0.75, count: 1, weights: [26, 42, 25, 7] }, squad: { cost: 3.8, from: 4, most: 1, heavy: true },
+    bounty: 4, drop: { theme: 'brute', chance: 0.75, count: 1, weights: [30, 45, 25, 0] }, squad: { cost: 3.8, from: 4, most: 1, heavy: true },
   },
   bell: {
     name: '哑钟', hp: 1700, weight: 2.6, xp: 160, speed: 1.3, poise: 190, turnFrames: 18, boss: true, body: { x: -58, y: -150, w: 116, h: 150 },
-    bounty: 20, drop: { theme: 'bell', chance: 1, count: 3, weights: [0, 40, 42, 18] }, helpers: [['shroom', 'shroom'], ['jar', 'shroom']],
+    bounty: 20, drop: { theme: 'bell', chance: 1, count: 3, weights: [0, 58, 40.2, 1.8] }, helpers: [['shroom', 'shroom'], ['jar', 'shroom']],
   },
   // ---- 第二关，敌人更难缠，掉落也更好 ----
   heron: {
     name: '蓑衣鹭', hp: 230, weight: 1, xp: 34, speed: 2.5, poise: 0, turnFrames: 16, body: { x: -25, y: -106, w: 50, h: 106 },
-    bounty: 3, drop: { theme: 'heron', chance: 0.38, count: 1, weights: [30, 42, 22, 6] }, squad: { cost: 2.1, from: 3, most: 2 },
+    bounty: 3, drop: { theme: 'heron', chance: 0.38, count: 1, weights: [42, 44, 13.8, 0.2] }, squad: { cost: 2.1, from: 3, most: 2 },
   },
   puffer: {
     name: '鼓灯鲀', hp: 130, weight: 0.72, xp: 26, speed: 2.1, poise: 0, turnFrames: 0, hover: 98, body: { x: -30, y: -56, w: 60, h: 56 },
-    bounty: 2, drop: { theme: 'puffer', chance: 0.3, count: 1, weights: [34, 40, 21, 5] }, squad: { cost: 1.3, from: 3, most: 3, meek: true },
+    bounty: 2, drop: { theme: 'puffer', chance: 0.3, count: 1, weights: [46, 41, 12.8, 0.2] }, squad: { cost: 1.3, from: 3, most: 3, meek: true },
   },
   catfish: {
     name: '拖锚鲶', hp: 700, weight: 1.5, xp: 72, speed: 1.15, poise: 115, turnFrames: 40, body: { x: -48, y: -112, w: 96, h: 112 },
-    bounty: 6, drop: { theme: 'catfish', chance: 0.85, count: 1, weights: [10, 42, 35, 13] }, squad: { cost: 4.2, from: 6, most: 1, heavy: true },
+    bounty: 6, drop: { theme: 'catfish', chance: 0.85, count: 1, weights: [22, 54, 23.5, 0.5] }, squad: { cost: 4.2, from: 6, most: 1, heavy: true },
   },
   lotus: {
     name: '莲灯婆', hp: 180, weight: 0.92, xp: 40, speed: 1.9, poise: 0, turnFrames: 6, body: { x: -28, y: -88, w: 56, h: 88 },
-    bounty: 3, drop: { theme: 'lotus', chance: 0.45, count: 1, weights: [26, 42, 25, 7] }, squad: { cost: 1.9, from: 6, most: 1, meek: true, escort: true },
+    bounty: 3, drop: { theme: 'lotus', chance: 0.45, count: 1, weights: [38, 45, 16.7, 0.3] }, squad: { cost: 1.9, from: 6, most: 1, meek: true, escort: true },
   },
   clam: {
     name: '吞灯老蜃', hp: 2600, weight: 3, xp: 320, speed: 1.4, poise: 380, turnFrames: 20, boss: true, body: { x: -76, y: -124, w: 152, h: 124 },
-    bounty: 45, drop: { theme: 'clam', chance: 1, count: 4, weights: [0, 18, 50, 32] }, helpers: [['puffer', 'puffer'], ['lotus', 'heron']],
+    bounty: 45, drop: { theme: 'clam', chance: 1, count: 3, weights: [0, 58, 40.2, 1.8] }, helpers: [['puffer', 'puffer'], ['lotus', 'heron']],
   },
 }
 

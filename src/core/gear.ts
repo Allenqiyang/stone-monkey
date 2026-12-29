@@ -165,8 +165,8 @@ export interface DropRule {
   weights: [number, number, number, number]
 }
 
-/** 关卡的福缘：按比例把权重往高品质挪 */
-export const blessed = (weights: readonly number[], fortune: number) => weights.map((w, i) => w * (1 + fortune * i))
+/** 关卡的福缘：品质每高一档，权重就多乘一次，福缘越高越往好的挪。权重是 0 的怎么也不会掉 */
+export const blessed = (weights: readonly number[], fortune: number) => weights.map((w, i) => w * (1 + fortune) ** i)
 
 export function rollRarity(weights: readonly number[], roll: number): Rarity {
   let left = roll * weights.reduce((a, b) => a + b, 0)
@@ -179,17 +179,17 @@ export function rollRarity(weights: readonly number[], roll: number): Rarity {
 
 // ---------- 灵砂 ----------
 
-const forgeRate = [3, 5, 8, 12]
+const forgeRate = [3, 5, 20, 40]
 /** 熔炼时返还多少锻打花掉的灵砂 */
 export const REFUND = 0.7
 
 export const enhanceCost = (item: Item) => (item.plus + 1) * forgeRate[item.rarity]
 export const sandValue = (item: Item) =>
-  [2, 5, 12, 30][item.rarity] + Math.floor(((forgeRate[item.rarity] * item.plus * (item.plus + 1)) / 2) * REFUND)
+  [2, 5, 14, 100][item.rarity] + Math.floor(((forgeRate[item.rarity] * item.plus * (item.plus + 1)) / 2) * REFUND)
 /** 淬炼一条副属性 */
 export const refineCost = (item: Item) => [0, 6, 10, 16][item.rarity]
-/** 升到下一档品质 */
-export const ascendCost = (item: Item) => [24, 55, 130, 0][item.rarity]
+/** 升到下一档品质。升品后，之前便宜锻的次数会按新品质的价钱返还，所以这笔花费必须盖过熔炼多出来的灵砂 */
+export const ascendCost = (item: Item) => [24, 180, 900, 0][item.rarity]
 /** 锻到当前品质的顶，才能升品 */
 export const canAscend = (item: Item) => item.rarity < 3 && item.plus >= plusCap(item)
 

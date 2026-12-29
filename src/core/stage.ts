@@ -157,7 +157,7 @@ export const cloudTerrace: StageDef = {
 /** 第二关。敌人更硬、更疼，掉落也更好。照旧先单独教会，再混编考验 */
 export const sunkenFerry: StageDef = {
   id: 'ferry', name: '沉灯古渡', width: 7500, start: 160,
-  advice: 6, power: { hp: 1.5, damage: 1.4 }, fortune: 0.5,
+  advice: 6, power: { hp: 1.5, damage: 1.4 }, fortune: 0.2,
   par: { hurt: [190, 460], frames: 60 * 480 },
   reward: { 甲: 90, 乙: 60, 丙: 40 },
   steles: [],

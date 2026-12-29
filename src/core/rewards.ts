@@ -1,5 +1,5 @@
 import { boonPower } from './boons'
-import { enemyDefs, type Enemy, type EnemyKind } from './enemies'
+import { enemyDefs, type Affix, type Enemy, type EnemyKind } from './enemies'
 import { BAG_SIZE, blessed, forge, rollRarity, sandValue } from './gear'
 import { clamp } from './geometry'
 import { MAX_MP, xpToNext } from './skills'
@@ -29,15 +29,26 @@ export function claim(w: World, kind: EnemyKind): boolean {
   return true
 }
 
+/** 练武场小怪会无限重生，掉落减半；无底洞里一层接一层，也少掉些 */
+export const dropScale = { dojo: 0.5, run: 1, abyss: 0.36 }
+/** 妖将额外的福缘 */
+const ELITE_FORTUNE = 0.4
+
+/** 打倒一只会掉装备的几率，以及四档品质的权重。Boss 和妖将必掉 */
+export function dropOdds({ kind, elite }: { kind: EnemyKind; elite?: Affix | null }, scale: number, fortune = 0) {
+  const { drop, boss } = enemyDefs[kind]
+  if (!drop) return null
+  return { chance: boss || elite ? 1 : drop.chance * scale, weights: blessed(drop.weights, fortune + (elite ? ELITE_FORTUNE : 0)) }
+}
+
 export function dropLoot(w: World, e: Enemy) {
   const rule = enemyDefs[e.kind].drop
-  if (!rule) return
-  // 练武场小怪会无限重生，掉落减半
-  // 无底洞里一层接一层，也少掉些；妖将必掉
-  const chance = w.dive ? 0.36 * (1 + w.boon('greed') * boonPower.greed.drop) : w.run ? 1 : 0.5
-  if (!e.elite && w.lucky() > (enemyDefs[e.kind].boss ? 1 : rule.chance * chance)) return
+  const scale = w.dive ? dropScale.abyss * (1 + w.boon('greed') * boonPower.greed.drop) : w.run ? dropScale.run : dropScale.dojo
+  const odds = dropOdds(e, scale, w.stage.fortune)
+  if (!rule || !odds) return
+  if (!e.elite && w.lucky() > odds.chance) return
   for (let i = 0; i < rule.count; i++) {
-    const rarity = rollRarity(blessed(rule.weights, (w.stage.fortune ?? 0) + (e.elite ? 0.8 : 0)), w.lucky())
+    const rarity = rollRarity(odds.weights, w.lucky())
     const item = forge(w.bag.nextId++, rule.theme, rarity, w.hero.level, () => w.lucky())
     w.loot.push({ id: item.id, item, x: e.x, y: e.y - 40, vx: (i - (rule.count - 1) / 2) * 3 + (w.lucky() - 0.5) * 2, vy: -7 - w.lucky() * 2, age: 0 })
     w.emit({ type: 'drop', x: e.x, y: e.y - 40, item })
