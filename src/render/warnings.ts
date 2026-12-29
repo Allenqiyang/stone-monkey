@@ -1,0 +1,155 @@
+import { attackPhase } from '../core/ai'
+import { attacks, BLAST_RADIUS, BOLT_HALF, BOLT_LOCK, BOLT_WARN, DIVE_LOCK, DROP_LOCK, DROP_REACH, GULP_REACH, HOOK_HEIGHT, HOOK_RANGE, QUAKE_REACH, SNARE_LOCK, SNARE_RADIUS, type AttackId } from '../core/attacks'
+import { enemyDefs, type Enemy } from '../core/enemies'
+import { placeBox } from '../core/geometry'
+import type { World } from '../core/world'
+import { lerp, type G } from './draw'
+
+type Painter = (g: G, e: Enemy, k: number, time: number, world: World) => void
+
+/** 身前一片打得到的地方 */
+const reachMark: Painter = (g, e, k) => {
+  const box = placeBox(attacks[e.act!].box, e.x, e.y, e.facing)
+  g.fillStyle(0xff4a36, 0.25 + 0.4 * k).fillEllipse(box.x + box.w / 2, 4, box.w * k, 20 * k)
+}
+
+/** 各招前摇时画在地上的预警，k 是前摇进度。范围与真实判定一致，颜色越实表示越快出手 */
+const painters: Record<AttackId, Painter | null> = {
+  snare(g, e, k) {
+    const locked = e.actFrame >= e.windup - SNARE_LOCK
+    const color = locked ? 0xff4a6a : 0xc74ee8
+    g.fillStyle(color, locked ? 0.55 : 0.28).fillEllipse(e.aimX, 4, SNARE_RADIUS * 2 * (0.5 + k * 0.5), 20)
+    g.lineStyle(3, color, 0.95).strokeEllipse(e.aimX, 4, SNARE_RADIUS * 2, 24)
+  },
+  slam(g, e, k) {
+    g.fillStyle(0xff4a36, 0.12 + 0.12 * k).fillEllipse(e.x, 4, QUAKE_REACH * 2, 26)
+    const box = placeBox(attacks.slam.box, e.x, e.y, e.facing)
+    g.fillStyle(0xff4a36, 0.25 + 0.4 * k).fillEllipse(box.x + box.w / 2, 4, box.w * k, 20 * k)
+  },
+  charge(g, e, _k, time) {
+    for (let i = 0; i < 6; i++) {
+      const x = e.x + e.facing * (70 + i * 52)
+      const lit = (time * 0.12 - i) % 6
+      g.fillStyle(0xff4a36, lit >= 0 && lit < 2 ? 0.75 : 0.25)
+      g.fillTriangle(x, -5, x, 13, x + e.facing * 30, 4)
+    }
+  },
+  drop(g, e, k) {
+    const locked = e.actFrame >= e.windup - DROP_LOCK
+    g.fillStyle(0xff4a36, 0.14).fillEllipse(e.aimX, 4, DROP_REACH * 2, 30)
+    g.fillStyle(0xff4a36, locked ? 0.7 : 0.35).fillEllipse(e.aimX, 4, 130 * (0.4 + k * 0.6), 22)
+    if (locked) g.lineStyle(4, 0xffe14d, 0.95).strokeEllipse(e.aimX, 4, 136, 26)
+  },
+  toll(g, e, k) {
+    // 声纹从钟底向两侧推开，提示要跳
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 4; i++) g.fillStyle(0x6ff0d0, 0.2 + 0.5 * k).fillEllipse(e.x + side * (80 + i * 46 * k), 4, 26, 10)
+    }
+  },
+  clap: reachMark,
+  peck(g, e, k) {
+    // 一道细长的剑路，指明会刺多远
+    g.fillStyle(0xff4a36, 0.2 + 0.45 * k).fillTriangle(e.x + e.facing * 20, -3, e.x + e.facing * 20, 11, e.x + e.facing * (20 + 176 * k), 4)
+  },
+  dive(g, e, k) {
+    const locked = e.actFrame >= e.windup - DIVE_LOCK
+    g.fillStyle(0xff4a36, locked ? 0.6 : 0.28).fillEllipse(e.aimX, 4, 84 * (0.4 + k * 0.6), 18)
+    if (locked) g.lineStyle(3, 0xffe14d, 0.95).strokeEllipse(e.aimX, 4, 88, 21)
+  },
+  riposte: reachMark,
+  drip(g, e, k) {
+    g.fillStyle(0xff6a2c, 0.2 + 0.4 * k).fillEllipse(e.x, 4, 40 * k, 12)
+  },
+  burst(g, e, k, time) {
+    g.fillStyle(0xff6a2c, 0.1 + 0.2 * k).fillEllipse(e.x, 4, BLAST_RADIUS * 2, 28)
+    g.lineStyle(2 + k * 2, 0xff5a2c, 0.35 + 0.6 * k * (Math.sin(time * (0.3 + k)) * 0.5 + 0.5)).strokeEllipse(e.x, 4, BLAST_RADIUS * 2, 28)
+  },
+  hook(g, e, k, time) {
+    // 锚要飞过的路线，画在它真正的高度上
+    for (let i = 0; i < 9; i++) {
+      const x = e.x + e.facing * (64 + (i * HOOK_RANGE) / 9)
+      const lit = (time * 0.16 - i) % 9
+      g.fillStyle(0xff4a36, lit >= 0 && lit < 3 ? 0.7 : 0.16 + 0.16 * k).fillRect(x - 13, e.y - HOOK_HEIGHT - 2, 26, 4)
+    }
+  },
+  snap: reachMark,
+  gulp(g, e, k, time) {
+    const mouth = e.x + e.facing * 52
+    g.fillStyle(0xa88cff, 0.1 + 0.16 * k).fillTriangle(mouth, 4, mouth + e.facing * GULP_REACH * k, -9, mouth + e.facing * GULP_REACH * k, 17)
+    for (let i = 0; i < 6; i++) {
+      const x = mouth + e.facing * (60 + ((i * 76 - time * 3) % 456 + 456) % 456)
+      g.fillStyle(0xd8ccff, 0.6 * k).fillTriangle(x + e.facing * 18, -4, x + e.facing * 18, 12, x, 4)
+    }
+  },
+  surge(g, _e, k, _time, world) {
+    // 潮头会从两边来，在场地两端先泛起水光
+    for (const [x, dir] of [[world.minX, 1], [world.maxX, -1]]) {
+      for (let i = 0; i < 5; i++) g.fillStyle(0x7fe0ff, 0.2 + 0.5 * k).fillEllipse(x + dir * i * 40 * k, 4, 30, 11)
+    }
+  },
+  // 这些招式看妖怪的动作和头顶的惊叹号就够了，地上不画
+  butt: null,
+  orb: null,
+  volley: null,
+  whip: null,
+  summon: null,
+  bless: null,
+  petal: null,
+  pearls: null,
+  mirage: null,
+}
+
+export function drawWarnings(g: G, world: World, time: number) {
+  for (const e of world.enemies) {
+    const now = attackPhase(e)
+    if (e.act && now?.phase === 'windup') painters[e.act]?.(g, e, now.k, time, world)
+  }
+}
+
+/** 落雷：预警时一道细光从天而降，锁定后变黄，随后劈下 */
+export function drawBolts(g: G, sky: G, world: World, time: number) {
+  for (const b of world.bolts) {
+    if (b.rock) continue
+    const left = BOLT_WARN - b.age
+    if (left > 0) {
+      const k = b.age / BOLT_WARN
+      const locked = left <= BOLT_LOCK
+      const color = locked ? 0xffe14d : 0x9fd0ff
+      g.fillStyle(color, 0.2 + 0.3 * k).fillEllipse(b.x, 4, BOLT_HALF * 2 * (0.5 + k * 0.5), 20)
+      g.lineStyle(3, color, 0.95).strokeEllipse(b.x, 4, BOLT_HALF * 2, 24)
+      g.fillStyle(color, (locked ? 0.2 : 0.09) * (0.6 + Math.sin(time * 0.9) * 0.4)).fillRect(b.x - BOLT_HALF * (1 - k * 0.7), -640, BOLT_HALF * 2 * (1 - k * 0.7), 644)
+      continue
+    }
+    // 每帧重新抖出一条折线，主干之外带两根分叉
+    const fade = 1 + left / 14
+    for (const [width, color, alpha] of [[17, 0x6fa8ff, 0.35], [8, 0xbfdcff, 0.8], [3.4, 0xffffff, 1]] as const) {
+      sky.lineStyle(width * fade, color, alpha * fade)
+      let x = b.x + Math.sin(b.id + time) * 46
+      let y = -640
+      for (let i = 0; i < 11; i++) {
+        const nx = i === 10 ? b.x : b.x + Math.sin(b.id * 3.7 + i * 2.3 + Math.floor(time / 3)) * 30
+        const ny = y + 58.6
+        sky.lineBetween(x, y, nx, ny)
+        if (i === 4 || i === 7) sky.lineBetween(nx, ny, nx + (i === 4 ? 62 : -54), ny + 70)
+        x = nx
+        y = ny
+      }
+    }
+  }
+}
+
+/** 撑灯时从莲灯引向同伙的一缕光，看得出她在照应谁 */
+export function drawBlessing(g: G, world: World, time: number) {
+  for (const e of world.enemies) {
+    if (e.act !== 'bless' || e.state !== 'idle') continue
+    const phase = attackPhase(e)
+    const ally = world.enemies.find((o) => o.id === e.ally && o.state !== 'dead')
+    if (!ally || phase?.phase !== 'windup') continue
+    const [x0, y0, x1, y1] = [e.x + e.facing * 34, e.y - 78, ally.x, ally.y - enemyDefs[ally.kind].body.h / 2]
+    for (let i = 0; i < 14; i++) {
+      const t = (i / 14 + time * 0.02) % 1
+      if (t > phase.k) continue
+      g.fillStyle(0xffb0d0, 0.85 * (1 - t * 0.4)).fillCircle(lerp(x0, x1, t), lerp(y0, y1, t) - Math.sin(t * Math.PI) * 46, 4.6 - t * 1.8)
+    }
+  }
+}

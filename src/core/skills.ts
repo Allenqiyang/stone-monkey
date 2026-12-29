@@ -1,3 +1,5 @@
+import { tenths } from './words'
+
 export type SkillId = 'launcher' | 'whirl' | 'clones' | 'cloud' | 'bind' | 'pillar'
 
 export interface SkillDef {
@@ -19,36 +21,48 @@ export const MAX_RANK = 5
 export const MAX_MP = 100
 export const MAX_FURY = 100
 
+/** 第 3、5 重质变的数值。说明文字由它们写成，改这里两边一起变 */
+export const perkPower = {
+  launcher: { mp: 8 },
+  whirl: { range: 0.3, speed: 2 },
+  cloud: { haste: 0.4, refund: 0.5 },
+  /** 初始、第 3 重、第 5 重各有几个分身 */
+  clones: { count: [3, 5, 7] },
+  bind: { time: 0.4, damage: 0.3 },
+  pillar: { range: 0.3 },
+}
+const K = perkPower
+
 export const skills: Record<SkillId, SkillDef> = {
   launcher: {
     name: '挑山', key: 'U', desc: '自下而上撩棍，把敌人挑上半空，命中后可跳跃追击。',
     mp: 8, fury: 0, cooldown: 50, unlockLevel: 1, air: false,
-    perks: { 3: '命中返还 8 点灵力', 5: '附带向前的震地波' },
+    perks: { 3: `命中返还 ${K.launcher.mp} 点灵力`, 5: '附带向前的震地波' },
   },
   whirl: {
     name: '风火棍', key: 'I', desc: '舞棍成轮，边走边打，把周围敌人卷到身前，最后一击震飞。',
     mp: 25, fury: 0, cooldown: 240, unlockLevel: 1, air: true,
-    perks: { 3: '卷吸范围扩大三成', 5: '旋转时移动速度翻倍' },
+    perks: { 3: `卷吸范围扩大${tenths(K.whirl.range)}`, 5: '旋转时移动速度翻倍' },
   },
   cloud: {
     name: '筋斗云', key: 'L', desc: '驾云疾冲，穿过敌人并留下一击，空中也能用。',
     mp: 12, fury: 0, cooldown: 80, unlockLevel: 2, air: true,
-    perks: { 3: '冷却缩短四成', 5: '命中敌人时冷却立即减半' },
+    perks: { 3: `冷却缩短${tenths(K.cloud.haste)}`, 5: '命中敌人时冷却立即减半' },
   },
   clones: {
     name: '身外身', key: 'O', desc: '拔一把毫毛，化出分身持棍向前冲杀。',
     mp: 30, fury: 0, cooldown: 360, unlockLevel: 3, air: true,
-    perks: { 3: '分身增至 5 个', 5: '分身增至 7 个' },
+    perks: { 3: `分身增至 ${K.clones.count[1]} 个`, 5: `分身增至 ${K.clones.count[2]} 个` },
   },
   bind: {
     name: '定身法', key: 'H', desc: '定住周围敌人。定身时受伤更重，积攒的击退会在解除时一次爆发。',
     mp: 35, fury: 0, cooldown: 600, unlockLevel: 4, air: true,
-    perks: { 3: '定身时间延长四成', 5: '对定身目标的伤害再提高三成' },
+    perks: { 3: `定身时间延长${tenths(K.bind.time)}`, 5: `对定身目标的伤害再提高${tenths(K.bind.damage)}` },
   },
   pillar: {
     name: '擎天柱', key: 'P', desc: '怒气攒满后施放。巨棍从天而降，砸出一片震荡。',
     mp: 0, fury: 100, cooldown: 300, unlockLevel: 5, air: false,
-    perks: { 3: '砸击范围扩大三成', 5: '再落下第二根' },
+    perks: { 3: `砸击范围扩大${tenths(K.pillar.range)}`, 5: '再落下第二根' },
   },
 }
 

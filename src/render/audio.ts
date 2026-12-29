@@ -350,21 +350,29 @@ export class Sfx {
 
   /** 出手预警：不同小怪音高不同，不看屏幕也能分辨 */
   windup(attack: AttackId) {
-    if (attack === 'toll') this.bell(0.8, 0.3)
-    else if (attack === 'drop') this.tone(180, 520, 0.6, 0.25, 'triangle')
-    else if (attack === 'summon') this.bell(1.5, 0.22)
-    else if (attack === 'slam' || attack === 'charge') this.tone(90, 150, 0.4, 0.45, 'sawtooth')
-    else if (attack === 'snare') this.tone(220, 330, 0.45, 0.16, 'triangle')
-    else if (attack === 'orb' || attack === 'volley' || attack === 'petal' || attack === 'drip') this.tone(620, 980, 0.3, 0.1, 'triangle')
-    else if (attack === 'hook') this.tone(130, 210, 0.5, 0.35, 'sawtooth')
-    else if (attack === 'burst') [0, 0.32, 0.6, 0.84, 1.04, 1.2, 1.32].forEach((t) => this.tone(760, 900, 0.08, 0.13, 'square', t))
-    else if (attack === 'bless') [494, 587, 740].forEach((f, i) => this.tone(f, f * 1.01, 0.3, 0.09, 'sine', i * 0.12))
-    else if (attack === 'dive') this.tone(520, 1040, 0.4, 0.13, 'triangle')
-    else if (attack === 'gulp') this.burst(200, 900, 0.8, 0.6)
-    else if (attack === 'pearls' || attack === 'snap') this.tone(240, 380, 0.4, 0.22, 'triangle')
-    else if (attack === 'surge') this.tone(110, 60, 0.7, 0.4)
-    else if (attack === 'mirage') this.mirage()
-    else this.tone(420, 560, 0.12, 0.14, 'square')
+    Sfx.windups[attack](this)
+  }
+
+  private static readonly tick = (s: Sfx) => s.tone(420, 560, 0.12, 0.14, 'square')
+  private static readonly heavy = (s: Sfx) => s.tone(90, 150, 0.4, 0.45, 'sawtooth')
+  private static readonly cast = (s: Sfx) => s.tone(620, 980, 0.3, 0.1, 'triangle')
+  private static readonly shell = (s: Sfx) => s.tone(240, 380, 0.4, 0.22, 'triangle')
+  private static readonly windups: Record<AttackId, (s: Sfx) => void> = {
+    butt: Sfx.tick, whip: Sfx.tick, clap: Sfx.tick, peck: Sfx.tick, riposte: Sfx.tick,
+    slam: Sfx.heavy, charge: Sfx.heavy,
+    orb: Sfx.cast, volley: Sfx.cast, petal: Sfx.cast, drip: Sfx.cast,
+    pearls: Sfx.shell, snap: Sfx.shell,
+    toll: (s) => s.bell(0.8, 0.3),
+    drop: (s) => s.tone(180, 520, 0.6, 0.25, 'triangle'),
+    summon: (s) => s.bell(1.5, 0.22),
+    snare: (s) => s.tone(220, 330, 0.45, 0.16, 'triangle'),
+    hook: (s) => s.tone(130, 210, 0.5, 0.35, 'sawtooth'),
+    burst: (s) => [0, 0.32, 0.6, 0.84, 1.04, 1.2, 1.32].forEach((t) => s.tone(760, 900, 0.08, 0.13, 'square', t)),
+    bless: (s) => [494, 587, 740].forEach((f, i) => s.tone(f, f * 1.01, 0.3, 0.09, 'sine', i * 0.12)),
+    dive: (s) => s.tone(520, 1040, 0.4, 0.13, 'triangle'),
+    gulp: (s) => s.burst(200, 900, 0.8, 0.6),
+    surge: (s) => s.tone(110, 60, 0.7, 0.4),
+    mirage: (s) => s.mirage(),
   }
 
   shoot() {

@@ -1,4 +1,4 @@
-import type { EnemyKind } from './enemies'
+import { count, numeral, seconds, share, tenths } from './words'
 
 export type Slot = 'weapon' | 'crown' | 'armor' | 'wrist' | 'boots' | 'charm'
 export type Theme = 'shroom' | 'jar' | 'vine' | 'brute' | 'bell' | 'heron' | 'puffer' | 'catfish' | 'lotus' | 'clam'
@@ -26,46 +26,61 @@ interface ThemeDef {
   items: Record<Slot, string>
 }
 
+/** 套装效果的数值。说明文字由它们写成，改这里两边一起变 */
+export const setPower = {
+  shroom: { dodge: 0.25, edge: 0.4, edgeFrames: 240 },
+  jar: { reflect: 0.8 },
+  vine: { bind: 0.3 },
+  brute: { guard: 0.12, low: 0.3 },
+  bell: { rage: 0.3 },
+  heron: { critDamage: 0.3 },
+  puffer: { air: 0.2 },
+  catfish: { knock: 0.5, hp: 40 },
+  lotus: { mend: 0.6, ward: 540 },
+  clam: { haste: 0.1, clones: 2 },
+}
+const S = setPower
+
 /** 每套装备对应一种敌人，效果取自它们各自的本事 */
 export const themeDefs: Record<Theme, ThemeDef> = {
   shroom: {
-    name: '菇林', two: '闪身冷却缩短四分之一', four: '看破后四秒内伤害提高四成',
+    name: '菇林', two: `闪身冷却缩短${tenths(S.shroom.dodge)}`, four: `看破后${seconds(S.shroom.edgeFrames)}内伤害提高${tenths(S.shroom.edge)}`,
     items: { weapon: '伞骨棍', crown: '菌环', armor: '苔绒短打', wrist: '菌丝护腕', boots: '软伞履', charm: '荧孢坠' },
   },
   jar: {
-    name: '窑火', two: '打回鬼火的伤害提高八成', four: '如意砸和坠石会甩出一团窑火',
+    name: '窑火', two: `打回鬼火的伤害提高${tenths(S.jar.reflect)}`, four: '如意砸和坠石会甩出一团窑火',
     items: { weapon: '火钳棍', crown: '陶片额饰', armor: '釉鳞甲', wrist: '炭纹护腕', boots: '踏窑履', charm: '余烬坠' },
   },
   vine: {
-    name: '缠藤', two: '定身时间延长三成', four: '挑山会把目标缠在半空片刻',
+    name: '缠藤', two: `定身时间延长${tenths(S.vine.bind)}`, four: '挑山会把目标缠在半空片刻',
     items: { weapon: '老藤棍', crown: '夜瓣冠', armor: '藤编软甲', wrist: '缠丝护腕', boots: '盘根履', charm: '萤灯坠' },
   },
   brute: {
-    name: '镇石', two: '受到的伤害减少一成二', four: '轻击打不断动作，体力过半以下再减伤三成',
+    name: '镇石', two: `受到的伤害减少${tenths(S.brute.guard)}`, four: `轻击打不断动作，体力过半以下再减伤${tenths(S.brute.low)}`,
     items: { weapon: '断碑棍', crown: '石角冠', armor: '苔岩重甲', wrist: '镇石护腕', boots: '负山履', charm: '碑心坠' },
   },
   bell: {
-    name: '鸣钟', two: '怒气获取提高三成', four: '擎天柱落地荡开钟浪，震飞四周敌人',
+    name: '鸣钟', two: `怒气获取提高${tenths(S.bell.rage)}`, four: '擎天柱落地荡开钟浪，震飞四周敌人',
     items: { weapon: '沉钟杵', crown: '钟纽冠', armor: '青铜钟甲', wrist: '绳缚护腕', boots: '踏声履', charm: '裂钟坠' },
   },
   heron: {
-    name: '鹭羽', two: '会心伤害提高三成', four: '闪身时甩出一道羽刃，飞向身前的敌人',
+    name: '鹭羽', two: `会心伤害提高${tenths(S.heron.critDamage)}`, four: '闪身时甩出一道羽刃，飞向身前的敌人',
     items: { weapon: '长喙棍', crown: '翎羽冠', armor: '蓑羽短衣', wrist: '缚羽护腕', boots: '点水履', charm: '断翎坠' },
   },
   puffer: {
-    name: '河灯', two: '对浮空的敌人伤害提高两成', four: '打倒的敌人会炸开，波及四周',
+    name: '河灯', two: `对浮空的敌人伤害提高${tenths(S.puffer.air)}`, four: '打倒的敌人会炸开，波及四周',
     items: { weapon: '挑灯棍', crown: '灯穗冠', armor: '纸灯软甲', wrist: '灯绳护腕', boots: '浮灯履', charm: '灯芯坠' },
   },
   catfish: {
-    name: '沉锚', two: '被击退的距离减半，体力提高四十', four: '挑山出手时，把前方远处的敌人拽到身前',
+    name: '沉锚', two: `被击退的距离减少${share(S.catfish.knock)}，体力提高${numeral(S.catfish.hp)}`, four: '挑山出手时，把前方远处的敌人拽到身前',
     items: { weapon: '铁锚棍', crown: '船钉冠', armor: '锚链重甲', wrist: '缆绳护腕', boots: '压舱履', charm: '锈锚坠' },
   },
   lotus: {
-    name: '莲灯', two: '山桃和收服小怪回复的体力提高六成', four: '每隔九秒撑起一层灯罩，挡下一次伤害',
+    name: '莲灯', two: `山桃和收服小怪回复的体力提高${tenths(S.lotus.mend)}`, four: `每隔${seconds(S.lotus.ward)}撑起一层灯罩，挡下一次伤害`,
     items: { weapon: '莲茎棍', crown: '并蒂冠', armor: '荷叶轻甲', wrist: '藕丝护腕', boots: '踏莲履', charm: '莲心坠' },
   },
   clam: {
-    name: '蜃楼', two: '冷却缩短一成', four: '筋斗云在原地留下蜃影，片刻后炸开；身外身多两个分身',
+    name: '蜃楼', two: `冷却缩短${tenths(S.clam.haste)}`, four: `筋斗云在原地留下蜃影，片刻后炸开；身外身多${count(S.clam.clones)}个分身`,
     items: { weapon: '吐雾棍', crown: '蜃珠冠', armor: '螺钿宝甲', wrist: '含珠护腕', boots: '踏雾履', charm: '蜃楼坠' },
   },
 }
@@ -112,8 +127,10 @@ const rarityPower = [1, 1.25, 1.6, 2.05]
 const caps: Partial<Stats> = { crit: 0.6, guard: 0.45, speed: 0.25, haste: 0.4, leech: 0.05 }
 
 export const mainValue = (item: Item) => item.main * (1 + item.plus * 0.12)
-/** 锻打次数对副属性的加成，每满三次一成 */
-export const extraBoost = (plus: number) => 1 + Math.floor(plus / 3) * 0.1
+/** 锻打次数对副属性的加成：每满几次，涨多少 */
+export const EXTRA_EVERY = 3
+export const EXTRA_STEP = 0.1
+export const extraBoost = (plus: number) => 1 + Math.floor(plus / EXTRA_EVERY) * EXTRA_STEP
 
 export function itemStats(item: Item): [StatId, number][] {
   const boost = extraBoost(item.plus)
@@ -139,26 +156,13 @@ export function forge(id: number, theme: Theme, rarity: Rarity, level: number, r
   return { id, slot: at, theme, rarity, level, plus: 0, main: base * growthOf(level, rarity) * (0.9 + roll() * 0.2), extra }
 }
 
-interface DropRule {
+/** 掉落规则。各种敌人掉什么写在 enemyDefs 里 */
+export interface DropRule {
   theme: Theme
   chance: number
   count: number
   /** 四档品质的权重 */
   weights: [number, number, number, number]
-}
-
-export const drops: Partial<Record<EnemyKind, DropRule>> = {
-  shroom: { theme: 'shroom', chance: 0.2, count: 1, weights: [60, 29, 9, 2] },
-  jar: { theme: 'jar', chance: 0.3, count: 1, weights: [52, 33, 12, 3] },
-  vine: { theme: 'vine', chance: 0.32, count: 1, weights: [50, 34, 13, 3] },
-  brute: { theme: 'brute', chance: 0.75, count: 1, weights: [26, 42, 25, 7] },
-  bell: { theme: 'bell', chance: 1, count: 3, weights: [0, 40, 42, 18] },
-  // 第二关的敌人更难缠，掉落也更好
-  heron: { theme: 'heron', chance: 0.38, count: 1, weights: [30, 42, 22, 6] },
-  puffer: { theme: 'puffer', chance: 0.3, count: 1, weights: [34, 40, 21, 5] },
-  catfish: { theme: 'catfish', chance: 0.85, count: 1, weights: [10, 42, 35, 13] },
-  lotus: { theme: 'lotus', chance: 0.45, count: 1, weights: [26, 42, 25, 7] },
-  clam: { theme: 'clam', chance: 1, count: 4, weights: [0, 18, 50, 32] },
 }
 
 /** 关卡的福缘：按比例把权重往高品质挪 */
@@ -177,7 +181,7 @@ export function rollRarity(weights: readonly number[], roll: number): Rarity {
 
 const forgeRate = [3, 5, 8, 12]
 /** 熔炼时返还多少锻打花掉的灵砂 */
-const REFUND = 0.7
+export const REFUND = 0.7
 
 export const enhanceCost = (item: Item) => (item.plus + 1) * forgeRate[item.rarity]
 export const sandValue = (item: Item) =>
@@ -205,11 +209,6 @@ export function ascended(item: Item, heroLevel: number, roll: () => number): Ite
   return { ...item, rarity, level, main: item.main * ratio, extra }
 }
 
-/** 打倒小怪直接得到的灵砂 */
-export const bounty: Partial<Record<EnemyKind, number>> = {
-  shroom: 1, jar: 2, vine: 2, brute: 4, bell: 20, heron: 3, puffer: 2, catfish: 6, lotus: 3, clam: 45,
-}
-
 export const noStats = (): Stats => ({
   attack: 0, crit: 0, critDamage: 0, hp: 0, guard: 0, speed: 0, spirit: 0, rage: 0, haste: 0, leech: 0,
 })
@@ -230,11 +229,11 @@ export function totalStats(worn: Bag['worn']): Stats {
     for (const [stat, value] of itemStats(item)) out[stat] += value
   }
   const sets = setCounts(worn)
-  if (sets.brute >= 2) out.guard += 0.12
-  if (sets.bell >= 2) out.rage += 0.3
-  if (sets.heron >= 2) out.critDamage += 0.3
-  if (sets.catfish >= 2) out.hp += 40
-  if (sets.clam >= 2) out.haste += 0.1
+  if (sets.brute >= 2) out.guard += S.brute.guard
+  if (sets.bell >= 2) out.rage += S.bell.rage
+  if (sets.heron >= 2) out.critDamage += S.heron.critDamage
+  if (sets.catfish >= 2) out.hp += S.catfish.hp
+  if (sets.clam >= 2) out.haste += S.clam.haste
   for (const [stat, cap] of Object.entries(caps) as [StatId, number][]) out[stat] = Math.min(cap, out[stat])
   return out
 }

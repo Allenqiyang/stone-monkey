@@ -1,19 +1,11 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
-import { affixDefs, BOSS_EVERY, entrances, LOSS, milestone, omenDefs, openingPicks, rerollCost } from '../core/abyss'
+import { affixDefs, BREATH, BOSS_EVERY, entrances, LOSS, milestone, omenDefs, openingPicks, rerollCost } from '../core/abyss'
 import { boonDefs, boonMax, type BoonId, type Boons } from '../core/boons'
+import { numeral, share, tenths } from '../core/words'
 import type { World } from '../core/world'
 import { Scroll } from './Scroll'
 import type { UiStore } from './store'
 import './abyss-screens.css'
-
-const digits = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十']
-/** 层数写成汉字，九十九层以内 */
-export function numeral(n: number) {
-  if (n <= 10) return digits[n]
-  if (n > 99) return String(n)
-  const [tens, ones] = [Math.floor(n / 10), n % 10]
-  return `${tens > 1 ? digits[tens] : ''}十${ones ? digits[ones] : ''}`
-}
 
 const owned = (boons: Boons) => (Object.entries(boons) as [BoonId, number][]).filter(([, n]) => n > 0)
 
@@ -25,7 +17,7 @@ export function BoonChips({ boons }: { boons: Boons }) {
     <ul className="chips">
       {list.map(([id, n]) => (
         <li key={id} className={boonDefs[id].rare ? 'chip chip-rare' : 'chip'} title={`${boonDefs[id].name}：${boonDefs[id].levels.slice(0, n).join('；')}`}>
-          <b>{boonDefs[id].glyph}</b>{boonDefs[id].name}{n > 1 && <small>{digits[n]}重</small>}
+          <b>{boonDefs[id].glyph}</b>{boonDefs[id].name}{n > 1 && <small>{numeral(n)}重</small>}
         </li>
       ))}
     </ul>
@@ -55,7 +47,7 @@ export function CavePanel({ store, record, onDive }: CaveProps) {
         <p className="cave-lead">瀑布后面有个洞，一层套着一层，没人见过底。</p>
         <ul className="cave-rules">
           <li>每清完一层，从三道<b>机缘</b>里挑一道。机缘只在这一趟有效，挑得巧能叠出奇效。</li>
-          <li>灵砂先背在身上。清完一层可以<b>攀绳回去</b>全数带走；倒在里头，或者半路溜走，只剩一半。</li>
+          <li>灵砂先背在身上。清完一层可以<b>攀绳回去</b>全数带走；倒在里头，或者半路溜走，只剩{share(1 - LOSS)}。</li>
           <li>每五层有 Boss 守洞，打赢之后，下回能从那里直接往下。</li>
         </ul>
         <p className="cave-mark">
@@ -168,7 +160,7 @@ export function BoonPanel({ world, store, onTake, onReroll, onMove }: BoonProps)
                 <i className="talisman-glyph" aria-hidden>{def.glyph}</i>
                 <strong>{def.name}</strong>
                 <span className="talisman-text">{def.levels[have]}</span>
-                <em>{def.rare ? '稀罕' : have > 0 ? `再悟一重：${digits[have]}重变${digits[have + 1]}重` : boonMax(id) > 1 ? `最多${digits[boonMax(id)]}重` : '只此一重'}</em>
+                <em>{def.rare ? '稀罕' : have > 0 ? `再悟一重：${numeral(have)}重变${numeral(have + 1)}重` : boonMax(id) > 1 ? `最多${numeral(boonMax(id))}重` : '只此一重'}</em>
               </span>
               {taken === id && <span className="embers" aria-hidden>{Array.from({ length: 14 }, (_, k) => <i key={k} style={{ '--k': k } as CSSProperties} />)}</span>}
               <kbd>{i + 1}</kbd>
@@ -179,7 +171,7 @@ export function BoonPanel({ world, store, onTake, onReroll, onMove }: BoonProps)
       </div>
       <footer>
         <button type="button" className="boon-side" onClick={() => take('breath')}>
-          <kbd>S</kbd>歇一口气<small>不挑，回复三成五体力（现在 {Math.ceil(world.player.hp)} / {world.maxHp}）</small>
+          <kbd>S</kbd>歇一口气<small>不挑，回复{tenths(BREATH)}体力（现在 {Math.ceil(world.player.hp)} / {world.maxHp}）</small>
         </button>
         <button type="button" className="boon-side" disabled={haul < cost || offer.length === 0} onClick={reroll}>
           <kbd>R</kbd>换一批<small>花此行 {cost} 灵砂（有 {haul}）</small>
@@ -219,7 +211,7 @@ export function DiveResult({ world, store, newRecord, onAgain, onHome }: DiveRes
           {!dive.safe && <div><dt>倒在</dt><dd>第 {dive.floor.depth} 层，{omenDefs[dive.floor.omen].name}{dive.floor.affix && `「${affixDefs[dive.floor.affix].glyph}」`}</dd></div>}
           <div><dt>用时</dt><dd>{Math.floor(seconds / 60)} 分 {String(seconds % 60).padStart(2, '0')} 秒</dd></div>
           <div><dt>收服妖怪</dt><dd>{run.kills}<small>最高 {run.maxCombo} 连击</small></dd></div>
-          <div><dt>带回灵砂</dt><dd className="sand">{dive.kept}{!dive.safe && dive.haul > 0 && <small>攒了 {dive.haul}，撒掉一半</small>}</dd></div>
+          <div><dt>带回灵砂</dt><dd className="sand">{dive.kept}{!dive.safe && dive.haul > 0 && <small>攒了 {dive.haul}，撒掉{share(LOSS)}</small>}</dd></div>
         </dl>
         <BoonChips boons={dive.boons} />
         <nav>
@@ -240,7 +232,7 @@ export function LeaveDive({ world, onLeave }: { world: World; onLeave: () => voi
   if (!asking) return <button type="button" className="ink-btn" onClick={() => setAsking(true)}>丢下这一层，溜回去</button>
   return (
     <span className="leave-ask">
-      这一层还没清完，灵砂要撒掉{LOSS === 0.5 ? '一半' : '一些'}，只带得回 {world.takeHome}。
+      这一层还没清完，灵砂要撒掉{share(LOSS)}，只带得回 {world.takeHome}。
       <button type="button" className="seal-btn" onClick={onLeave}>还是走</button>
       <button type="button" className="ink-btn" onClick={() => setAsking(false)}>再打打看</button>
     </span>

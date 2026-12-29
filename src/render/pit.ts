@@ -7,6 +7,7 @@ import { makePart, PART_SCALE } from './art'
 import { moodAt } from './cavern'
 import { clamp01, easeOut, type G } from './draw'
 import { FONT } from './hud'
+import { enemyLooks } from './looks'
 import { Plates } from './plates'
 
 const affixColors: Record<Affix, number> = { swift: 0x7fe0ff, shell: 0xcfc4ff, blast: 0xff7a3c, split: 0xa6e48c }
@@ -151,7 +152,7 @@ export class Pit {
         const t = (this.time * 0.016 + n / 5) % 1
         back.fillStyle(color, 0.7 * (1 - t)).fillCircle(e.x + Math.sin(n * 2.6 + t * 4) * w * 0.62 * e.size, 2 - t * h * 0.9, 3 - t * 1.8)
       }
-      const y = e.y - h * e.size - (e.kind === 'heron' ? 66 : 42)
+      const y = e.y - h * e.size - 42 - (enemyLooks[e.kind].crest ?? 0)
       front.fillStyle(0xf3dcae, 1).fillRect(e.x - 14, y - 14, 28, 28).fillStyle(0xa92a1c, 1).fillRect(e.x - 12, y - 12, 24, 24)
       tag.setText(affixDefs[e.elite!].glyph).setPosition(e.x, y)
     })

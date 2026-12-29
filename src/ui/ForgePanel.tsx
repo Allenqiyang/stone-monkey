@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import {
-  ascendCost, ascended, BAG_SIZE, canAscend, enhanceCost, extraBoost, formatStat, itemName, itemStats, plusCap, plusCaps, rarityNames, refineCost, sandValue, slotNames, slots, statNames,
+  ascendCost, ascended, BAG_SIZE, canAscend, enhanceCost, EXTRA_EVERY, EXTRA_STEP, extraBoost, formatStat, itemName, itemStats, plusCap, plusCaps, rarityNames, REFUND, refineCost, sandValue, slotNames, slots, statNames,
   type Item, type StatId,
 } from '../core/gear'
+import { count, tenths } from '../core/words'
 import type { World } from '../core/world'
 import { gearUrl, partUrl } from '../render/art'
 import type { UiSound } from '../render/scene'
@@ -20,7 +21,7 @@ interface Props {
 
 type Craft = 'enhance' | 'refine' | 'ascend' | 'smelt'
 const crafts: [Craft, string, string][] = [
-  ['enhance', '锻打', '提升主属性，每满三锤，副属性也涨一成'],
+  ['enhance', '锻打', `提升主属性，每满${count(EXTRA_EVERY)}锤，副属性也涨${tenths(EXTRA_STEP)}`],
   ['refine', '淬炼', '重抽一条副属性，不满意可以留着原来的'],
   ['ascend', '升品', '锻到顶之后升一档品质，上限也随之提高'],
   ['smelt', '熔炼', '用不上的装备投进炉里，化成灵砂'],
@@ -99,7 +100,7 @@ export function ForgePanel({ world, store, onChange }: Props) {
   const enhance = () => {
     if (!item || !world.enhance(item.id)) return onChange('deny')
     onChange('enhance')
-    play({ craft, text: `+${item.plus}`, great: item.plus % 3 === 0 })
+    play({ craft, text: `+${item.plus}`, great: item.plus % EXTRA_EVERY === 0 })
   }
   const refine = () => {
     if (!item || !world.refine(item.id, line)) return onChange('deny')
@@ -187,7 +188,7 @@ export function ForgePanel({ world, store, onChange }: Props) {
                 <div><dt>已选</dt><dd>{chosen.length} 件</dd></div>
                 <div><dt>可得灵砂</dt><dd>{chosen.reduce((sum, i) => sum + sandValue(i), 0)}</dd></div>
               </dl>
-              <p className="item-kind">锻打过的装备，花掉的灵砂会返还七成</p>
+              <p className="item-kind">锻打过的装备，花掉的灵砂会返还{tenths(REFUND)}</p>
               <div className="item-foot">
                 {asking ? (
                   <>
@@ -246,7 +247,7 @@ function Pay({ label, cost, sand, onGo, onSmelt }: { label: string; cost: number
 function Pips({ plus, cap }: { plus: number; cap: number }) {
   return (
     <p className="pips" aria-label={`已锻 ${plus} 次，上限 ${cap} 次`}>
-      {Array.from({ length: Math.max(cap, plus) }, (_, i) => <i key={i} className={`${i < plus ? 'lit' : ''} ${(i + 1) % 3 === 0 ? 'big' : ''}`} />)}
+      {Array.from({ length: Math.max(cap, plus) }, (_, i) => <i key={i} className={`${i < plus ? 'lit' : ''} ${(i + 1) % EXTRA_EVERY === 0 ? 'big' : ''}`} />)}
     </p>
   )
 }
@@ -255,12 +256,12 @@ function Enhance({ item, sand, onGo, onAscend, onSmelt }: { item: Item; sand: nu
   const full = item.plus >= plusCap(item)
   const now = itemStats(item)
   const next = full ? now : itemStats({ ...item, plus: item.plus + 1 })
-  const left = 3 - (item.plus % 3)
+  const left = EXTRA_EVERY - (item.plus % EXTRA_EVERY)
   return (
     <>
       <Pips plus={item.plus} cap={plusCap(item)} />
       <ul>{now.map(([stat, value], i) => <Change key={stat} stat={stat} from={value} to={next[i][1]} main={i === 0} />)}</ul>
-      {!full && item.extra.length > 0 && <p className="item-kind">{left === 1 ? '这一锤下去，副属性也涨一成' : `再锻 ${left} 锤，副属性涨一成`}</p>}
+      {!full && item.extra.length > 0 && <p className="item-kind">{left === 1 ? `这一锤下去，副属性也涨${tenths(EXTRA_STEP)}` : `再锻 ${left} 锤，副属性涨${tenths(EXTRA_STEP)}`}</p>}
       <div className="item-foot">
         {!full ? <Pay label="锻打" cost={enhanceCost(item)} sand={sand} onGo={onGo} onSmelt={onSmelt} /> : item.rarity < 3 ? (
           <>

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { anchorAt, attackPhase, isShut } from '../src/core/ai'
 import { attacks, BLAST_RADIUS, BOLT_WARN, SHIELD_HP, VEIL_FRAMES, type AttackId } from '../src/core/attacks'
 import { enemyDefs, type Enemy, type EnemyKind, type Spawn } from '../src/core/enemies'
+import { shoot, summon } from '../src/core/foe-attacks'
 import { blessed, forge, newBag, rollRarity, slots, type Theme } from '../src/core/gear'
 import { maxHp, skillIds, upgradeBlock } from '../src/core/skills'
 import { cloudTerrace, gradeRun, journey, stages, sunkenFerry } from '../src/core/stage'
@@ -317,7 +318,7 @@ describe('吞灯老蜃', () => {
     const { w, e } = boss(420)
     use(e, 'gulp', 5)
     e.summons = 1
-    w.summon(e)
+    summon(w, e)
     const puffers = w.enemies.filter((o) => o.kind === 'puffer')
     Object.assign(puffers[0], { x: e.x - 200, cooldown: 9999 })
     Object.assign(puffers[1], { x: e.x + 200, cooldown: 9999 })
@@ -332,7 +333,7 @@ describe('吞灯老蜃', () => {
     const { w, e } = boss(300)
     use(e, 'pearls', 40)
     e.actFrame = 45
-    w.shoot(e, -4, 0, 'pearls')
+    shoot(w, e, -4, 0, 'pearls')
     Object.assign(w.shots[0], { x: w.player.x + 60, y: -50, vy: 0 })
     const events = run(w, 1, frame(['attack'])).concat(run(w, 40))
     const hit = events.find((x) => x.type === 'hit')

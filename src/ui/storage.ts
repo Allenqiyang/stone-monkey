@@ -4,6 +4,57 @@ import type { Hero } from '../core/skills'
 import type { Grade, LevelId } from '../core/stage'
 import { defaultTuning, type Tuning } from '../core/tuning'
 
+/** 浏览器存不进去时（空间满了，或者禁用了存储）先记在这里，至少这次玩的时候不会丢 */
+const memory = new Map<string, unknown>()
+let failed = false
+let tell: (() => void) | null = null
+
+const complain = () => {
+  if (!failed || !tell) return
+  tell()
+  tell = null
+}
+
+/** 登记存不进去时怎么告诉玩家，只说一次 */
+export function onSaveFail(listener: () => void) {
+  tell = listener
+  complain()
+}
+
+/** 读出一份存档。没有、损坏或读不了都返回 null */
+function read(key: string): unknown {
+  if (memory.has(key)) return memory.get(key)
+  try {
+    return JSON.parse(localStorage.getItem(key) ?? 'null')
+  } catch {
+    return null
+  }
+}
+
+/** 有没有这份存档，损坏的也算有 */
+function has(key: string) {
+  if (memory.has(key)) return memory.get(key) !== null
+  try {
+    return localStorage.getItem(key) !== null
+  } catch {
+    return false
+  }
+}
+
+/** 写入一份存档，null 表示删掉。存不进去也不能让游戏停下来 */
+function write(key: string, value: object | null) {
+  try {
+    if (value) localStorage.setItem(key, JSON.stringify(value))
+    else localStorage.removeItem(key)
+    memory.delete(key)
+  } catch {
+    // 之后还会接着改的对象要复制一份
+    memory.set(key, structuredClone(value))
+    failed = true
+    complain()
+  }
+}
+
 // 招式结构变过，旧版参数不再适用
 const KEY = 'stone-monkey:feel:v2'
 const HERO_KEY = 'stone-monkey:hero:v1'
@@ -26,13 +77,8 @@ export function assignNumbers(target: object, source: unknown) {
   }
 }
 
-function load(key: string, target: object) {
-  try {
-    assignNumbers(target, JSON.parse(localStorage.getItem(key) ?? 'null'))
-  } catch {
-    // 存档损坏时使用默认值
-  }
-}
+/** 存档损坏时使用默认值 */
+const load = (key: string, target: object) => assignNumbers(target, read(key))
 
 /** 早期存档会把全部参数整份存下，这里把当时的默认移速换成新的 */
 const oldSpeed = { walkSpeed: 3.4, runSpeed: 6.2, groundAccel: 1.1 }
@@ -63,14 +109,14 @@ export const loadHero = (hero: Hero) => load(HERO_KEY, hero)
 
 /** 只存成长进度，灵力、怒气和冷却每次重新开始 */
 export const saveHero = ({ level, xp, points, ranks }: Hero) =>
-  localStorage.setItem(HERO_KEY, JSON.stringify({ level, xp, points, ranks }))
+  write(HERO_KEY, { level, xp, points, ranks })
 
 export const saveFeel = ({ tuning, moves }: Feel) =>
-  localStorage.setItem(KEY, JSON.stringify(changedNumbers({ tuning, moves }, { tuning: defaultTuning, moves: defaultMoves })))
+  write(KEY, changedNumbers({ tuning, moves }, { tuning: defaultTuning, moves: defaultMoves }))
 
 export function resetFeel(feel: Feel) {
   assignNumbers(feel, { tuning: defaultTuning, moves: defaultMoves })
-  localStorage.removeItem(KEY)
+  write(KEY, null)
 }
 
 /** 第一关沿用最早的键名，旧纪录不会丢 */
@@ -81,35 +127,28 @@ export interface Best {
   grade: Grade
 }
 
-export function loadBest(id: LevelId): Best | null {
-  try {
-    return JSON.parse(localStorage.getItem(bestKey(id)) ?? 'null')
-  } catch {
-    return null
-  }
-}
-
 const order: Grade[] = ['甲', '乙', '丙']
+
+/** 看不懂的纪录当作没有 */
+export function loadBest(id: LevelId): Best | null {
+  const best = read(bestKey(id)) as Partial<Best> | null
+  if (typeof best?.frames !== 'number' || !order.includes(best.grade as Grade)) return null
+  return best as Best
+}
 
 /** 先比评价，再比用时。刷新纪录时返回 true */
 export function saveBest(id: LevelId, next: Best): boolean {
   const old = loadBest(id)
   const better = !old || order.indexOf(next.grade) < order.indexOf(old.grade) || (next.grade === old.grade && next.frames < old.frames)
-  if (better) localStorage.setItem(bestKey(id), JSON.stringify(next))
+  if (better) write(bestKey(id), next)
   return better
 }
 
 const BAG_KEY = 'stone-monkey:gear:v1'
 
-export function loadBag(): Bag {
-  try {
-    return readBag(JSON.parse(localStorage.getItem(BAG_KEY) ?? 'null'))
-  } catch {
-    return readBag(null)
-  }
-}
+export const loadBag = (): Bag => readBag(read(BAG_KEY))
 
-export const saveBag = (bag: Bag) => localStorage.setItem(BAG_KEY, JSON.stringify(bag))
+export const saveBag = (bag: Bag) => write(BAG_KEY, bag)
 
 const ABYSS_KEY = 'stone-monkey:abyss:v1'
 const DIVE_KEY = 'stone-monkey:dive:v1'
@@ -129,19 +168,18 @@ export function loadAbyss(): AbyssRecord {
 /** 记下这一趟。刷新最深纪录时返回 true */
 export function saveAbyss(cleared: number): boolean {
   const { best, runs } = loadAbyss()
-  localStorage.setItem(ABYSS_KEY, JSON.stringify({ best: Math.max(best, cleared), runs: runs + 1 }))
+  write(ABYSS_KEY, { best: Math.max(best, cleared), runs: runs + 1 })
   return cleared > best
 }
 
 /** 还没走完的一趟。页面被关掉时，下次打开按此刻离开来结算 */
 export function saveDive(dive: { sand: number; cleared: number } | null) {
-  if (dive) localStorage.setItem(DIVE_KEY, JSON.stringify(dive))
-  else localStorage.removeItem(DIVE_KEY)
+  write(DIVE_KEY, dive)
 }
 
 export function takeLostDive() {
   const lost = { sand: 0, cleared: 0 }
-  if (localStorage.getItem(DIVE_KEY) === null) return null
+  if (!has(DIVE_KEY)) return null
   load(DIVE_KEY, lost)
   saveDive(null)
   return { sand: Math.max(0, Math.floor(lost.sand)), cleared: Math.max(0, Math.floor(lost.cleared)) }

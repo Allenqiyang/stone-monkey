@@ -5,10 +5,10 @@ import { enemyDefs, type Enemy, type EnemyKind } from '../core/enemies'
 import { makePart } from './art'
 import { clamp01, easeOut, lerp } from './draw'
 
-/** 驱动动画的状态。wind、strike、rec 分别是前摇、判定、后摇的进度，不在该阶段时为 0 */
 /** 变身后玩家自己的出招姿势，妖怪不会用到 */
 export type GuiseAct = 'punch' | 'chop'
 
+/** 驱动动画的状态。wind、strike、rec 分别是前摇、判定、后摇的进度，不在该阶段时为 0 */
 interface Mood {
   t: number
   hurt: number

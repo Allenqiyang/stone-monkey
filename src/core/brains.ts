@@ -1,0 +1,246 @@
+import { begin } from './ai'
+import { attacks, HOOK_RANGE, type AttackId } from './attacks'
+import { enemyDefs, type Enemy, type EnemyKind } from './enemies'
+import { clamp, type Facing } from './geometry'
+import type { World } from './world'
+
+/** 出手前打量到的情形 */
+export interface Sight {
+  dist: number
+  /** 玩家在哪一边，以及自己是不是正对着 */
+  toward: Facing
+  facing: boolean
+  /** 近身的名额还有没有空 */
+  melee: boolean
+}
+
+/** 一种小怪的脾气 */
+export interface Brain {
+  /** 歇够了出哪一招，null 表示先不出手 */
+  choose: (w: World, e: Enemy, see: Sight) => AttackId | null
+  /** 不出手时怎么走动 */
+  wander: (w: World, e: Enemy, see: Sight) => void
+  /** 倒地起身时的应对。away 是背对玩家的方向 */
+  rise: (w: World, e: Enemy, away: Facing) => void
+}
+
+const MAX_MELEE = 2
+
+export function sizeUp(w: World, e: Enemy): Sight {
+  const toward: Facing = w.player.x > e.x ? 1 : -1
+  return {
+    dist: Math.abs(w.player.x - e.x), toward, facing: toward === e.facing,
+    melee: w.enemies.filter((o) => o.act && attacks[o.act].token).length < MAX_MELEE,
+  }
+}
+
+/** 笨重的直直走过来，离玩家 near 以内就停 */
+const lumber = (near: number): Brain['wander'] => (_w, e, { dist, toward, facing }) => {
+  if (dist > near && facing) e.walk = toward * enemyDefs[e.kind].speed
+}
+
+/** 远程的保持距离：太近后退，太远跟上 */
+const keepAway: Brain['wander'] = (_w, e, { dist, toward }) => {
+  const { speed } = enemyDefs[e.kind]
+  if (dist < 215) e.walk = -toward * speed
+  else if (dist > 390) e.walk = toward * speed * 0.8
+}
+
+/** 起身后只是歇一会儿，没有别的花样 */
+const steady = (rest: number): Brain['rise'] => (_w, e) => {
+  e.cooldown = rest
+}
+
+/** 起身就遁走，躲到离玩家 gap 那么远的地方。side 为 -1 时绕到玩家另一边 */
+const vanish = (gap: number, rest: number, side: 1 | -1 = 1): Brain['rise'] => (w, e, away) => {
+  escape(w, e, w.player.x + side * away * gap, w.player.x - side * away * gap)
+  e.cooldown = rest
+}
+
+/** 木桩没有脾气，所以是 null */
+export const brains: Record<EnemyKind, Brain | null> = {
+  dummy: null,
+  shroom: {
+    choose(w, e, { dist, melee, facing }) {
+      // 玩家站在高台上时够不着，就在下面等
+      if (w.player.y < e.y - 90) return null
+      if (dist >= 225 || !melee || !facing) return null
+      // 负责包抄的先就位再动手
+      return flanking(w, e) ? null : 'butt'
+    },
+    wander(w, e, { dist, toward }) {
+      const { speed } = enemyDefs.shroom
+      // 成群时留一半绕到玩家背后，前后夹击
+      if (flanking(w, e)) {
+        e.walk = -w.player.facing * speed * 1.5
+        return
+      }
+      // 等待出手时在外圈游走，出手前再逼近
+      const want = e.cooldown > 0 ? 165 + Math.sin(w.frame * 0.03 + e.id) * 30 : 100
+      if (dist > want + 14) e.walk = toward * speed
+      else if (dist < want - 26) e.walk = -toward * speed * 0.7
+    },
+    rise(w, e, away) {
+      // 气急败坏，起身立刻反扑。蓄力比无敌时间短，乱按打不断，只能闪开
+      e.facing = -away as Facing
+      if (Math.abs(w.player.x - e.x) < 220) {
+        begin(w, e, 'butt')
+        e.windup = 16
+      } else e.cooldown = 10
+    },
+  },
+  jar: {
+    // 每三次出手换一次抛射，逼玩家不能只靠原地反弹
+    choose: (_w, e, { dist, facing }) => (dist < 500 && facing ? (e.count % 3 === 2 ? 'volley' : 'orb') : null),
+    wander: keepAway,
+    rise: vanish(330, 24),
+  },
+  vine: {
+    choose(w, _e, { dist, melee, facing }) {
+      if (dist < 118) return melee && facing ? 'whip' : null
+      // 同一时间只允许一株施放，避免无限缠绕
+      return dist < 480 && w.player.rooted === 0 && !w.enemies.some((o) => o.act === 'snare') ? 'snare' : null
+    },
+    wander(_w, e, { dist, toward }) {
+      if (dist > 400) e.walk = toward * enemyDefs.vine.speed
+    },
+    // 钻地换到玩家背后，再从远处施法
+    rise: vanish(260, 18, -1),
+  },
+  brute: {
+    choose(_w, e, { dist, melee, facing }) {
+      if (!facing || !melee) return null
+      if (dist < 128) return 'slam'
+      return dist > 190 && dist < 480 && e.count % 2 === 1 ? 'charge' : null
+    },
+    wander: lumber(105),
+    rise: steady(30),
+  },
+  bell: {
+    choose(_w, e, { dist, facing }) {
+      const life = e.hp / e.maxHp
+      if ((life < 0.68 && e.summons === 0) || (life < 0.34 && e.summons === 1)) return 'summon'
+      if (dist < 155 && facing && e.count % 3 !== 2) return 'clap'
+      return e.count % 2 === 0 ? 'drop' : 'toll'
+    },
+    wander: lumber(150),
+    rise: steady(14),
+  },
+  heron: {
+    choose(w, e, { dist, melee, facing }) {
+      if (!facing || !melee) return null
+      if (e.count % 3 === 2) return dist < 380 ? 'dive' : null
+      return dist < 165 && w.player.y > e.y - 100 ? 'peck' : null
+    },
+    wander(_w, e, { dist, toward }) {
+      const { speed } = enemyDefs.heron
+      // 端着架势踱步，保持在一刺之外
+      const want = e.cooldown > 0 ? 140 : 110
+      if (dist > want + 16) e.walk = toward * speed
+      else if (dist < want - 40) e.walk = -toward * speed * 0.6
+    },
+    rise(_w, e, away) {
+      // 起身先向后跳开，重新架好招
+      e.facing = -away as Facing
+      e.vx = away * 7
+      e.vy = -5
+      e.grounded = false
+      e.cooldown = 22
+    },
+  },
+  puffer: {
+    choose(_w, e, { dist }) {
+      // 伤重后不再滴油，鼓足气追着人炸
+      if (e.hp < e.maxHp * 0.5) return dist < 420 ? 'burst' : null
+      return dist < 70 ? 'drip' : null
+    },
+    wander(w, e) {
+      const { speed } = enemyDefs.puffer
+      // 飘到玩家头顶，几只之间错开位置
+      const gap = w.player.x + ((e.id % 3) - 1) * 52 - e.x
+      if (Math.abs(gap) > 10) e.walk = clamp(gap * 0.05, -speed, speed)
+    },
+    rise: steady(30),
+  },
+  catfish: {
+    choose(w, _e, { dist, melee, facing }) {
+      if (!facing) return null
+      if (dist < 132) return melee ? 'slam' : null
+      // 站到高处就勾不着
+      return dist > 165 && dist < HOOK_RANGE + 20 && w.player.y > -60 && !w.enemies.some((o) => o.act === 'hook') ? 'hook' : null
+    },
+    wander: lumber(105),
+    rise: steady(30),
+  },
+  lotus: {
+    choose(w, e, { dist, facing }) {
+      if (needy(w, e)) return 'bless'
+      return dist < 500 && facing ? 'petal' : null
+    },
+    wander: keepAway,
+    rise: vanish(360, 30),
+  },
+  clam: {
+    choose(_w, e, { dist, facing }) {
+      if (e.phantom) return e.count === 0 ? 'pearls' : null
+      if (e.veil > 0) return e.count % 4 === 0 ? 'pearls' : null
+      if (e.rage && e.count % 4 === 3) return 'mirage'
+      if (dist < 150) return !facing ? null : e.count % 3 === 2 ? 'surge' : 'snap'
+      if (e.count % 3 === 2) return 'surge'
+      return e.count % 3 === 1 || !facing ? 'pearls' : 'gulp'
+    },
+    wander(w, e, see) {
+      if (!e.phantom && e.veil <= 0) lumber(150)(w, e, see)
+    },
+    rise: steady(14),
+  },
+}
+
+const EDGE_ROOM = 90
+
+/** 优先去 first，太靠近场地边缘就换 second */
+function escape(w: World, e: Enemy, first: number, second: number) {
+  const [lo, hi] = [w.minX + EDGE_ROOM, w.maxX - EDGE_ROOM]
+  const inside = (x: number) => x > lo && x < hi
+  const from = e.x
+  e.x = inside(first) ? first : inside(second) ? second : clamp(first, lo, hi)
+  // 从平台上遁走时落回地面
+  e.y = 0
+  e.grounded = true
+  e.vx = 0
+  e.facing = w.player.x > e.x ? 1 : -1
+  w.emit({ type: 'escape', enemy: e.id, kind: e.kind, from, to: e.x })
+}
+
+/** 成群的菇伞童里，单数位负责绕背。还没绕到位时返回 true */
+function flanking(w: World, e: Enemy) {
+  const pack = w.enemies.filter((o) => o.kind === 'shroom' && o.state !== 'dead' && o.alert)
+  if (pack.length < 2 || pack.indexOf(e) % 2 === 0) return false
+  const dist = Math.abs(e.x - w.player.x)
+  return dist < 260 && ((e.x - w.player.x) * w.player.facing > 0 || dist < 70)
+}
+
+/** 最需要撑灯的同伙：没有灯罩、没人在照应的，优先体力厚的 */
+export function needy(w: World, e: Enemy) {
+  const taken = w.enemies.filter((o) => o !== e && o.act === 'bless').map((o) => o.ally)
+  return w.enemies
+    .filter((o) => o !== e && o.state !== 'dead' && !o.dying && !o.phantom && o.shield <= 0 && !['lotus', 'dummy'].includes(o.kind) && !taken.includes(o.id))
+    .sort((a, b) => b.maxHp - a.maxHp)[0]
+}
+
+/** 老蜃的体力关口：跌破时强行挣脱眩晕，放出对应的招式。保证每一局都能见到 */
+export const clamGates: [life: number, act: AttackId][] = [[0.72, 'summon'], [0.5, 'mirage'], [0.35, 'summon']]
+
+export function rally(w: World, e: Enemy) {
+  const [, act] = clamGates[e.gate++]
+  Object.assign(e, { dizzy: 0, bound: 0, veil: 0, safe: 46, state: 'idle', stun: 0, vx: 0, vy: 0, poise: enemyDefs[e.kind].poise })
+  // 让蜃景之后轮到吐珠，真身和幻身动作一致
+  if (act === 'mirage') e.count = 3
+  begin(w, e, act)
+}
+
+/** 蓑衣鹭架住几下之后抓住空当反击 */
+export function counter(w: World, e: Enemy) {
+  e.blocks = 0
+  begin(w, e, 'riposte')
+}

@@ -1,0 +1,415 @@
+import { itemName, rarityNames } from '../core/gear'
+import { enemyDefs } from '../core/enemies'
+import { formDefs } from '../core/forms'
+import { THRUST_DRAG } from '../core/moves'
+import type { GameEvent } from '../core/world'
+import { enemyLooks, gradeGlow, gradeText } from './looks'
+import type { GameScene } from './scene'
+
+/** 反馈一件事要用到的人手 */
+type Stagehands = Pick<GameScene, 'world' | 'sfx' | 'effects' | 'hud' | 'monkey' | 'skin' | 'rigs' | 'floaters' | 'background' | 'hooks' | 'openPit'>
+
+const DENY_LINES = { dodge: '石头身子，闪不动', skill: '变身时只会 J 和 U，按 Q 变回来', cooldown: '还在喘气，等等再冲', fury: '怒气攒满才能变身' }
+
+/** 把逻辑层发生的事变成音效、特效和提示 */
+export function playCue(s: Stagehands, e: GameEvent) {
+  const { sfx, effects: fx, hud, world } = s
+  switch (e.type) {
+    case 'swing':
+      sfx.swing(e.move)
+      break
+    case 'hit':
+      sfx.hit(e.armored ? 1 : e.shake)
+      s.rigs.get(e.enemy)?.hit(e.final, e.armored)
+      fx.hit({ ...e, power: e.armored ? Math.min(2, e.shake) : e.shake })
+      if (!e.foe) hud.hit()
+      if (e.ambush) fx.shout(e.x, e.y - 96, '偷袭', '#ffe14d')
+      break
+    case 'jump':
+      sfx.jump(e.air)
+      if (e.air) {
+        s.monkey.airJump()
+        fx.puff(e.x, e.y)
+      } else fx.dust(e.x, e.y, 6)
+      break
+    case 'land':
+      sfx.land(e.speed)
+      s.monkey.land(e.speed)
+      fx.dust(e.x, e.y, 6)
+      break
+    case 'transform':
+      sfx.transform()
+      fx.transform(e.x, e.y)
+      hud.say(world.enemies.some((n) => n.state !== 'dead' && n.kind !== 'dummy') ? '妖怪还没认出你，先下手就是偷袭' : `变成了${formDefs[e.kind].name}，J 抡拳，U 蛮冲`, '#d8f0a0', 130)
+      break
+    case 'formEnd':
+      sfx.revert()
+      if (e.reason === 'broken') sfx.shatter()
+      fx.revert(e.x, e.y, e.reason === 'broken')
+      if (e.reason === 'broken') hud.say('皮囊碎了，本体没事', '#ffd0b0')
+      break
+    case 'formDeny':
+      sfx.deny()
+      hud.say(DENY_LINES[e.reason], '#ffb9a0')
+      if (e.reason === 'fury') hud.denyForm()
+      break
+    case 'reveal':
+      if (e.ambush) hud.say('', undefined, 0)
+      else hud.say('露馅了', '#ffb9a0')
+      break
+    case 'skinHit':
+      sfx.stoneHit(e.heavy)
+      fx.skinHit(e.x, e.y, e.dir, e.damage, e.heavy)
+      s.skin?.hit(e.heavy, !e.heavy)
+      break
+    case 'stomp':
+      if (e.reach > 150) sfx.slam()
+      else sfx.tread(1.4)
+      fx.stomp(e.x, e.y, e.reach)
+      break
+    case 'thrust': {
+      // 与突刺姿势里的棍子对齐，棍子变长、身子变大时跟着变
+      const { reach, bulk } = world
+      fx.thrust(e.x, e.y - 46 * bulk, e.dir, (104 + 74 * reach) * bulk, e.speed, THRUST_DRAG, e.y)
+      break
+    }
+    case 'slamLand':
+      sfx.slam()
+      break
+    case 'shock':
+      sfx.slam()
+      fx.shock(e.x, true, e.y)
+      break
+    case 'enemyLand':
+      sfx.land(e.speed)
+      fx.dust(e.x, e.y, 8, 3)
+      break
+    case 'cast':
+      sfx.cast(e.skill)
+      if (e.skill === 'pillar') fx.burst(e.x, e.y - 90, 0xffc04d, 1.3)
+      break
+    case 'cloneSpawn':
+      sfx.pop()
+      fx.burst(e.x, e.y - 40, 0xffd75e, 0.7)
+      break
+    case 'pillarHit':
+      sfx.pillar()
+      fx.pillarHit(e.x, e.scale)
+      break
+    case 'bound':
+      fx.bound(e.x, e.y)
+      break
+    case 'unbound':
+      fx.unbound(e.x, e.y, e.power)
+      break
+    case 'kill':
+      sfx.kill()
+      fx.kill(e.x, e.y, e.kind)
+      s.hooks.heroChanged()
+      break
+    case 'vanish':
+      fx.vanish(e.x, e.y, e.kind)
+      break
+    case 'respawn':
+      fx.puff(e.x, -10)
+      for (const enemy of world.enemies) if (enemy.x === e.x && enemy.state === 'idle') s.rigs.get(enemy.id)?.respawn()
+      break
+    case 'levelUp':
+      sfx.levelUp()
+      fx.levelUp(world.player.x, world.player.y)
+      hud.say(`升到 ${e.level} 级，获得 1 点技能点`)
+      s.hooks.heroChanged()
+      break
+    case 'deny':
+      sfx.deny()
+      hud.deny(e.skill, e.reason)
+      break
+    case 'windup':
+      sfx.windup(e.attack)
+      break
+    case 'shoot':
+      sfx.shoot()
+      break
+    case 'shotPop':
+      sfx.pop()
+      fx.shotPop(e.x, e.y)
+      break
+    case 'reflect':
+      sfx.reflect()
+      fx.reflect(e.x, e.y, e.dir)
+      break
+    case 'erupt': {
+      sfx.roots()
+      fx.erupt(e.x)
+      s.floaters.erupt(e.x)
+      break
+    }
+    case 'quake':
+      sfx.slam()
+      fx.shock(e.x, true)
+      break
+    case 'crash':
+      sfx.slam()
+      fx.crash(e.x, e.dir)
+      break
+    case 'dizzy':
+      sfx.dizzy()
+      break
+    case 'poiseBreak':
+      sfx.kill()
+      fx.armorBreak(e.x, e.y)
+      break
+    case 'escape':
+      sfx.pop()
+      for (const x of [e.from, e.to]) {
+        const { escape } = enemyLooks[e.kind]
+        if (escape === 'roots') fx.erupt(x)
+        else fx.burst(x, -44, escape ?? 0x4de8d4, 0.8)
+      }
+      s.rigs.get(e.enemy)?.respawn()
+      break
+    case 'dodge':
+      sfx.dodge()
+      if (world.player.grounded) fx.dust(e.x, e.y, 5, 3)
+      break
+    case 'perfect':
+      sfx.perfect()
+      fx.perfect(e.x, e.y)
+      hud.say('看破', '#bfe4ff')
+      break
+    case 'playerHit':
+      sfx.hurt(e.damage)
+      fx.playerHit(e.x, e.y, e.dir, e.damage)
+      break
+    case 'rooted':
+      hud.say('双脚被缠住，连按左右挣脱', '#e9b0ff')
+      break
+    case 'unrooted':
+      sfx.pop()
+      fx.erupt(e.x)
+      break
+    case 'playerDown':
+      sfx.down()
+      hud.say('石猴倒下了，稍后原地重整', '#ffb9a0')
+      break
+    case 'retry':
+      fx.revive(world.player.x)
+      hud.say(e.counted ? '这一段重来，记一次倒下' : '回到路口', '#ffd0b0', 110)
+      break
+    case 'revive':
+      sfx.levelUp()
+      fx.revive(e.x)
+      break
+    case 'spawn':
+      fx.burst(e.x, e.y - 40, 0xb9a0ff, 0.7)
+      sfx.pop()
+      for (const enemy of world.enemies) if (enemy.x === e.x && enemy.y === e.y) s.rigs.get(enemy.id)?.respawn()
+      break
+    case 'sectionStart':
+      hud.banner(e.boss ? `Boss · ${enemyDefs[e.boss].name}` : e.title, e.tip)
+      if (e.boss && enemyLooks[e.boss].misty) sfx.mirage()
+      else if (e.boss) sfx.bell(0.7, 0.7)
+      else sfx.windup('butt')
+      break
+    case 'sectionClear':
+      sfx.levelUp()
+      hud.say('此路已清，继续前进')
+      break
+    case 'heal':
+      sfx.heal()
+      fx.heal(e.x, e.y, e.amount)
+      break
+    case 'wave':
+      sfx.bell(1, 0.45)
+      fx.bellRing(e.x, -40, 320)
+      break
+    case 'summon':
+      fx.bellRing(e.x, -80, 420, enemyLooks[e.kind].ring)
+      hud.say(enemyLooks[e.kind].lines?.summon ?? '', '#ffd0b0')
+      break
+    case 'rage':
+      if (enemyLooks[e.kind].misty) {
+        sfx.thunder()
+        s.background.lightning(1)
+      } else sfx.bell(0.6, 0.7)
+      fx.bellRing(e.x, e.y - 70, 620, enemyLooks[e.kind].ring)
+      hud.say(enemyLooks[e.kind].lines?.rage ?? '', '#ff9a7a')
+      break
+    case 'bossDown':
+      sfx.pillar()
+      sfx.bell(0.5, 0.8)
+      fx.bossDown(e.x, e.y, e.kind)
+      if (enemyLooks[e.kind].lines?.down) hud.say(enemyLooks[e.kind].lines!.down!, '#ffe0a0')
+      break
+    case 'dash':
+      sfx.dodge()
+      fx.dash(e.x, e.dir)
+      break
+    case 'stab':
+      sfx.land(12)
+      fx.stab(e.x)
+      break
+    case 'block':
+      sfx.block()
+      fx.block(e.x, e.y, e.dir)
+      s.rigs.get(e.enemy)?.hit(false, true)
+      hud.hit()
+      break
+    case 'guardBreak':
+      sfx.shatter()
+      fx.guardBreak(e.x, e.y)
+      break
+    case 'shield':
+      sfx.heal()
+      fx.shade(e.x, e.y - 50)
+      break
+    case 'shieldBreak':
+      sfx.shatter()
+      fx.shadeBreak(e.x, e.y - 50)
+      break
+    case 'blast':
+      sfx.blast()
+      fx.blast(e.x, e.y)
+      break
+    case 'hooked':
+      sfx.hook()
+      hud.say('被铁锚勾住了，落地就闪', '#ffd0b0')
+      break
+    case 'choke':
+      fx.choke(e.x, e.y)
+      hud.say('河灯在它肚里炸开了，趁现在', '#ffe14d')
+      break
+    case 'surge':
+      sfx.tide()
+      break
+    case 'mirage':
+      sfx.mirage()
+      for (const x of e.xs) fx.mist(x, 0)
+      fx.mist(world.player.x, 0, 5)
+      hud.say('蜃景：脚下有影子的才是真身', '#e6dcff')
+      break
+    case 'dispel':
+      sfx.pop()
+      fx.mist(e.x, e.y, 7)
+      break
+    case 'veilBreak':
+      sfx.shatter()
+      fx.veilBreak(e.x, e.y)
+      break
+    case 'pry':
+      sfx.shatter()
+      fx.pry(e.x, e.y)
+      break
+    case 'boltWarn':
+      if (e.rock) sfx.block()
+      else sfx.charge()
+      break
+    case 'bolt':
+      if (e.rock) {
+        sfx.slam()
+        fx.rockfall(e.x)
+        break
+      }
+      sfx.thunder()
+      fx.bolt(e.x)
+      s.background.lightning(0.9)
+      break
+    case 'ward':
+      sfx.heal()
+      fx.shade(e.x, e.y - 44)
+      break
+    case 'wardBreak':
+      sfx.shatter()
+      fx.shadeBreak(e.x, e.y - 44)
+      break
+    case 'tug':
+      sfx.hook()
+      fx.tug(e.from, e.to, e.y)
+      break
+    case 'drop':
+      sfx.drop(e.item.rarity)
+      fx.drop(e.x, e.y, gradeGlow[e.item.rarity], e.item.rarity)
+      break
+    case 'loot': {
+      sfx.loot()
+      fx.loot(e.x, e.y, gradeGlow[e.item.rarity])
+      const name = `${rarityNames[e.item.rarity]} · ${itemName(e.item)}`
+      if (e.sand > 0) hud.say(`行囊已满，${name} 熔成 ${e.sand} 灵砂`, '#ffb9a0')
+      else {
+        hud.fresh++
+        hud.say(`获得 ${name}`, gradeText[e.item.rarity])
+      }
+      s.hooks.bagChanged()
+      break
+    }
+    case 'sand': {
+      const { x, y } = world.player
+      fx.sand(e.x, e.y, e.amount, x, y - 44)
+      sfx.sand()
+      hud.gainSand()
+      s.hooks.bagChanged()
+      break
+    }
+    case 'snag':
+      sfx.roots()
+      fx.bound(e.x, e.y)
+      break
+    case 'chime':
+      sfx.bell(1.2, 0.5)
+      fx.bellRing(e.x, -50, 900)
+      break
+    case 'nova':
+      sfx.gust(e.boon === 'leap' ? 0.5 : 1)
+      if (e.boon === 'undying') sfx.boon(true)
+      fx.nova(e.boon, e.x, e.y, e.reach)
+      break
+    case 'ignite':
+      sfx.sizzle()
+      fx.ignite(e.x, e.y)
+      break
+    case 'burn':
+      fx.burnTick(e.x, e.y, e.damage)
+      break
+    case 'reap': {
+      const { x, y } = world.player
+      sfx.reap()
+      fx.reap(e.x, e.y, x, y - 44)
+      break
+    }
+    case 'feint':
+      sfx.perfect()
+      fx.feint(e.x, e.y)
+      break
+    case 'echo':
+      sfx.pop()
+      hud.say('念念不忘，再放一次', '#bfeccf')
+      break
+    case 'floorClear':
+      sfx.levelUp()
+      if (e.first) hud.banner(`打通第 ${e.depth} 层`, `头一回到这么深，另得彩头，共 ${e.sand} 灵砂`)
+      else hud.say(`第 ${e.depth} 层已清，得 ${e.sand} 灵砂`)
+      break
+    case 'offer':
+      sfx.offer()
+      s.hooks.offer()
+      break
+    case 'exits':
+      s.openPit()
+      break
+    case 'sink':
+      sfx.descend()
+      hud.say('', undefined, 0)
+      break
+    case 'climb':
+      sfx.climb()
+      hud.say('', undefined, 0)
+      break
+    case 'diveOver':
+      if (e.safe) sfx.fanfare()
+      s.hooks.diveOver()
+      break
+    case 'won':
+      sfx.fanfare()
+      s.hooks.won()
+  }
+}

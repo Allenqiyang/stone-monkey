@@ -1,0 +1,256 @@
+import { daze, interrupt, isExposed, isShut } from './ai'
+import { clamGates, counter, rally } from './brains'
+import { atLevel, boonPower } from './boons'
+import { enemyDefs, type Enemy } from './enemies'
+import { blast } from './foe-attacks'
+import { breakVeil, dispel } from './foes'
+import { AMBUSH } from './forms'
+import { setPower } from './gear'
+import { clamp, overlaps, type Facing, type Rect } from './geometry'
+import { isFormMove, type HitSpec, type MoveId } from './moves'
+import { claim, dropLoot, gainSand, gainXp, mend } from './rewards'
+import { MAX_FURY, MAX_MP, perkPower, rankPower, skillIds, skills, type SkillId } from './skills'
+import { hurtbox, isDead, RESPAWN_FRAMES, untouchable } from './state'
+import type { World } from './world'
+
+/** 洞里小怪多：经验减半，收服和升级时回复的体力也少 */
+const DEEP_XP = 0.5
+const KILL_HEAL = 0.02
+/** 灼烧的总帧数和每跳间隔 */
+const BURN_FRAMES = 150
+/** 蓑衣鹭架不住的重招 */
+const isHeavy = (move: MoveId, final: boolean) => move in skills || isFormMove(move) || move === 'light5' || move === 'thrust' || move === 'slam' || (move === 'air3' && final)
+
+export function resolveMelee(w: World) {
+  const p = w.player
+  const box = w.playerHitbox
+  if (!p.move || !box || p.hitstop > 0) return
+  const move = p.move
+  const def = w.moves[move]
+
+  for (const e of w.enemies) {
+    if (untouchable(e) || !overlaps(box, hurtbox(e))) continue
+    const log = w.hitLog.get(e.id) ?? { count: 0, frame: -Infinity }
+    if (log.count >= def.hits || p.moveFrame - log.frame < def.hitGap) continue
+
+    // 最后一段，或者判定即将结束来不及再打一段，都按收尾处理
+    const final = log.count + 1 === def.hits || p.moveFrame + def.hitGap > def.startup + def.active
+    w.hitLog.set(e.id, { count: final ? def.hits : log.count + 1, frame: p.moveFrame })
+
+    if (final) applyHit(w, e, def, p.facing, move, box, true)
+    else {
+      // 多段的中间几下把敌人拢在身前，保证后续打得中
+      const pull = move === 'whirl' ? clamp((p.x + p.facing * 40 - e.x) * 0.14, -6, 6) * p.facing : 1.2
+      applyHit(w, e, {
+        damage: def.tickDamage, hitstop: def.tickStop, hitstun: def.hitGap + 18, shake: Math.min(def.shake, 1.6),
+        knockX: pull, knockY: 0, airKnockX: pull, airKnockY: -2.6,
+      }, p.facing, move, box, false)
+    }
+
+    // 突刺一路贯穿，后面几个只略顿一下，冲势不断
+    const stop = (move === 'thrust' || move === 'stoneRush') && p.hasHit ? 2 : final ? def.hitstop : def.tickStop
+    if (!p.hasHit) onFirstHit(w, move)
+    p.hasHit = true
+    p.hitstop = Math.max(p.hitstop, Math.round(stop * w.tuning.combat.hitstopScale))
+    if (!p.grounded && def.selfLift) {
+      p.vy = -def.selfLift
+      p.jumpRising = false
+    }
+  }
+}
+
+function onFirstHit(w: World, move: MoveId) {
+  const h = w.hero
+  if (move === 'launcher' && h.ranks.launcher >= 3) h.mp = Math.min(MAX_MP, h.mp + perkPower.launcher.mp)
+  if (move === 'cloud' && h.ranks.cloud >= 5) h.cooldowns.cloud = Math.floor(h.cooldowns.cloud * (1 - perkPower.cloud.refund))
+}
+
+/** 蓑衣鹭正面架招：轻击只擦破点皮，架住三下就反击；重招和技能能破开架势 */
+function parried(w: World, e: Enemy, dir: Facing, move: MoveId, final: boolean, box: Rect): boolean {
+  if (e.kind !== 'heron' || !w.aggro || e.state !== 'idle' || e.act || !e.grounded || e.bound > 0 || e.dizzy > 0 || e.facing !== -dir) return false
+  const y = e.y - 62
+  if (isHeavy(move, final)) {
+    e.blocks = 0
+    e.dizzy = 90
+    w.emit({ type: 'guardBreak', x: e.x, y })
+    return false
+  }
+  e.calm = 0
+  e.hitstop = Math.max(e.hitstop, 4)
+  e.vx = dir * 2.2
+  w.combo.linger = Math.max(w.combo.linger, 40)
+  w.emit({ type: 'block', enemy: e.id, x: Math.max(box.x, Math.min(box.x + box.w, e.x - dir * 24)), y, dir })
+  if (++e.blocks >= 3) counter(w, e)
+  return true
+}
+
+export function applyHit(w: World, e: Enemy, spec: HitSpec, dir: Facing, move: MoveId, box: Rect, final: boolean, foe = false) {
+  // 幻身一碰就散；碰到真身则蜃景破灭
+  if (e.phantom) {
+    dispel(w, e)
+    return
+  }
+  if (e.veil > 0) breakVeil(w, e)
+  if (!foe && parried(w, e, dir, move, final, box)) return
+  const c = w.tuning.combat
+  const s = w.tuning.skill
+  const ranks = w.hero.ranks
+  const bound = e.bound > 0
+  const airborne = !e.grounded
+  const weight = enemyDefs[e.kind].weight
+  const kx = ((airborne ? spec.airKnockX : spec.knockX) * c.knockbackScale * dir) / weight
+  // 重的小怪也要能被挑起来，纵向只打折一半
+  const ky = ((airborne ? spec.airKnockY : spec.knockY) * c.knockbackScale) / (1 + (weight - 1) / 2)
+
+  let power = move in skills ? rankPower(ranks[move as SkillId]) : 1
+  if (bound) power *= s.boundBonus + (ranks.bind >= 5 ? perkPower.bind.damage : 0)
+  if (e.dizzy > 0) power *= 1.5
+  const exposed = isExposed(e)
+  if (exposed) power *= 1.35
+  const shut = isShut(e)
+  if (shut) power *= 0.3
+  let crit = false
+  let ambush = false
+  // 妖怪之间的误伤和落石，要跟得上无底洞里越来越厚的体力
+  if (foe && w.dive) power *= w.stage.power?.hp ?? 1
+  if (!foe) {
+    power *= (1 + w.stats.attack) * (w.edge > 0 ? 1 + setPower.shroom.edge : 1) * (airborne && w.sets.puffer >= 2 ? 1 + setPower.puffer.air : 1)
+    if (w.boon('giant')) power *= 1 + boonPower.giant.damage
+    if (w.boon('brink') && w.player.hp < w.maxHp / 2) power *= 1 + w.boon('brink') * boonPower.brink.damage
+    ambush = !!w.form?.ambush && move === w.player.move
+    if (ambush) power *= AMBUSH
+    const feint = w.feinted && move === w.player.move
+    if (feint) power *= 1 + w.boon('feint') * boonPower.feint.damage
+    const chance = w.stats.crit + w.boon('eyes') * boonPower.eyes.crit
+    crit = (chance > 0 && w.lucky() < chance) || feint
+    if (crit) power *= 1.5 + w.stats.critDamage
+    if (crit && w.boon('eyes')) for (const id of skillIds) w.hero.cooldowns[id] = Math.max(0, w.hero.cooldowns[id] - boonPower.eyes.cooldown)
+  }
+  const damage = Math.max(1, Math.round(spec.damage * power))
+
+  // 灯罩碎掉之前，体力和动作都不受影响
+  const soaked = e.shield > 0
+  if (soaked) {
+    e.shield = Math.max(0, e.shield - damage * (move in skills || isFormMove(move) ? 1.5 : 1))
+    if (e.shield === 0) w.emit({ type: 'shieldBreak', x: e.x, y: e.y })
+  } else e.hp -= damage
+  e.calm = 0
+  // 老蜃身形太重，打不出硬直；体力关口没闯完之前也不会倒下
+  const hulk = e.kind === 'clam'
+  if (hulk && e.gate < clamGates.length) e.hp = Math.max(1, e.hp)
+  if (!foe && w.dive && !e.dying) {
+    // 收妖葫芦：剩下一口气的小怪直接收走
+    if (w.boon('reap') && !enemyDefs[e.kind].boss && e.hp > 0 && !soaked && e.hp < e.maxHp * atLevel(boonPower.reap.life, w.boon('reap'))) {
+      e.hp = 0
+      w.emit({ type: 'reap', x: e.x, y: e.y })
+    }
+    if (w.boon('burn') && e.hp > 0 && w.lucky() < boonPower.burn.chance) {
+      if (e.burn <= 0) w.emit({ type: 'ignite', x: e.x, y: e.y })
+      e.burn = BURN_FRAMES
+    }
+  }
+  const lethal = e.hp <= 0 && !e.dying
+  if (!foe) {
+    w.combo = { hits: w.combo.hits + 1, damage: w.combo.damage + damage, linger: c.comboWindow }
+    w.hero.mp = Math.min(MAX_MP, w.hero.mp + (move in skills ? 0 : s.mpOnHit))
+    // 绝技本身不攒怒气，避免无限循环
+    if (move !== 'pillar' && !w.form) w.hero.fury = Math.min(MAX_FURY, w.hero.fury + s.furyOnHit * (final ? 1 : 0.4) * (1 + w.stats.rage))
+    if (w.boon('drain') && w.combo.hits % boonPower.drain.every === 0) mend(w, w.maxHp * atLevel(boonPower.drain.heal, w.boon('drain')))
+    if (w.stats.leech > 0 && w.player.dead === 0) w.player.hp = Math.min(w.maxHp, w.player.hp + damage * w.stats.leech)
+  }
+
+  // 霸体：韧性打空前只掉血、不后退、不中断出招。技能削韧更快，绝技直接击破
+  const { boss, poise } = enemyDefs[e.kind]
+  let armored = soaked
+  if (poise > 0 && !soaked && w.aggro && !bound && !lethal && e.dizzy === 0 && (e.grounded || boss) && e.state === 'idle') {
+    const steady = e.steady > 0 ? 0.25 : 1
+    e.poise -= move === 'pillar' && steady === 1 ? Infinity : damage * (move in skills || isFormMove(move) ? 1.7 : 1) * (exposed ? 1.5 : 1) * steady
+    armored = e.poise > 0
+    if (!armored) {
+      e.poise = poise
+      w.emit({ type: 'poiseBreak', x: e.x, y: e.y })
+      // Boss 被破防后会晕一阵，这是最好的输出机会
+      if (hulk) interrupt(e, 36)
+      if (boss) daze(w, e, hulk ? 160 : 200)
+    }
+  }
+  e.hitstop = Math.max(e.hitstop, Math.round(spec.hitstop * c.hitstopScale * (armored ? 0.5 : 1)))
+  if (boss && !e.rage && !lethal && e.hp < e.maxHp / 2) {
+    e.rage = true
+    w.emit({ type: 'rage', kind: e.kind, x: e.x, y: e.y })
+  }
+
+  const hurt = hurtbox(e)
+  w.emit({
+    type: 'hit', move, enemy: e.id, kind: e.kind, damage, dir, final, bound, foe, armored, crit, soak: soaked ? 'shield' : shut ? 'shell' : null, ambush, shake: spec.shake * c.shakeScale,
+    x: (Math.max(box.x, hurt.x) + Math.min(box.x + box.w, hurt.x + hurt.w)) / 2,
+    y: (Math.max(box.y, hurt.y) + Math.min(box.y + box.h, hurt.y + hurt.h)) / 2,
+  })
+
+  if (hulk && !lethal) {
+    if (e.gate < clamGates.length && e.hp < e.maxHp * clamGates[e.gate][0]) rally(w, e)
+    return
+  }
+  if (armored) return
+  e.facing = -dir as Facing
+  interrupt(e, 36)
+  e.alert = w.aggro
+  if (bound && !lethal) {
+    e.storedX += kx * 0.55
+    e.storedY += ky * 0.55
+    return
+  }
+
+  e.state = 'stun'
+  e.stun = Math.round(spec.hitstun * c.hitstunScale)
+  e.vx = kx
+  e.bounced = false
+  if (airborne || ky < 0) {
+    e.vy = ky
+    e.grounded = false
+    e.juggle++
+  }
+  // 缠藤四件套：升到半空后被藤丝缠住
+  if (move === 'launcher' && w.sets.vine >= 4 && !boss) e.snag = 16
+  if (lethal) kill(w, e, dir)
+}
+
+export function kill(w: World, e: Enemy, dir: Facing) {
+  const { xp, boss, bounty } = enemyDefs[e.kind]
+  if (boss) {
+    // Boss 倒下，帮手随之溃散，并给一段慢动作
+    w.slow = 90
+    w.shots = []
+    w.bolts = []
+    w.emit({ type: 'bossDown', kind: e.kind, x: e.x, y: e.y })
+    for (const o of w.enemies) {
+      if (o === e || o.state === 'dead') continue
+      Object.assign(o, { state: 'dead', deadTimer: RESPAWN_FRAMES, act: null, dying: true })
+      w.emit({ type: 'vanish', kind: o.kind, x: o.x, y: o.y })
+    }
+  }
+  e.dying = true
+  e.bound = 0
+  // 最后一击一定打飞，落地才消散
+  e.grounded = false
+  e.vy = Math.min(e.vy, -7)
+  e.vx = Math.max(Math.abs(e.vx), 4.5) * dir
+  w.emit({ type: 'kill', kind: e.kind, x: e.x, y: e.y, xp })
+  if (w.run) w.run.kills++
+  // 收服一只小怪回一点体力。无底洞里小怪多，每只回得少些
+  w.player.hp = Math.min(w.maxHp, w.player.hp + Math.round(w.maxHp * (w.dive ? KILL_HEAL : 0.07) * w.mending))
+  gainXp(w, w.dive ? xp * DEEP_XP : xp)
+  if (claim(w, e.kind)) {
+    gainSand(w, Math.round(bounty * (e.elite ? 2 : 1) * w.greed), e.x, e.y - 40)
+    dropLoot(w, e)
+  }
+  // 撑灯的一倒，同伙身上的灯罩全碎
+  if (e.kind === 'lotus' && !w.enemies.some((o) => o !== e && o.kind === 'lotus' && !isDead(o) && !o.dying)) {
+    for (const o of w.enemies) {
+      if (o.shield <= 0) continue
+      o.shield = 0
+      w.emit({ type: 'shieldBreak', x: o.x, y: o.y })
+    }
+  }
+  if (w.sets.puffer >= 4 && !boss && e.kind !== 'puffer') blast(w, e.x, e.y - 40, false, 'light1', 40, 105)
+}

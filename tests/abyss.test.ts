@@ -9,7 +9,7 @@ import { skillIds } from '../src/core/skills'
 import { home } from '../src/core/stage'
 import { defaultTuning } from '../src/core/tuning'
 import { hurtbox, SINK_FRAMES, World, type GameEvent } from '../src/core/world'
-import { loadAbyss, saveAbyss, saveDive, takeLostDive } from '../src/ui/storage'
+import { loadAbyss, loadBag, loadBest, onSaveFail, saveAbyss, saveBag, saveBest, saveDive, takeLostDive } from '../src/ui/storage'
 import { careful, frame, masher, skilled, type Bot } from './bots'
 
 const seeds = Array.from({ length: 40 }, (_, i) => i * 977 + 5)
@@ -203,6 +203,23 @@ describe('一趟无底洞', () => {
     expect(w.hero.fury).toBe(61)
     expect(w.hero.cooldowns.whirl).toBeGreaterThan(100)
     expect(w.player.y).toBeLessThan(-300)
+  })
+
+  it('下到新的一层，同样的妖怪照样给灵砂', () => {
+    const { w } = dive()
+    const gains = () => {
+      w.enemies = [spawnEnemy(900, { kind: 'jar', x: w.player.x + 60 })]
+      Object.assign(w.enemies[0], { hp: 1, act: null, cooldown: 99 })
+      w.player.facing = 1
+      return run(w, 30, frame(['attack'], [])).filter((e) => e.type === 'sand').length
+    }
+    expect(gains()).toBe(1)
+    clearFloor(w)
+    w.takeBreath()
+    w.sink()
+    run(w, SINK_FRAMES + 100)
+    expect(w.dive!.floor.depth).toBe(2)
+    expect(gains()).toBe(1)
   })
 
   it('攀绳回去，灵砂全数带走', () => {
@@ -564,6 +581,34 @@ describe('纪录与中途关页面', () => {
     expect(takeLostDive()).toBeNull()
     localStorage.setItem('stone-monkey:dive:v1', '{坏的')
     expect(takeLostDive()).toEqual({ sand: 0, cleared: 0 })
+  })
+
+  it('浏览器存不进去时游戏照常，只提醒一次，这次玩的进度还在', () => {
+    const full = () => {
+      throw new Error('存储已满')
+    }
+    vi.stubGlobal('localStorage', { getItem: full, setItem: full, removeItem: full })
+    expect(takeLostDive()).toBeNull()
+    expect(loadBag()).toEqual(newBag())
+    const bag = { ...newBag(), sand: 5 }
+    saveBag(bag)
+    // 存下的是当时的样子，不会跟着后来的改动变
+    bag.sand = 9
+    let told = 0
+    onSaveFail(() => told++)
+    expect(saveAbyss(4)).toBe(true)
+    expect(saveBest('cloud', { frames: 100, grade: '甲' })).toBe(true)
+    expect(told).toBe(1)
+    expect(loadAbyss()).toEqual({ best: 4, runs: 1 })
+    expect(loadBest('cloud')).toEqual({ frames: 100, grade: '甲' })
+    expect(loadBag().sand).toBe(5)
+  })
+
+  it('看不懂的通关纪录当作没有', () => {
+    for (const bad of ['{坏的', '5', '{"frames":"快"}', '{"frames":9,"grade":"丁"}']) {
+      localStorage.setItem('stone-monkey:best:v1:ferry', bad)
+      expect(loadBest('ferry')).toBeNull()
+    }
   })
 
   it('打到一半算一半，清完一层就全算', () => {

@@ -1,0 +1,79 @@
+import { stepDive } from './dive'
+import type { Spawn } from './enemies'
+import { addEnemy } from './foes'
+import { clamp } from './geometry'
+import { gainSand } from './rewards'
+import { gradeRun } from './stage'
+import { EDGE, RESPAWN_FRAMES } from './state'
+import type { World } from './world'
+
+/** 走进区域多深才会触发锁屏 */
+const TRIGGER_DEPTH = 230
+
+export function stepRun(w: World) {
+  const { run, section } = w
+  if (!run || run.phase === 'won') return
+  const p = w.player
+  if (p.dead === 0) run.frames++
+  run.maxCombo = Math.max(run.maxCombo, w.combo.hits)
+  // 闯关时小怪不重生，消散动画放完就移除
+  w.enemies = w.enemies.filter((e) => e.state !== 'dead' || e.deadTimer > RESPAWN_FRAMES - 30)
+  if (w.dive) {
+    stepDive(w, w.dive, run)
+    return
+  }
+
+  if (run.phase === 'ending') {
+    if (--run.timer > 0) return
+    run.phase = 'won'
+    // 评价越高，灵砂越多
+    run.reward = w.stage.reward?.[gradeRun(run, w.stage.par)] ?? 0
+    gainSand(w, run.reward, p.x, p.y - 60)
+    w.emit({ type: 'won' })
+    return
+  }
+  if (!section || p.dead > 0) return
+
+  if (run.phase === 'travel') {
+    if (p.x < section.left + TRIGGER_DEPTH) return
+    run.phase = 'fight'
+    run.wave = 0
+    run.timer = 50
+    w.emit({ type: 'sectionStart', index: run.section, title: section.title, tip: section.tip, boss: section.boss ? section.waves[0][0].kind : null })
+    return
+  }
+
+  if (run.timer > 0) {
+    if (--run.timer === 0) spawnWave(w, section.waves[run.wave], !!section.boss)
+    return
+  }
+  if (w.enemies.some((e) => e.state !== 'dead')) return
+  if (++run.wave < section.waves.length) {
+    run.timer = 45
+    return
+  }
+  if (section.boss) {
+    run.phase = 'ending'
+    run.timer = 150
+    return
+  }
+  w.emit({ type: 'sectionClear', index: run.section })
+  run.section++
+  run.phase = 'travel'
+  run.tally = {}
+  run.paid = {}
+  w.peaches.push({ id: w.nextId++, x: clamp(p.x + p.facing * 90, section.left + EDGE, section.right - EDGE), y: -150, vy: -3, age: 0 })
+}
+
+export function spawnWave(w: World, wave: Spawn[], boss: boolean) {
+  for (const spawn of wave) {
+    // 不在玩家脸上刷怪
+    const close = Math.abs(spawn.x - w.player.x) < 140 && !spawn.y
+    const away = spawn.x >= w.player.x ? 1 : -1
+    const e = addEnemy(w, close ? { ...spawn, x: clamp(w.player.x + away * 230, w.minX, w.maxX) } : spawn)
+    if (!boss) continue
+    // Boss 登场亮相，这段时间双方都打不到对方
+    e.safe = 100
+    e.cooldown = 110
+  }
+}

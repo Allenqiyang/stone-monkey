@@ -1,5 +1,5 @@
 import type { Boons, BoonId } from './boons'
-import { enemyDefs, type Affix, type EnemyKind, type Spawn } from './enemies'
+import { enemyDefs, type Affix, type EnemyKind, type Spawn, type SquadRule } from './enemies'
 import type { Platform, StageDef } from './stage'
 
 /** 每一层的异象，决定这一层怎么打 */
@@ -72,25 +72,14 @@ export const floorSand = (depth: number, omen: Omen) => Math.round((3 + depth * 
 /** 头一回打通第 5、10、15……层的彩头 */
 export const milestone = (depth: number) => (isBossFloor(depth) ? 40 * (depth / BOSS_EVERY) : 0)
 
-interface Member {
+interface Member extends SquadRule {
   kind: EnemyKind
-  cost: number
-  from: number
-  /** 同一波最多几只 */
-  most: number
 }
 
-const roster: Member[] = [
-  { kind: 'shroom', cost: 1, from: 1, most: 4 },
-  { kind: 'jar', cost: 1.5, from: 1, most: 2 },
-  { kind: 'vine', cost: 1.8, from: 2, most: 2 },
-  { kind: 'puffer', cost: 1.3, from: 3, most: 3 },
-  { kind: 'heron', cost: 2.1, from: 3, most: 2 },
-  { kind: 'brute', cost: 3.8, from: 4, most: 1 },
-  { kind: 'lotus', cost: 1.9, from: 6, most: 1 },
-  { kind: 'catfish', cost: 4.2, from: 6, most: 1 },
-]
-const HEAVY: EnemyKind[] = ['brute', 'catfish']
+/** 能混进队伍的小怪，浅处的、便宜的排在前面 */
+const roster: Member[] = (Object.keys(enemyDefs) as EnemyKind[])
+  .flatMap((kind) => enemyDefs[kind].squad ? [{ kind, ...enemyDefs[kind].squad }] : [])
+  .sort((a, b) => a.from - b.from || a.cost - b.cost)
 const MAX_WAVE = 5
 
 /** 用一波的预算凑出一队妖怪 */
@@ -101,9 +90,8 @@ function squad(depth: number, budget: number, roll: () => number, only?: EnemyKi
     const fits = roster.filter((m) => {
       if (m.from > depth || m.cost > left + 0.3 || count(m.kind) >= m.most) return false
       if (only) return only.includes(m.kind)
-      if (HEAVY.includes(m.kind) && out.some((k) => HEAVY.includes(k))) return false
-      // 莲灯婆要有同伙可照应
-      return m.kind !== 'lotus' || out.length > 0
+      if (m.heavy && out.some((k) => enemyDefs[k].squad?.heavy)) return false
+      return !m.escort || out.length > 0
     })
     if (fits.length === 0) break
     const next = pickFrom(fits, roll)
@@ -160,7 +148,7 @@ export function floorAt(seed: number, depth: number): Floor {
   } else if (omen === 'swarm') waves = [0.8, 0.95, 1.1].map((k) => crew(squad(depth, Math.min(6, budget * k), roll, ['shroom', 'puffer'])))
   else if (omen === 'elite') {
     affix = pickFrom(affixes, roll)
-    const leader = pickFrom(roster.filter((m) => m.from <= depth && m.kind !== 'lotus' && m.kind !== 'puffer'), roll)
+    const leader = pickFrom(roster.filter((m) => m.from <= depth && !m.meek), roll)
     const lead: Spawn = { ...place(leader.kind, 0), elite: affix }
     waves = [crew(squad(depth, budget * 0.8, roll)), [lead, ...squad(depth, Math.max(1, budget - leader.cost * 1.5), roll, ['shroom', 'jar', 'puffer']).slice(0, 3).map((kind, i) => place(kind, i + 1))]]
   } else {
@@ -227,6 +215,8 @@ export interface Dive {
   kept: number
 }
 
-/** 倒下或半路溜走，只带得回这么多 */
+/** 不挑机缘，歇一口气回复的体力 */
+export const BREATH = 0.35
+/** 倒下或半路溜走，灵砂要丢掉这么多 */
 export const LOSS = 0.5
 export const rerollCost = (dive: Dive) => 6 + dive.rerolls * 6

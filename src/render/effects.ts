@@ -2,6 +2,7 @@ import Phaser from 'phaser'
 import type { BoonId } from '../core/boons'
 import type { EnemyKind } from '../core/enemies'
 import { easeOut, lerp, poly, type G } from './draw'
+import { enemyLooks } from './looks'
 
 // 贴图来自 CC0 素材：Kenney 粒子包、Cethiel 挥砍动画、Sinestesia 打击动画
 const files = import.meta.glob<string>('../assets/fx/*.png', { eager: true, query: '?url', import: 'default' })
@@ -113,21 +114,6 @@ const rand = (a: number, b: number) => a + Math.random() * (b - a)
 const pick = <T>(list: readonly T[]) => list[Math.floor(Math.random() * list.length)]
 const range = (n: number) => Array.from({ length: n }, (_, i) => i)
 
-/** 每种小怪被打中时迸出的碎屑颜色 */
-const debris: Record<EnemyKind, number[]> = {
-  dummy: [0xffe9a3, 0xe6b857, 0xa87530],
-  shroom: [0x58d0b4, 0xffd36a, 0xa6d85c],
-  jar: [0xf0b473, 0xc1703c, 0x7be0d6],
-  vine: [0xe58bff, 0x8d3fc4, 0xa6d85c],
-  bell: [0xa9e0c0, 0x4f8f7c, 0xffd36a],
-  brute: [0xaaa6bd, 0x77718f, 0xb9d65a],
-  heron: [0xf6faff, 0xe0bd74, 0xc2cfe4],
-  puffer: [0xfff3b4, 0xff9d48, 0xd23a2a],
-  catfish: [0x7fa3a8, 0xc98a5a, 0xfbeecd],
-  lotus: [0xffd0e0, 0xff9fc0, 0xa6e48c],
-  clam: [0xc7b8ee, 0x6f5fa8, 0xffd98a],
-}
-
 export class Effects {
   numbers: DamageNumber[] = []
   /** 全屏闪光强度，以及镜头瞬间推近的幅度 */
@@ -187,7 +173,7 @@ export class Effects {
         from: rand(40, 74) * k, to: 12, sx: 0.5, life: Math.round(rand(9, 16)), tint: pick([0xffffff, 0xffd27a, 0xff9a3c]),
       })
     }
-    this.shatter(x, y, dir, o.final ? 7 : 2, debris[o.kind])
+    this.shatter(x, y, dir, o.final ? 7 : 2, enemyLooks[o.kind].debris)
     if (!o.final) {
       this.number(o, 17)
       this.shake(power * 0.6)
@@ -268,7 +254,7 @@ export class Effects {
 
   guardBreak(x: number, y: number) {
     this.add({ tex: 'circle_05', x, y, from: 40, to: 200, life: 13, tint: 0xffe0a0 })
-    this.shatter(x, y, 0, 16, debris.heron, 9)
+    this.shatter(x, y, 0, 16, enemyLooks.heron.debris, 9)
     this.numbers.push({ x, y: y - 70, vx: 0, vy: -1.8, life: 50, text: '破招', size: 27, color: '#ffe14d' })
     this.punch = Math.max(this.punch, 0.04)
   }
@@ -296,7 +282,7 @@ export class Effects {
       this.add({ tex: 'flame_04', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, drag: 0.9, from: rand(56, 90), to: 14, life: Math.round(rand(16, 26)), rot: rand(-1, 1), tint: pick([0xff7a2c, 0xffc04d, 0xff5a3c]) })
     }
     for (let i = 0; i < 5; i++) this.add({ tex: 'smoke_08', x: x + rand(-30, 30), y: y + rand(-20, 20), vy: rand(-1.6, -0.5), from: 60, to: 130, life: 34, rot: rand(0, 6), add: false, alpha: 0.5, tint: 0x8a7a90 })
-    this.shatter(x, y, 0, 16, debris.puffer, 11)
+    this.shatter(x, y, 0, 16, enemyLooks.puffer.debris, 11)
     this.flash = Math.max(this.flash, 0.22)
     this.flashColor = 0xffc890
     this.shake(8)
@@ -341,7 +327,7 @@ export class Effects {
 
   veilBreak(x: number, y: number) {
     this.add({ tex: 'circle_05', x, y: y - 60, from: 60, to: 620, life: 24, tint: 0xd8ccff })
-    this.shatter(x, y - 60, 0, 24, debris.clam, 11)
+    this.shatter(x, y - 60, 0, 24, enemyLooks.clam.debris, 11)
     this.numbers.push({ x, y: y - 170, vx: 0, vy: -1.6, life: 64, text: '识破', size: 32, color: '#e6dcff' })
     this.punch = Math.max(this.punch, 0.06)
     this.shake(8)
@@ -349,7 +335,7 @@ export class Effects {
 
   /** 雷光把硬壳劈开 */
   pry(x: number, y: number) {
-    this.shatter(x, y - 80, 0, 22, debris.clam, 12)
+    this.shatter(x, y - 80, 0, 22, enemyLooks.clam.debris, 12)
     this.numbers.push({ x, y: y - 170, vx: 0, vy: -1.6, life: 60, text: '壳裂', size: 30, color: '#fff2a0' })
   }
 
@@ -442,7 +428,7 @@ export class Effects {
       this.add({ tex: 'circle_05', x, y: y - 70, from: 40, to: 380 + i * 110, life: 30, delay: i * 9, tint: i % 2 ? 0xffd27a : 0x9fe8d0 })
       this.add({ tex: 'star_08', x: x + rand(-60, 60), y: y - 70 + rand(-60, 60), from: 60, to: 300, life: 13, delay: i * 8, tint: 0xfff0c0 })
     }
-    this.shatter(x, y - 70, 0, 46, debris[kind], 14)
+    this.shatter(x, y - 70, 0, 46, enemyLooks[kind].debris, 14)
     // 吞下去的河灯一盏盏飞回天上
     if (kind === 'clam') this.release(x, y - 30, 34, 70)
   }
@@ -494,7 +480,7 @@ export class Effects {
     }
     this.add({ tex: 'star_06', x, y: y - 50, from: 40, to: 170, life: 12, tint: 0xffe9a0 })
     if (!broken) return
-    for (const side of [-1, 1]) this.shatter(x, y - 60, side, 20, debris.brute, 13)
+    for (const side of [-1, 1]) this.shatter(x, y - 60, side, 20, enemyLooks.brute.debris, 13)
     this.add({ tex: 'circle_05', x, y: y - 44, from: 60, to: 420, life: 18, tint: 0xd9d0f0 })
     this.shake(12)
   }
@@ -502,7 +488,7 @@ export class Effects {
   /** 皮囊挨打：崩下几块石屑，伤害数字是灰的 */
   skinHit(x: number, y: number, dir: number, damage: number, heavy: boolean) {
     this.add({ tex: 'star_08', x, y, from: 30, to: heavy ? 130 : 84, life: 8, rot: rand(0, 3), tint: 0xd9d0f0 })
-    this.shatter(x, y, dir, heavy ? 12 : 5, debris.brute, 7)
+    this.shatter(x, y, dir, heavy ? 12 : 5, enemyLooks.brute.debris, 7)
     this.numbers.push({ x, y: y - 50, vx: dir * 0.8, vy: -2.2, life: 42, text: `-${damage}`, size: heavy ? 25 : 19, color: '#c9c2e0' })
     this.shake(heavy ? 5 : 2)
   }
@@ -793,12 +779,12 @@ export class Effects {
 
   kill(x: number, y: number, kind: EnemyKind) {
     this.add({ tex: 'star_08', x, y: y - 40, from: 60, to: 300, life: 10, tint: 0xffffff })
-    this.shatter(x, y - 40, 0, 16, debris[kind], 10)
+    this.shatter(x, y - 40, 0, 16, enemyLooks[kind].debris, 10)
     this.punch = Math.max(this.punch, 0.05)
   }
 
   vanish(x: number, y: number, kind: EnemyKind) {
-    this.shatter(x, y - 20, 0, 14, debris[kind], 8)
+    this.shatter(x, y - 20, 0, 14, enemyLooks[kind].debris, 8)
     for (let i = 0; i < 6; i++) {
       this.add({ tex: 'smoke_08', x: x + rand(-20, 20), y: y - 20, vx: rand(-1.5, 1.5), vy: rand(-2, -0.4), from: 40, to: 90, life: 30, rot: rand(0, 6), add: false, alpha: 0.6, tint: 0xcbbfe0 })
     }

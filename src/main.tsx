@@ -12,7 +12,7 @@ import { ForgePanel } from './ui/ForgePanel'
 import { createPanel } from './ui/panel'
 import { SkillPanel } from './ui/SkillPanel'
 import { PauseMenu, ResultScreen, StageMenu } from './ui/StageScreens'
-import { loadAbyss, loadBag, loadBest, loadFeel, loadHero, saveAbyss, saveBag, saveBest, saveDive, saveHero, takeLostDive } from './ui/storage'
+import { loadAbyss, loadBag, loadBest, loadFeel, loadHero, onSaveFail, saveAbyss, saveBag, saveBest, saveDive, saveHero, takeLostDive } from './ui/storage'
 import { UiStore, type Screen } from './ui/store'
 import './style.css'
 
@@ -155,7 +155,7 @@ createRoot(document.querySelector('#skills')!).render(
       world={world}
       store={store}
       onRetry={() => {
-        world.reset()
+        outside(() => world.retry())
         store.show('none')
       }}
       onHome={goHome}
@@ -206,7 +206,8 @@ const scene = new GameScene(world, view, await rasterizeArt(), {
   panelOpen: () => store.open,
 })
 
-if (lost && lost.sand > 0) scene.greeting = `上回没走完无底洞，带回来 ${lost.sand} 灵砂`
+if (lost && lost.sand > 0) scene.announce(`上回没走完无底洞，带回来 ${lost.sand} 灵砂`)
+onSaveFail(() => scene.announce('浏览器存不进东西了，这次的进度关掉页面就会丢'))
 
 // 展开任何一卷时翻页声；看过行囊后清掉新装备提示
 let shown: Screen = store.screen

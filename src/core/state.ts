@@ -1,0 +1,279 @@
+import type { AttackId } from './attacks'
+import type { BoonId } from './boons'
+import { enemyDefs, type Enemy, type EnemyKind } from './enemies'
+import type { FormEnd, FormKind } from './forms'
+import { setPower, type Item, type StatId } from './gear'
+import { placeBox, type Facing, type Rect } from './geometry'
+import type { MoveId } from './moves'
+import type { SkillId } from './skills'
+import { dojo } from './stage'
+
+export interface Player {
+  x: number
+  y: number
+  vx: number
+  vy: number
+  facing: Facing
+  grounded: boolean
+  running: boolean
+  move: MoveId | null
+  moveFrame: number
+  /** 当前这一招是否已经命中过任何目标 */
+  hasHit: boolean
+  hitstop: number
+  airJumpsLeft: number
+  coyote: number
+  /** 当前上升是否由跳跃产生，只有这时松键才会削减高度 */
+  jumpRising: boolean
+  /** 本次滞空是否已打完空中普攻链 */
+  airChainUsed: boolean
+  hp: number
+  /** 受击硬直剩余帧 */
+  hurt: number
+  /** 受击后的无敌剩余帧 */
+  invuln: number
+  /** 双脚被缠住的剩余帧，连按左右可以挣脱 */
+  rooted: number
+  /** 闪身已进行的帧数，0 表示没有在闪 */
+  dodge: number
+  dodgeDir: Facing
+  dodgeCooldown: number
+  airDodged: boolean
+  /** 本次闪身是否已触发过看破 */
+  perfected: boolean
+  /** 倒下后到复活的剩余帧 */
+  dead: number
+}
+
+/** 小怪射出的鬼火、花瓣和珠子。被打回去后归玩家所有 */
+export interface Shot {
+  id: number
+  owner: number
+  /** 由哪一招射出，决定伤害和外观 */
+  act: AttackId
+  x: number
+  y: number
+  vx: number
+  vy: number
+  lob: boolean
+  /** 贴地的钟浪和潮头：打不回去，只能跳过或闪过 */
+  wave: boolean
+  reflected: boolean
+  /** 鹭羽套装甩出的羽刃 */
+  feather?: boolean
+  /** 打回去之后的伤害倍率 */
+  power: number
+  age: number
+}
+
+/** 落雷。先在地上预警，再劈下来，敌我不分 */
+export interface Bolt {
+  id: number
+  x: number
+  age: number
+  /** 无底洞里掉的是钟乳石 */
+  rock?: boolean
+}
+
+/** 掉在地上的装备 */
+export interface Loot {
+  id: number
+  item: Item
+  x: number
+  y: number
+  vx: number
+  vy: number
+  age: number
+}
+
+/** 回复体力的山桃 */
+export interface Peach {
+  id: number
+  x: number
+  y: number
+  vy: number
+  age: number
+}
+
+/** 闯关进度 */
+export interface LevelRun {
+  section: number
+  wave: number
+  phase: 'travel' | 'fight' | 'ending' | 'won'
+  timer: number
+  frames: number
+  damageTaken: number
+  maxCombo: number
+  kills: number
+  /** 倒下的次数，打到一半自己重来也算 */
+  deaths: number
+  /** 这一段里打倒过的、以及已经给过灵砂和装备的妖怪各有几只。重来时前者清零，后者不清 */
+  tally: Partial<Record<EnemyKind, number>>
+  paid: Partial<Record<EnemyKind, number>>
+  /** 本次得到的灵砂，reward 是其中按评价给的部分 */
+  sand: number
+  reward: number
+}
+
+export const newRun = (phase: LevelRun['phase']): LevelRun => ({
+  section: 0, wave: 0, phase, timer: 0, frames: 0, damageTaken: 0, maxCombo: 0, kills: 0, deaths: 0, tally: {}, paid: {}, sand: 0, reward: 0,
+})
+
+/** 淬炼出来、还没决定换不换的副属性 */
+export interface Trial {
+  id: number
+  index: number
+  extra: [StatId, number]
+}
+
+export interface PlayerHit {
+  damage: number
+  stun: number
+  knockX: number
+  knockY: number
+  root?: number
+  /** 被钩住：受伤后很快就能再次被打中 */
+  grab?: boolean
+}
+
+export type HurtResult = 'hit' | 'dodged' | 'immune'
+
+/** 脱离本体的攻击：分身、天降巨棍和蜃影 */
+export interface Entity {
+  id: number
+  kind: 'clone' | 'pillar' | 'mirage'
+  x: number
+  y: number
+  facing: Facing
+  /** 负数表示还没登场 */
+  age: number
+  life: number
+  scale: number
+  hit: Set<number>
+}
+
+export const PILLAR_FALL = 14
+export const BIND_FRAMES = 130
+export const DEATH_FRAMES = 130
+export const SLOW_FRAMES = 54
+export const SHOT_REFLECT_DAMAGE = 32
+/** 蜃影停留多久后炸开 */
+export const MIRAGE_LIFE = 40
+/** 莲灯四件套：灯罩重新撑起需要的帧数 */
+export const WARD_FRAMES = setPower.lotus.ward
+
+export type DenyReason = 'mp' | 'fury' | 'cooldown' | 'locked'
+
+export type GameEvent =
+  | { type: 'swing'; move: MoveId }
+  | { type: 'hit'; move: MoveId; enemy: number; kind: EnemyKind; x: number; y: number; damage: number; dir: Facing; shake: number; final: boolean; bound: boolean; foe: boolean; armored: boolean; crit: boolean; soak: 'shield' | 'shell' | null; ambush: boolean }
+  | { type: 'jump'; air: boolean; x: number; y: number }
+  | { type: 'land'; x: number; y: number; speed: number }
+  | { type: 'slamLand'; x: number; y: number }
+  | { type: 'thrust'; x: number; y: number; dir: Facing; speed: number }
+  | { type: 'shock'; x: number; y: number; dir: Facing }
+  | { type: 'enemyLand'; x: number; y: number; speed: number }
+  | { type: 'cast'; skill: SkillId; x: number; y: number }
+  | { type: 'cloneSpawn'; x: number; y: number }
+  | { type: 'pillarHit'; x: number; scale: number }
+  | { type: 'bound'; x: number; y: number }
+  | { type: 'unbound'; x: number; y: number; power: number }
+  | { type: 'kill'; kind: EnemyKind; x: number; y: number; xp: number }
+  | { type: 'vanish'; kind: EnemyKind; x: number; y: number }
+  | { type: 'respawn'; x: number }
+  | { type: 'levelUp'; level: number }
+  | { type: 'deny'; skill: SkillId; reason: DenyReason }
+  | { type: 'alert'; enemy: number; x: number; y: number }
+  | { type: 'windup'; enemy: number; attack: AttackId; x: number; y: number }
+  | { type: 'foeSwing'; enemy: number; attack: AttackId; x: number; y: number; dir: Facing }
+  | { type: 'shoot'; x: number; y: number }
+  | { type: 'shotPop'; x: number; y: number }
+  | { type: 'reflect'; x: number; y: number; dir: Facing }
+  | { type: 'erupt'; x: number }
+  | { type: 'quake'; x: number }
+  | { type: 'crash'; x: number; dir: Facing }
+  | { type: 'dizzy'; enemy: number; x: number; y: number }
+  | { type: 'poiseBreak'; x: number; y: number }
+  | { type: 'escape'; enemy: number; kind: EnemyKind; from: number; to: number }
+  | { type: 'dodge'; x: number; y: number; dir: Facing }
+  | { type: 'perfect'; x: number; y: number }
+  | { type: 'playerHit'; x: number; y: number; damage: number; dir: Facing }
+  | { type: 'rooted'; x: number }
+  | { type: 'unrooted'; x: number }
+  | { type: 'playerDown'; x: number }
+  | { type: 'revive'; x: number }
+  | { type: 'retry'; counted: boolean }
+  | { type: 'wave'; x: number }
+  | { type: 'summon'; kind: EnemyKind; x: number }
+  | { type: 'rage'; kind: EnemyKind; x: number; y: number }
+  | { type: 'spawn'; x: number; y: number }
+  | { type: 'sectionStart'; index: number; title: string; tip: string; boss: EnemyKind | null }
+  | { type: 'sectionClear'; index: number }
+  | { type: 'bossDown'; kind: EnemyKind; x: number; y: number }
+  | { type: 'heal'; x: number; y: number; amount: number }
+  | { type: 'won' }
+  | { type: 'drop'; x: number; y: number; item: Item }
+  | { type: 'loot'; x: number; y: number; item: Item; sand: number }
+  | { type: 'snag'; x: number; y: number }
+  | { type: 'chime'; x: number }
+  | { type: 'dash'; x: number; dir: Facing }
+  | { type: 'stab'; x: number }
+  | { type: 'block'; enemy: number; x: number; y: number; dir: Facing }
+  | { type: 'guardBreak'; x: number; y: number }
+  | { type: 'shield'; enemy: number; x: number; y: number }
+  | { type: 'shieldBreak'; x: number; y: number }
+  | { type: 'blast'; x: number; y: number; hostile: boolean }
+  | { type: 'hooked'; x: number }
+  | { type: 'choke'; x: number; y: number }
+  | { type: 'surge'; from: number; to: number }
+  | { type: 'mirage'; xs: number[] }
+  | { type: 'dispel'; x: number; y: number }
+  | { type: 'veilBreak'; x: number; y: number }
+  | { type: 'pry'; x: number; y: number }
+  | { type: 'boltWarn'; x: number; rock?: boolean }
+  | { type: 'bolt'; x: number; rock?: boolean }
+  | { type: 'sand'; x: number; y: number; amount: number }
+  | { type: 'ward'; x: number; y: number }
+  | { type: 'wardBreak'; x: number; y: number }
+  | { type: 'tug'; from: number; to: number; y: number }
+  | { type: 'transform'; kind: FormKind; x: number; y: number }
+  | { type: 'formEnd'; kind: FormKind; reason: FormEnd; x: number; y: number }
+  | { type: 'formDeny'; reason: 'fury' | 'dodge' | 'skill' | 'cooldown' }
+  | { type: 'reveal'; x: number; y: number; ambush: boolean }
+  | { type: 'skinHit'; x: number; y: number; damage: number; dir: Facing; heavy: boolean }
+  | { type: 'stomp'; x: number; y: number; reach: number }
+  | { type: 'floor'; depth: number }
+  | { type: 'floorClear'; depth: number; sand: number; first: boolean }
+  | { type: 'offer' }
+  | { type: 'exits' }
+  | { type: 'sink'; x: number }
+  | { type: 'climb'; x: number }
+  | { type: 'diveOver'; safe: boolean }
+  | { type: 'undying'; x: number; y: number }
+  | { type: 'nova'; boon: BoonId; x: number; y: number; reach: number }
+  | { type: 'burn'; x: number; y: number; damage: number }
+  | { type: 'ignite'; x: number; y: number }
+  | { type: 'reap'; x: number; y: number }
+  | { type: 'echo'; skill: SkillId }
+  | { type: 'feint'; x: number; y: number }
+
+export interface Combo {
+  hits: number
+  damage: number
+  /** 剩余多少帧没打中就断连击 */
+  linger: number
+}
+
+export const STAGE_WIDTH = dojo.width
+export const GROUND_Y = 0
+/** 石碑：不挡玩家，但蛮冲的苔石魈会一头撞上去 */
+export const STELES = dojo.steles
+export const EDGE = 40
+export const RESPAWN_FRAMES = 170
+/** 跳进洞口或攀上绳子，到画面全黑的帧数 */
+export const SINK_FRAMES = 38
+export const isDead = (e: Enemy) => e.state === 'dead'
+/** 已消散或刚起身的小怪打不到 */
+export const untouchable = (e: Enemy) => isDead(e) || e.safe > 0
+export const grown = (b: Rect, k: number): Rect => (k === 1 ? b : { x: b.x * k, y: b.y * k, w: b.w * k, h: b.h * k })
+export const hurtbox = (e: Enemy) => placeBox(grown(enemyDefs[e.kind].body, e.size), e.x, e.y, 1)

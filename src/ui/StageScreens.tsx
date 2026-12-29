@@ -93,11 +93,11 @@ export function PauseMenu({ world, store, onRetry, onHome, onSurface }: PausePro
         <h3>{stage.name}{section && <span>{section.title}</span>}</h3>
         <button type="button" className="seal-btn" onClick={() => store.show('none')} autoFocus>继续</button>
         {dive && <BoonChips boons={dive.boons} />}
-        {run && !dive && <button type="button" className="ink-btn" onClick={onRetry}>从这一段重来</button>}
+        {run && !dive && (run.phase === 'travel' || run.phase === 'fight') && <button type="button" className="ink-btn" onClick={onRetry}>从这一段重来</button>}
         <button type="button" className="ink-btn" onClick={() => store.show('skills')}>本事</button>
         <button type="button" className="ink-btn" onClick={() => store.show('bag')}>行囊</button>
         {dive ? <LeaveDive world={world} onLeave={onSurface} /> : <button type="button" className="ink-btn" onClick={onHome}>回听瀑崖</button>}
-        <p>{dive ? `此行攒了 ${dive.haul} 灵砂。捡到的装备和经验已经是你的，丢不了。` : run ? '回去之后本关要从头走，捡到的装备、灵砂和经验都带走。' : '捡到的装备和经验都带走。'}</p>
+        <p>{dive ? `此行攒了 ${dive.haul} 灵砂。捡到的装备和经验已经是你的，丢不了。` : run ? `${run.phase === 'fight' ? '从这一段重来算一次倒下，打过的妖怪只给经验，不再掉东西。' : ''}回去之后本关要从头走，捡到的装备、灵砂和经验都带走。` : '捡到的装备和经验都带走。'}</p>
       </div>
     </Scroll>
   )
@@ -128,7 +128,7 @@ export function ResultScreen({ world, store, newRecord, onEnter, onHome }: Resul
           <div><dt>用时</dt><dd>{clock(run.frames)}{newRecord() && <b>新纪录</b>}</dd></div>
           <div><dt>受到伤害</dt><dd>{run.damageTaken}</dd></div>
           <div><dt>最高连击</dt><dd>{run.maxCombo}</dd></div>
-          <div><dt>倒下次数</dt><dd>{run.deaths}</dd></div>
+          <div><dt>倒下、重来</dt><dd>{run.deaths}</dd></div>
           <div><dt>得灵砂</dt><dd className="sand">{run.sand}<small>其中评价奖励 {run.reward}</small></dd></div>
         </dl>
         <nav>

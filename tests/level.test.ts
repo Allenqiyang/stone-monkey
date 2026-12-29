@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { enemyDefs } from '../src/core/enemies'
+import { summon } from '../src/core/foe-attacks'
+import { forge } from '../src/core/gear'
 import { maxHp, skillIds, upgradeBlock } from '../src/core/skills'
 import { cloudTerrace, gradeRun } from '../src/core/stage'
 import { cloneTuning, defaultTuning } from '../src/core/tuning'
@@ -97,12 +99,65 @@ describe('闯关流程', () => {
     expect(w.enemies).toHaveLength(0)
   })
 
+  /** 一棍打倒眼前第一只 */
+  const slay = (w: World) => {
+    const e = w.enemies.find((o) => o.state !== 'dead' && !o.dying)!
+    Object.assign(e, { hp: 1, safe: 0, act: null, cooldown: 99 })
+    Object.assign(w.player, { x: e.x - 60, facing: 1, invuln: 99 })
+    return run(w, 60, frame(['attack'], []))
+  }
+
+  it('打到一半重来算一次倒下；打过的妖怪只给经验，不再给灵砂和装备', () => {
+    const { w } = startSection(0)
+    slay(w)
+    const { sand } = w.bag
+    const { xp } = w.hero
+    expect(sand).toBeGreaterThan(0)
+    for (let round = 1; round <= 3; round++) {
+      w.retry()
+      expect(w.run).toMatchObject({ section: 0, phase: 'travel', deaths: round })
+      expect(w.player.hp).toBe(w.maxHp)
+      w.player.x = sections[0].left + 260
+      run(w, 60)
+      const types = slay(w).map((e) => e.type)
+      expect(types).toContain('kill')
+      expect(types).not.toContain('sand')
+      expect(types).not.toContain('drop')
+    }
+    expect(w.bag.sand).toBe(sand)
+    expect(w.hero.level > 1 || w.hero.xp > xp).toBe(true)
+    // 上回没打到的那一只，照样给
+    slay(w)
+    expect(w.bag.sand).toBeGreaterThan(sand)
+  })
+
+  it('还没开打就重来只是走回去，不补体力，也不算倒下', () => {
+    const w = level()
+    w.player.hp = 30
+    w.player.x = 400
+    w.retry()
+    expect(w.player).toMatchObject({ hp: 30, x: sections[0].left - 60 })
+    expect(w.run!.deaths).toBe(0)
+  })
+
+  it('重来时地上没捡的装备自动收进行囊；Boss 倒下后不能再重来', () => {
+    const { w } = startSection(0)
+    const item = forge(1, 'shroom', 1, 1, () => 0.5)
+    w.loot.push({ id: 1, item, x: 900, y: 0, vx: 0, vy: 0, age: 0 })
+    w.retry()
+    expect(w.bag.items).toEqual([item])
+    expect(w.events.map((e) => e.type)).toEqual(['loot', 'retry'])
+    w.run!.phase = 'ending'
+    w.retry()
+    expect(w.run).toMatchObject({ phase: 'ending', deaths: 1 })
+  })
+
   it('Boss 倒下后帮手溃散，随后结算', () => {
     const { w } = startSection(4)
     const boss = w.enemies[0]
     run(w, 120)
     boss.summons = 1
-    w.summon(boss)
+    summon(w, boss)
     boss.hp = 1
     boss.poise = 1
     w.player.x = boss.x - 80

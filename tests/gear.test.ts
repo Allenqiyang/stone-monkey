@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { BAG_SIZE, enhanceCost, forge, itemStats, mainValue, newBag, plusCap, readBag, rollRarity, sandValue, slots, totalStats, type Item, type Rarity, type Theme } from '../src/core/gear'
-import { freeRank, maxHp, skillIds } from '../src/core/skills'
+import { boonDefs } from '../src/core/boons'
+import { BAG_SIZE, enhanceCost, forge, itemStats, mainValue, newBag, plusCap, readBag, rollRarity, sandValue, slots, themeDefs, totalStats, type Item, type Rarity, type Theme } from '../src/core/gear'
+import { freeRank, maxHp, skillIds, skills } from '../src/core/skills'
+import { count, numeral, percent, seconds, share, tenths } from '../src/core/words'
 import { SHOT_REFLECT_DAMAGE, World, type GameEvent } from '../src/core/world'
 import { frame } from './bots'
 
@@ -119,6 +121,21 @@ describe('存档', () => {
     const broken = readBag({ items: [{ slot: 'wings' }, null, 5], worn: { weapon: bag.items[0] }, sand: 'x' })
     expect(broken).toEqual(newBag())
     expect(readBag('oops')).toEqual(newBag())
+  })
+})
+
+describe('说明文字', () => {
+  it('数值写成中文', () => {
+    expect([0.6, 0.25, 0.18, 0.2, 1.2, 2].map(tenths)).toEqual(['六成', '两成五', '一成八', '两成', '一倍二', '两倍'])
+    expect([share(0.5), share(0.3), percent(0.03), numeral(15), numeral(40), count(2)]).toEqual(['一半', '三成', '百分之三', '十五', '四十', '两'])
+    expect([20, 240, 540, 90].map(seconds)).toEqual(['三分之一秒', '四秒', '九秒', '1.5 秒'])
+  })
+
+  it('机缘、套装和技能的说明里没有漏填的数值', () => {
+    const texts = [
+      ...Object.values(boonDefs).flatMap((d) => d.levels), ...Object.values(themeDefs).flatMap((d) => [d.two, d.four]), ...Object.values(skills).flatMap((d) => Object.values(d.perks)),
+    ]
+    for (const text of texts) expect(text).not.toMatch(/undefined|NaN|零成/)
   })
 })
 

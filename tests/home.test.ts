@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { enemyDefs } from '../src/core/enemies'
 import {
-  ascendCost, bounty, canAscend, enhanceCost, extraBoost, forge, itemStats, mainStat, newBag, plusCap, plusCaps, readBag, refineCost, sandValue, slots, type Item, type Rarity,
+  ascendCost, canAscend, enhanceCost, extraBoost, forge, itemStats, mainStat, newBag, plusCap, plusCaps, readBag, refineCost, sandValue, slots, type Item, type Rarity,
 } from '../src/core/gear'
 import { skillIds, upgradeBlock } from '../src/core/skills'
 import { cloudTerrace, gradeRun, home, STATION_REACH, stages, sunkenFerry, type Grade } from '../src/core/stage'
@@ -166,7 +167,7 @@ describe('灵砂来源', () => {
     const { run, bag } = w
     const grade = gradeRun(run!, cloudTerrace.par)
     expect(run!.reward).toBe(cloudTerrace.reward![grade])
-    expect(run!.sand).toBeGreaterThan(run!.reward + bounty.bell!)
+    expect(run!.sand).toBeGreaterThan(run!.reward + enemyDefs.bell.bounty)
     expect(bag.sand).toBe(run!.sand)
     expect(events.reduce((sum, e) => sum + (e.type === 'sand' ? e.amount : 0), 0)).toBe(run!.sand)
   })

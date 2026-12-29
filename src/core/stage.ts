@@ -215,7 +215,7 @@ export type LevelId = (typeof journey)[number]
 
 const usualPar: Par = { hurt: [120, 320], frames: 60 * 300 }
 
-/** 评价看三件事：用时、受伤、倒下次数 */
+/** 评价看三件事：用时、受伤、倒下次数（打到一半重来也算） */
 export function gradeRun(run: { frames: number; damageTaken: number; deaths: number }, par = usualPar): Grade {
   if (run.deaths === 0 && run.damageTaken <= par.hurt[0] && run.frames <= par.frames) return '甲'
   return run.deaths <= 1 && run.damageTaken <= par.hurt[1] ? '乙' : '丙'
