@@ -68,6 +68,9 @@ export function StageMenu({ world, store, best, depth, onEnter }: MenuProps) {
             <span>各类小怪随便打，倒下会重生。装备也会掉，只是少些</span>
           </button>
         </div>
+        <nav>
+          <button type="button" className="ink-btn" onClick={() => store.show('settings')}>设置</button>
+        </nav>
       </div>
     </Scroll>
   )
@@ -96,6 +99,7 @@ export function PauseMenu({ world, store, onRetry, onHome, onSurface }: PausePro
         {run && !dive && (run.phase === 'travel' || run.phase === 'fight') && <button type="button" className="ink-btn" onClick={onRetry}>从这一段重来</button>}
         <button type="button" className="ink-btn" onClick={() => store.show('skills')}>本事</button>
         <button type="button" className="ink-btn" onClick={() => store.show('bag')}>行囊</button>
+        <button type="button" className="ink-btn" onClick={() => store.show('settings')}>设置</button>
         {dive ? <LeaveDive world={world} onLeave={onSurface} /> : <button type="button" className="ink-btn" onClick={onHome}>回听瀑崖</button>}
         <p>{dive ? `此行攒了 ${dive.haul} 灵砂。捡到的装备和经验已经是你的，丢不了。` : run ? `${run.phase === 'fight' ? '从这一段重来算一次倒下，打过的妖怪只给经验，不再掉东西。' : ''}回去之后本关要从头走，捡到的装备、灵砂和经验都带走。` : '捡到的装备和经验都带走。'}</p>
       </div>

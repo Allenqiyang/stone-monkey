@@ -3,6 +3,7 @@ import { defaultMoves, type MoveDef, type MoveId } from '../core/moves'
 import type { Hero } from '../core/skills'
 import type { Grade, LevelId } from '../core/stage'
 import { defaultTuning, type Tuning } from '../core/tuning'
+import type { Volumes } from '../render/scene'
 
 /** 浏览器存不进去时（空间满了，或者禁用了存储）先记在这里，至少这次玩的时候不会丢 */
 const memory = new Map<string, unknown>()
@@ -118,6 +119,18 @@ export function resetFeel(feel: Feel) {
   assignNumbers(feel, { tuning: defaultTuning, moves: defaultMoves })
   write(KEY, null)
 }
+
+const VOLUME_KEY = 'stone-monkey:volume:v1'
+
+/** 读出音乐和音效的音量。没存过的用默认值，超出范围的拉回来 */
+export function loadVolumes(): Volumes {
+  const volumes = { music: 0.5, sound: 0.5 }
+  load(VOLUME_KEY, volumes)
+  const clamp = (v: number) => Math.max(0, Math.min(1, v))
+  return { music: clamp(volumes.music), sound: clamp(volumes.sound) }
+}
+
+export const saveVolumes = (volumes: Volumes) => write(VOLUME_KEY, volumes)
 
 /** 第一关沿用最早的键名，旧纪录不会丢 */
 const bestKey = (id: LevelId) => (id === 'cloud' ? 'stone-monkey:best:v1' : `stone-monkey:best:v1:${id}`)

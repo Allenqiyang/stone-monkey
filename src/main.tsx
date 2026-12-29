@@ -10,9 +10,10 @@ import { BoonPanel, CavePanel, DiveResult } from './ui/AbyssScreens'
 import { BagPanel } from './ui/BagPanel'
 import { ForgePanel } from './ui/ForgePanel'
 import { createPanel } from './ui/panel'
+import { SettingsPanel } from './ui/SettingsPanel'
 import { SkillPanel } from './ui/SkillPanel'
 import { PauseMenu, ResultScreen, StageMenu } from './ui/StageScreens'
-import { loadAbyss, loadBag, loadBest, loadFeel, loadHero, onSaveFail, saveAbyss, saveBag, saveBest, saveDive, saveHero, takeLostDive } from './ui/storage'
+import { loadAbyss, loadBag, loadBest, loadFeel, loadHero, loadVolumes, onSaveFail, saveAbyss, saveBag, saveBest, saveDive, saveHero, saveVolumes, takeLostDive } from './ui/storage'
 import { UiStore, type Screen } from './ui/store'
 import './style.css'
 
@@ -32,7 +33,8 @@ if (lost) {
 // 从主页开始；进场时会按读到的等级和装备重新计算体力上限
 world.enterStage(stages.home)
 
-const view: ViewOptions = { speed: 1, showBoxes: false, showFrames: false, paused: false, volume: 0.5 }
+const view: ViewOptions = { speed: 1, showBoxes: false, showFrames: false, paused: false }
+const volumes = loadVolumes()
 const store = new UiStore()
 const pane = createPanel(document.querySelector<HTMLElement>('#panel')!, world, view, store.notify)
 
@@ -162,10 +164,16 @@ createRoot(document.querySelector('#skills')!).render(
       onSurface={() => outside(() => world.endDive())}
     />
     <ResultScreen world={world} store={store} newRecord={() => record} onEnter={enter} onHome={goHome} />
+    <SettingsPanel
+      store={store}
+      volumes={volumes}
+      onChange={() => saveVolumes(volumes)}
+      onTry={() => scene.playUi('equip')}
+    />
   </>,
 )
 
-const scene = new GameScene(world, view, await rasterizeArt(), {
+const scene = new GameScene(world, view, volumes, await rasterizeArt(), {
   viewChanged: () => pane.refresh(),
   heroChanged: () => {
     saveHero(world.hero)
@@ -199,11 +207,13 @@ const scene = new GameScene(world, view, await rasterizeArt(), {
     document.body.classList.toggle('tuning')
     game.scale.refresh()
   },
+  toggleSettings: () => toggle('settings'),
   bagChanged: () => {
     saveBag(world.bag)
     keepDive()
   },
   panelOpen: () => store.open,
+  mixing: () => store.screen === 'settings',
 })
 
 if (lost && lost.sand > 0) scene.announce(`上回没走完无底洞，带回来 ${lost.sand} 灵砂`)

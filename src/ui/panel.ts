@@ -24,7 +24,6 @@ export function createPanel(container: HTMLElement, world: World, view: ViewOpti
   viewFolder.addBinding(view, 'showBoxes', { label: '判定框 1' })
   viewFolder.addBinding(view, 'showFrames', { label: '帧条' })
   viewFolder.addBinding(view, 'paused', { label: '暂停 2' })
-  viewFolder.addBinding(view, 'volume', { label: '音量', min: 0, max: 1, step: 0.05 })
 
   const practice = pane.addFolder({ title: '练习' })
   practice.addBinding(world, 'aggro', { label: '小怪会还击' })

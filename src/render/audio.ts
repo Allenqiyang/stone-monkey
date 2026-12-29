@@ -16,11 +16,11 @@ export class Sfx {
   private rainFilter: BiquadFilterNode | null = null
   private around: Ambience = null
 
-  /** 浏览器要求首次用户操作后才能发声 */
-  unlock() {
+  /** 浏览器要求首次用户操作后才能发声。返回的上下文给音乐共用 */
+  unlock(): AudioContext {
     if (this.ctx) {
       if (this.ctx.state === 'suspended') void this.ctx.resume()
-      return
+      return this.ctx
     }
     const ctx = new AudioContext({ latencyHint: 'interactive' })
     this.ctx = ctx
@@ -32,6 +32,9 @@ export class Sfx {
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
     // 声音解锁之前就进了有环境声的场景，这时补上
     this.ambience(this.around)
+    // 切到别的标签页时画面会停，声音也跟着停，回来再接上
+    document.addEventListener('visibilitychange', () => void (document.hidden ? ctx.suspend() : ctx.resume()))
+    return ctx
   }
 
   private burst(from: number, to: number, seconds: number, gain: number, type: BiquadFilterType = 'bandpass', q = 1.2) {

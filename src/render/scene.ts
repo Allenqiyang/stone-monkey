@@ -24,7 +24,9 @@ import { enemyLooks, shotLooks } from './looks'
 import { ClonePool, GhostTrail, MonkeyRig } from './monkey'
 import { moodAt } from './cavern'
 import { Pit } from './pit'
+import { Music } from './music'
 import { drawRain, drawSplashes } from './rain'
+import { tunes } from './tunes'
 import { drawBlessing, drawBolts, drawWarnings } from './warnings'
 
 /** 画布按 2 倍分辨率渲染，高清屏上不发虚 */
@@ -48,7 +50,12 @@ export interface ViewOptions {
   showBoxes: boolean
   showFrames: boolean
   paused: boolean
-  volume: number
+}
+
+/** 音乐和音效各自的音量，0 到 1 */
+export interface Volumes {
+  music: number
+  sound: number
 }
 
 export interface SceneHooks {
@@ -68,8 +75,11 @@ export interface SceneHooks {
   togglePanel: () => void
   toggleBag: () => void
   toggleTuning: () => void
+  toggleSettings: () => void
   bagChanged: () => void
   panelOpen: () => boolean
+  /** 正在调音量，这时要照原样放，压低了就听不准 */
+  mixing: () => boolean
 }
 
 export type UiSound = 'page' | 'insight' | 'realm' | 'scatter' | 'equip' | 'enhance' | 'smelt' | 'deny' | 'quench' | 'ascend' | 'lock'
@@ -79,6 +89,7 @@ export class GameScene extends Phaser.Scene {
   private lastTime = 0
   private keyboard!: Keyboard
   readonly sfx = new Sfx()
+  private music = new Music()
   monkey!: MonkeyRig
   private clones!: ClonePool
   readonly rigs = new Map<number, EnemyRig>()
@@ -126,6 +137,7 @@ export class GameScene extends Phaser.Scene {
   constructor(
     readonly world: World,
     private view: ViewOptions,
+    private volumes: Volumes,
     private art: Map<string, HTMLCanvasElement>,
     readonly hooks: SceneHooks,
   ) {
@@ -183,6 +195,7 @@ export class GameScene extends Phaser.Scene {
     this.keyboard = new Keyboard()
     this.keyboard.onKey = (code) => this.handleKey(code)
     this.input.on('pointerdown', (at: Phaser.Input.Pointer) => {
+      this.wake()
       const station = this.stationAt(at)
       if (station) this.visit(station)
     })
@@ -217,13 +230,18 @@ export class GameScene extends Phaser.Scene {
     return this.world.stage.stations?.find((s) => Math.abs(s.x - x) < 78) ?? null
   }
 
+  /** 有了用户操作，声音就可以响了 */
+  private wake() {
+    this.music.join(this.sfx.unlock())
+  }
+
   /** 与主页里的东西打交道；在无底洞里则是跳下去或攀绳回去 */
   private visit(station: Station) {
     const { sfx, hud, homestead } = this
     if (station.id === 'hole') this.world.sink()
     else if (station.id === 'rope') this.world.climb()
     if (!homestead) return
-    sfx.unlock()
+    this.wake()
     if (station.needs && !this.hooks.cleared(station.needs)) {
       sfx.deny()
       hud.say(station.vacant!.prompt, '#ffd0b0')
@@ -245,7 +263,7 @@ export class GameScene extends Phaser.Scene {
   /** 供界面播放音效 */
   playUi(name: UiSound) {
     const { sfx } = this
-    sfx.unlock()
+    this.wake()
     if (name === 'insight' || name === 'realm') sfx.insight(name === 'realm')
     else sfx[name]()
   }
@@ -274,6 +292,7 @@ export class GameScene extends Phaser.Scene {
     this.shade.removeAll(true)
     this.pit = stage.id === 'abyss' ? new Pit(this, this.shade, this.orbLayer, this.signs, this.world, RENDER_SCALE * ZOOM) : null
     this.sfx.ambience(stage.id === 'ferry' ? 'rain' : stage.id === 'home' ? 'falls' : stage.id === 'abyss' ? 'cave' : null)
+    this.music.play(stage.id === 'home' ? tunes.home : null)
     if (this.homestead) this.hud.banner(stage.name, this.hooks.cleared('cloud') ? '歇歇脚，再出发' : '四处走走，按 E 打交道；山门在右手边')
     this.camX = this.cameraTarget().x
     this.camY = this.pit ? this.cameraTarget().y : 0
@@ -282,8 +301,8 @@ export class GameScene extends Phaser.Scene {
   }
 
   private handleKey(code: string) {
-    this.sfx.unlock()
-    const global: Record<string, () => void> = { KeyC: this.hooks.togglePanel, KeyB: this.hooks.toggleBag, KeyT: this.hooks.toggleTuning }
+    this.wake()
+    const global: Record<string, () => void> = { KeyC: this.hooks.togglePanel, KeyB: this.hooks.toggleBag, KeyT: this.hooks.toggleTuning, KeyM: this.hooks.toggleSettings }
     if (global[code]) {
       global[code]()
       return
@@ -315,7 +334,8 @@ export class GameScene extends Phaser.Scene {
     const now = performance.now()
     const delta = now - this.lastTime
     this.lastTime = now
-    this.sfx.volume = this.view.volume
+    this.sfx.volume = this.volumes.sound
+    this.music.volume = this.volumes.music
     const panel = this.hooks.panelOpen()
     if (this.keyboard.enabled === panel) {
       this.keyboard.enabled = !panel
@@ -323,7 +343,9 @@ export class GameScene extends Phaser.Scene {
     }
     this.buildStage()
     const stopped = this.view.paused || panel
-    this.sfx.hush(stopped)
+    const quiet = stopped && !this.hooks.mixing()
+    this.sfx.hush(quiet)
+    this.music.tick(quiet)
     if (!stopped) {
       const steps = this.clock.advance(delta * this.view.speed)
       for (let i = 0; i < steps; i++) this.tick()
