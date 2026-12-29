@@ -1,0 +1,157 @@
+import type { Hitbox } from './moves'
+
+export type AttackId =
+  | 'butt' | 'orb' | 'volley' | 'snare' | 'whip' | 'slam' | 'charge' | 'drop' | 'toll' | 'clap' | 'summon'
+  | 'peck' | 'dive' | 'riposte' | 'drip' | 'burst' | 'hook' | 'bless' | 'petal' | 'snap' | 'gulp' | 'pearls' | 'surge' | 'mirage'
+
+export interface AttackDef {
+  name: string
+  /** 前摇越长越好躲，威力大的招式必须给足预警 */
+  windup: number
+  active: number
+  recovery: number
+  cooldown: number
+  damage: number
+  stun: number
+  knockX: number
+  knockY: number
+  /** 近身攻击占用名额，避免一群小怪同时扑上来 */
+  token: boolean
+  box: Hitbox
+}
+
+const none: Hitbox = { x: 0, y: 0, w: 0, h: 0 }
+
+export const attacks: Record<AttackId, AttackDef> = {
+  butt: {
+    name: '飞扑头槌', windup: 20, active: 60, recovery: 38, cooldown: 85, damage: 9, stun: 20, knockX: 4.5, knockY: -3,
+    token: true, box: { x: -24, y: -62, w: 58, h: 60 },
+  },
+  orb: {
+    name: '鬼火', windup: 36, active: 2, recovery: 26, cooldown: 105, damage: 8, stun: 16, knockX: 3, knockY: 0,
+    token: false, box: none,
+  },
+  volley: {
+    name: '三连抛火', windup: 46, active: 18, recovery: 36, cooldown: 150, damage: 7, stun: 16, knockX: 3, knockY: -2,
+    token: false, box: none,
+  },
+  snare: {
+    name: '缠根', windup: 46, active: 14, recovery: 40, cooldown: 190, damage: 5, stun: 8, knockX: 0, knockY: 0,
+    token: false, box: none,
+  },
+  whip: {
+    name: '藤鞭', windup: 22, active: 5, recovery: 30, cooldown: 80, damage: 8, stun: 22, knockX: 8, knockY: -4,
+    token: true, box: { x: 6, y: -64, w: 126, h: 60 },
+  },
+  slam: {
+    name: '砸地', windup: 56, active: 6, recovery: 54, cooldown: 100, damage: 22, stun: 30, knockX: 7, knockY: -9,
+    token: true, box: { x: -20, y: -124, w: 152, h: 126 },
+  },
+  charge: {
+    name: '蛮冲', windup: 46, active: 74, recovery: 8, cooldown: 150, damage: 18, stun: 30, knockX: 9, knockY: -8,
+    token: true, box: { x: -30, y: -110, w: 92, h: 108 },
+  },
+  // ---- Boss 哑钟 ----
+  drop: {
+    name: '坠钟', windup: 50, active: 60, recovery: 82, cooldown: 60, damage: 20, stun: 30, knockX: 7, knockY: -8,
+    token: false, box: { x: -64, y: -70, w: 128, h: 72 },
+  },
+  toll: {
+    name: '钟浪', windup: 48, active: 44, recovery: 40, cooldown: 70, damage: 12, stun: 20, knockX: 5, knockY: -4,
+    token: false, box: none,
+  },
+  clap: {
+    name: '合掌', windup: 30, active: 5, recovery: 40, cooldown: 46, damage: 15, stun: 26, knockX: 9, knockY: -5,
+    token: false, box: { x: 0, y: -126, w: 168, h: 126 },
+  },
+  summon: {
+    name: '唤众', windup: 56, active: 2, recovery: 30, cooldown: 80, damage: 0, stun: 0, knockX: 0, knockY: 0,
+    token: false, box: none,
+  },
+  // ---- 蓑衣鹭：架招反击 ----
+  peck: {
+    name: '点水刺', windup: 26, active: 9, recovery: 36, cooldown: 70, damage: 12, stun: 22, knockX: 6, knockY: -3,
+    token: true, box: { x: 0, y: -86, w: 92, h: 50 },
+  },
+  dive: {
+    name: '凌空啄', windup: 40, active: 24, recovery: 62, cooldown: 90, damage: 16, stun: 28, knockX: 5, knockY: -7,
+    token: true, box: { x: -30, y: -70, w: 60, h: 74 },
+  },
+  riposte: {
+    name: '反啄', windup: 14, active: 6, recovery: 26, cooldown: 40, damage: 13, stun: 26, knockX: 8, knockY: -5,
+    token: false, box: { x: -10, y: -96, w: 128, h: 92 },
+  },
+  // ---- 鼓灯鲀：悬空、自爆 ----
+  drip: {
+    name: '滴灯油', windup: 28, active: 2, recovery: 22, cooldown: 84, damage: 9, stun: 16, knockX: 2, knockY: -3,
+    token: false, box: none,
+  },
+  burst: {
+    name: '鼓气自爆', windup: 88, active: 2, recovery: 2, cooldown: 60, damage: 20, stun: 28, knockX: 8, knockY: -8,
+    token: false, box: none,
+  },
+  // ---- 拖锚鲶：远处钩人，砸地与苔石魈共用 ----
+  hook: {
+    name: '抛锚', windup: 44, active: 54, recovery: 34, cooldown: 110, damage: 7, stun: 46, knockX: 0, knockY: 0,
+    token: false, box: none,
+  },
+  // ---- 莲灯婆：给同伙撑灯罩 ----
+  bless: {
+    name: '撑灯', windup: 54, active: 2, recovery: 26, cooldown: 130, damage: 0, stun: 0, knockX: 0, knockY: 0,
+    token: false, box: none,
+  },
+  petal: {
+    name: '散莲', windup: 36, active: 2, recovery: 28, cooldown: 120, damage: 7, stun: 14, knockX: 3, knockY: 0,
+    token: false, box: none,
+  },
+  // ---- Boss 吞灯老蜃 ----
+  snap: {
+    name: '合夹', windup: 32, active: 5, recovery: 46, cooldown: 44, damage: 15, stun: 26, knockX: 9, knockY: -6,
+    token: false, box: { x: -20, y: -118, w: 176, h: 120 },
+  },
+  gulp: {
+    name: '鲸吞', windup: 48, active: 100, recovery: 58, cooldown: 60, damage: 22, stun: 32, knockX: 12, knockY: -9,
+    token: false, box: { x: 20, y: -104, w: 78, h: 106 },
+  },
+  pearls: {
+    name: '吐珠', windup: 42, active: 36, recovery: 56, cooldown: 60, damage: 9, stun: 18, knockX: 3, knockY: -3,
+    token: false, box: none,
+  },
+  surge: {
+    name: '唤潮', windup: 52, active: 50, recovery: 52, cooldown: 60, damage: 12, stun: 20, knockX: 5, knockY: -5,
+    token: false, box: none,
+  },
+  mirage: {
+    name: '蜃景', windup: 44, active: 2, recovery: 6, cooldown: 26, damage: 0, stun: 0, knockX: 0, knockY: 0,
+    token: false, box: none,
+  },
+}
+
+/** 砸地的余波：只波及站在地上的目标 */
+export const QUAKE_REACH = 175
+/** 缠根的生效半径，以及开始锁定位置的提前量 */
+export const SNARE_RADIUS = 44
+export const SNARE_LOCK = 18
+export const ROOT_FRAMES = 95
+/** 坠钟的悬停高度、锁定落点的提前量和余波半径 */
+export const DROP_HEIGHT = 380
+export const DROP_LOCK = 16
+export const DROP_REACH = 220
+/** 凌空啄的腾空高度与锁定落点的提前量 */
+export const DIVE_HEIGHT = 230
+export const DIVE_LOCK = 12
+/** 自爆的波及半径 */
+export const BLAST_RADIUS = 112
+/** 铁锚最远飞多远，以及飞行高度 */
+export const HOOK_RANGE = 430
+export const HOOK_HEIGHT = 46
+/** 鲸吞的吸力范围 */
+export const GULP_REACH = 540
+/** 莲灯罩的耐久 */
+export const SHIELD_HP = 85
+/** 蜃景最多维持多久 */
+export const VEIL_FRAMES = 290
+/** 落雷：预警总帧数、锁定落点的提前量、劈中的半宽 */
+export const BOLT_WARN = 62
+export const BOLT_LOCK = 26
+export const BOLT_HALF = 44

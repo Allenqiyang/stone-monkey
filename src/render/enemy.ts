@@ -1,0 +1,427 @@
+import Phaser from 'phaser'
+import { attackPhase } from '../core/ai'
+import type { AttackId } from '../core/attacks'
+import { enemyDefs, type Enemy, type EnemyKind } from '../core/enemies'
+import { makePart } from './art'
+import { clamp01, easeOut, lerp } from './draw'
+
+/** 驱动动画的状态。wind、strike、rec 分别是前摇、判定、后摇的进度，不在该阶段时为 0 */
+/** 变身后玩家自己的出招姿势，妖怪不会用到 */
+export type GuiseAct = 'punch' | 'chop'
+
+interface Mood {
+  t: number
+  hurt: number
+  air: boolean
+  /** 行走：1 前进，-1 后退，0 站立 */
+  walk: number
+  act: AttackId | GuiseAct | null
+  wind: number
+  strike: number
+  rec: number
+  dizzy: boolean
+  /** 老蜃张口的幅度，0 合拢，1 全开 */
+  open: number
+}
+
+interface Shift {
+  dx?: number
+  dy?: number
+  rot?: number
+  sx?: number
+  sy?: number
+}
+
+interface Bone {
+  key: string
+  x: number
+  y: number
+  flip?: boolean
+  dark?: boolean
+  move?: (m: Mood) => Shift
+}
+
+const sin = Math.sin
+const abs = Math.abs
+/** 收招时从出招姿势慢慢恢复：前六成保持，后四成复位 */
+const settle = (rec: number) => 1 - clamp01((rec - 0.6) / 0.4)
+
+/** 出招姿势的强度：前摇蓄到 from，判定瞬间甩到 to，后摇复位 */
+const swing = (m: Mood, from: number, to: number) =>
+  m.wind > 0 ? from * easeOut(m.wind) : m.strike > 0 ? lerp(from, to, clamp01(m.strike * 3)) : m.rec > 0 ? to * settle(m.rec) : 0
+
+const step = (m: Mood, offset: number) => (m.walk ? sin(m.t * 0.32 + offset) : 0)
+
+/** 所有小怪都是原创设计，数组顺序就是前后遮挡关系 */
+const bones: Record<EnemyKind, Bone[]> = {
+  shroom: [
+    { key: 'shroomArm', x: -14, y: -30, dark: true, move: (m) => ({ rot: 0.35 + sin(m.t * 0.07) * 0.12 + m.hurt * 1.4 + (m.air ? 1.5 : 0) + m.wind * 0.8 }) },
+    { key: 'shroomFoot', x: -9, y: -7, dark: true, move: (m) => ({ rot: m.air ? sin(m.t * 0.5) * 0.7 : 0, dy: -Math.max(0, step(m, 0)) * 7, dx: step(m, 1.6) * 5 }) },
+    { key: 'shroomFoot', x: 7, y: -7, move: (m) => ({ rot: m.air ? -sin(m.t * 0.5) * 0.7 : 0, dy: -Math.max(0, step(m, 3.14)) * 7, dx: step(m, 4.7) * 5 }) },
+    { key: 'shroomBody', x: 0, y: -4, move: (m) => ({ sx: 1 - sin(m.t * 0.07) * 0.02, sy: 1 + sin(m.t * 0.07) * 0.03, dy: -abs(step(m, 0)) * 3 }) },
+    { key: 'shroomArm', x: 15, y: -30, flip: true, move: (m) => ({ rot: -0.35 - sin(m.t * 0.07) * 0.12 - m.hurt * 1.4 - (m.air ? 1.5 : 0) + m.wind * 0.8 }) },
+    { key: 'shroomCap', x: 0, y: -36, move: (m) => ({ dy: -sin(m.t * 0.07) * 1.4 - m.hurt * 7 + m.wind * 5 - abs(step(m, 0)) * 4, rot: sin(m.t * 0.05) * 0.05 - m.hurt * 0.3 - m.wind * 0.2 + (m.rec > 0 ? sin(m.t * 0.4) * 0.2 * (1 - m.rec) : 0) }) },
+  ],
+  jar: [
+    { key: 'jarHand', x: -44, y: -36, flip: true, dark: true, move: (m) => ({ dy: sin(m.t * 0.06) * 4 - m.hurt * 10 - swing(m, 26, -4), dx: -m.hurt * 10 + swing(m, 14, 22), rot: sin(m.t * 0.05) * 0.2 }) },
+    { key: 'jarSmoke', x: 0, y: -58, move: (m) => ({ sy: 1 + sin(m.t * 0.09) * 0.14 + m.hurt * 0.5 + swing(m, 0.7, 0.2), sx: 1 + sin(m.t * 0.07 + 1) * 0.1 + swing(m, 0.3, 0), rot: sin(m.t * 0.045) * 0.1 }) },
+    { key: 'jarBody', x: 0, y: 0, move: (m) => ({ rot: sin(m.t * 0.05) * 0.025 + m.hurt * 0.06, dx: m.wind * sin(m.t * 1.9) * 2 }) },
+    { key: 'jarLid', x: 0, y: -66, move: (m) => ({ dy: -5 - sin(m.t * 0.09) * 2.5 - m.hurt * 18 - swing(m, 20, 6), rot: sin(m.t * 0.07) * 0.09 - m.hurt * 0.6 - swing(m, 0.5, 0.1) }) },
+    { key: 'jarHand', x: 42, y: -34, move: (m) => ({ dy: -sin(m.t * 0.06) * 4 - m.hurt * 10 - swing(m, 24, 6), dx: m.hurt * 10 + swing(m, -20, 16), rot: -sin(m.t * 0.05) * 0.2 - swing(m, 0.8, -0.3) }) },
+  ],
+  vine: [
+    { key: 'vineArm', x: -6, y: -50, flip: true, dark: true, move: (m) => ({ rot: -0.35 + sin(m.t * 0.05) * 0.16 - m.hurt * 0.7 + (m.act === 'snare' ? swing(m, -1.1, 0.8) : swing(m, 0.4, -0.3)) }) },
+    { key: 'vineRoots', x: 0, y: 0, move: (m) => ({ sx: 1 + abs(step(m, 0)) * 0.12, sy: 1 - abs(step(m, 0)) * 0.1 }) },
+    { key: 'vineStem', x: 0, y: -14, move: (m) => ({ rot: sin(m.t * 0.045) * 0.05 - m.hurt * 0.2 + (m.act === 'whip' ? swing(m, -0.25, 0.25) : swing(m, 0.22, -0.1)) }) },
+    { key: 'vineHead', x: 3, y: -62, move: (m) => ({ rot: sin(m.t * 0.05 + 0.7) * 0.08 - m.hurt * 0.45 + swing(m, m.act === 'whip' ? -0.3 : 0.32, 0.1), dx: sin(m.t * 0.045) * 2.4 + (m.act === 'whip' ? swing(m, -12, 12) : swing(m, 9, -4)), dy: m.act === 'snare' ? swing(m, 10, -4) : 0 }) },
+    {
+      key: 'vineArm', x: 5, y: -48,
+      // 施法时双臂插进土里，抽鞭时整条甩直伸长
+      move: (m) => ({ rot: 0.3 - sin(m.t * 0.05) * 0.16 + m.hurt * 0.7 + (m.act === 'snare' ? swing(m, 1.1, -1.2) : swing(m, -2.4, -0.12)), sx: m.act === 'whip' ? 1 + (m.strike > 0 ? 1.15 : 0) + (m.rec > 0 ? 1.15 * settle(m.rec * 2.4) : 0) : 1 }),
+    },
+  ],
+  brute: [
+    { key: 'bruteArm', x: -38, y: -92, dark: true, move: (m) => ({ rot: bruteArm(m, 0.1) }) },
+    { key: 'bruteLeg', x: -17, y: -34, dark: true, move: (m) => ({ rot: m.air ? 0.4 : bruteStep(m, 0), dy: -Math.max(0, bruteStep(m, 1.6)) * 9 }) },
+    { key: 'bruteLeg', x: 14, y: -34, move: (m) => ({ rot: m.air ? -0.4 : bruteStep(m, 3.14), dy: -Math.max(0, bruteStep(m, 4.7)) * 9 }) },
+    { key: 'bruteBody', x: 0, y: -30, move: (m) => ({ sy: 1 + sin(m.t * 0.04) * 0.015, rot: -m.hurt * 0.08 + (m.act === 'slam' || m.act === 'chop' ? swing(m, -0.12, 0.22) : m.act === 'punch' ? swing(m, -0.2, 0.16) : 0), dy: -abs(bruteStep(m, 0)) * 5 }) },
+    { key: 'bruteHead', x: 12, y: -86, move: bruteHead },
+    { key: 'bruteArm', x: 41, y: -90, flip: true, move: (m) => ({ rot: bruteArm(m, -0.1) }) },
+  ],
+  bell: [
+    { key: 'bellHand', x: -78, y: -70, flip: true, dark: true, move: (m) => bellHand(m, -1) },
+    { key: 'bellClapper', x: 0, y: -34, move: (m) => ({ rot: sin(m.t * 0.07 + 0.8) * 0.3 + (m.act === 'toll' ? sin(m.t * 0.5) * 0.7 : 0), dy: bellFloat(m) }) },
+    { key: 'bellBody', x: 0, y: -14, move: (m) => ({ rot: bellSwing(m), dy: bellFloat(m), sx: 1 + m.hurt * 0.04 }) },
+    { key: 'bellCrown', x: 0, y: -138, move: (m) => ({ rot: bellSwing(m) * 1.3, dy: bellFloat(m), dx: -bellSwing(m) * -124 }) },
+    { key: 'bellHand', x: 78, y: -70, move: (m) => bellHand(m, 1) },
+  ],
+  dummy: [
+    { key: 'dummyPost', x: 0, y: 0 },
+    { key: 'dummyBody', x: 0, y: -22, move: (m) => ({ rot: sin(m.t * 0.03) * 0.015 - m.hurt * 0.1 }) },
+  ],
+  heron: [
+    { key: 'heronTail', x: -14, y: -58, move: (m) => ({ rot: sin(m.t * 0.05) * 0.08 - m.hurt * 0.3 + (m.act === 'dive' ? swing(m, 0.4, -0.5) : 0) }) },
+    { key: 'heronWing', x: -8, y: -76, dark: true, move: (m) => ({ rot: heronWing(m, -1) }) },
+    { key: 'heronLeg', x: -7, y: -43, dark: true, move: (m) => heronLeg(m, 0) },
+    { key: 'heronLeg', x: 9, y: -43, move: (m) => heronLeg(m, 3.14) },
+    { key: 'heronBody', x: 0, y: -38, move: (m) => ({ sy: 1 + sin(m.t * 0.05) * 0.02, rot: heronLean(m) * 0.4, dy: -abs(step(m, 0)) * 3 }) },
+    { key: 'heronNeck', x: 7, y: -70, move: (m) => ({ rot: heronLean(m), dx: heronLunge(m) * 0.35, dy: -abs(step(m, 0)) * 3, sy: 1 + Math.max(0, heronLunge(m)) * 0.008 }) },
+    { key: 'heronHead', x: 13, y: -97, move: (m) => ({ rot: heronLean(m) * 0.25 + sin(m.t * 0.05 + 1) * 0.04 - m.hurt * 0.5, dx: heronLunge(m) + sin(m.t * 0.05) * 1.5, dy: abs(heronLunge(m)) * 0.3 + sin(m.t * 0.05 + 0.6) * 1.6 - abs(step(m, 0)) * 3 }) },
+    { key: 'heronWing', x: 5, y: -75, move: (m) => ({ rot: heronWing(m, 1) }) },
+  ],
+  puffer: [
+    { key: 'pufferTail', x: -24, y: -28, move: (m) => ({ rot: sin(m.t * 0.16) * 0.3 + m.hurt * 0.5, dx: -puff(m) * 26 }) },
+    { key: 'pufferFin', x: 3, y: -22, dark: true, move: (m) => ({ rot: -0.5 + sin(m.t * 0.22) * 0.4 }) },
+    { key: 'pufferTassel', x: 0, y: -5, move: (m) => ({ rot: sin(m.t * 0.09) * 0.22 - m.walk * 0.2 + m.hurt * 0.6, dy: puff(m) * 24 }) },
+    { key: 'pufferBody', x: 0, y: -28, move: (m) => ({ sx: 1 + puff(m) + sin(m.t * 0.07) * 0.02, sy: 1 + puff(m) * 0.92 - sin(m.t * 0.07) * 0.02 - (m.act === 'drip' ? swing(m, 0.16, -0.12) : 0), rot: -m.hurt * 0.4 }) },
+    { key: 'pufferFin', x: 0, y: -16, move: (m) => ({ rot: sin(m.t * 0.22 + 1) * 0.45, dx: -puff(m) * 14 }) },
+  ],
+  catfish: [
+    { key: 'fishArm', x: -36, y: -74, dark: true, move: (m) => ({ rot: fishArm(m, 0.12) }) },
+    { key: 'fishLeg', x: -17, y: -27, dark: true, move: (m) => ({ rot: m.air ? 0.4 : step(m, 0) * 0.3, dy: -Math.max(0, step(m, 1.6)) * 7 }) },
+    { key: 'fishLeg', x: 15, y: -27, move: (m) => ({ rot: m.air ? -0.4 : step(m, 3.14) * 0.3, dy: -Math.max(0, step(m, 4.7)) * 7 }) },
+    { key: 'fishBody', x: 0, y: -22, move: (m) => ({ sx: 1 + sin(m.t * 0.045) * 0.02, sy: 1 - sin(m.t * 0.045) * 0.02, rot: -m.hurt * 0.08 + (m.act === 'slam' ? swing(m, -0.14, 0.22) : m.act === 'hook' ? swing(m, -0.16, 0.14) : 0), dy: -abs(step(m, 0)) * 4 }) },
+    { key: 'fishHead', x: 14, y: -84, move: (m) => ({ rot: (m.dizzy ? sin(m.t * 0.11) * 0.3 : sin(m.t * 0.04) * 0.04) - m.hurt * 0.3, dy: sin(m.t * 0.045) * 1.6 - abs(step(m, 0)) * 4 + (m.act === 'slam' ? swing(m, -4, 12) : 0), dx: m.act === 'slam' || m.act === 'hook' ? swing(m, -7, 12) : 0 }) },
+    { key: 'anchor', x: 38, y: -72, move: heldAnchor },
+    { key: 'fishArm', x: 38, y: -72, flip: true, move: (m) => ({ rot: fishArm(m, -0.2) }) },
+  ],
+  lotus: [
+    { key: 'lotusLeaf', x: -12, y: -106, move: (m) => ({ rot: sin(m.t * 0.045) * 0.06 - m.hurt * 0.5 + (m.act === 'petal' ? swing(m, -0.25, 0.3) : 0), dy: lotusFloat(m) * 1.2 }) },
+    { key: 'lotusRobe', x: 0, y: -13, move: (m) => ({ rot: sin(m.t * 0.045 + 0.6) * 0.05 - m.hurt * 0.2 - m.walk * 0.1, sx: 1 + sin(m.t * 0.06) * 0.03, dy: lotusFloat(m) }) },
+    { key: 'lotusHead', x: 1, y: -56, move: (m) => ({ rot: sin(m.t * 0.045) * 0.05 - m.hurt * 0.4, dy: lotusFloat(m) * 1.1 + (m.act === 'bless' ? swing(m, 5, -4) : 0) }) },
+    { key: 'lotusLamp', x: 15, y: -40, move: (m) => ({ rot: sin(m.t * 0.05 + 1) * 0.08 + m.hurt * 0.6 + (m.act === 'bless' ? swing(m, -1.25, -0.7) : m.act === 'petal' ? swing(m, -0.8, 0.35) : 0), dy: lotusFloat(m) }) },
+  ],
+  clam: [
+    { key: 'clamFlesh', x: 0, y: -4, move: (m) => ({ sy: 0.72 + m.open * 0.4 }) },
+    { key: 'clamPearl', x: 24, y: -40, move: (m) => ({ dy: -m.open * 12 + sin(m.t * 0.06) * 2, sx: 0.5 + m.open * 0.55, sy: 0.5 + m.open * 0.55, rot: m.dizzy ? m.t * 0.12 : 0 }) },
+    { key: 'clamLid', x: -62, y: -36, move: (m) => ({ rot: -m.open * 0.62 - m.hurt * 0.04 + (m.act === 'gulp' && m.strike > 0 ? sin(m.t * 0.7) * 0.03 : 0) }) },
+    { key: 'clamBase', x: 0, y: -4 },
+  ],
+}
+
+/** 长喙前刺的位移，正数向前 */
+function heronLunge(m: Mood) {
+  if (m.act === 'peck') return swing(m, -20, 34)
+  return m.act === 'riposte' ? swing(m, -10, 40) : 0
+}
+const heronLean = (m: Mood) => (m.act === 'peck' || m.act === 'riposte' ? swing(m, -0.35, 0.75) : sin(m.t * 0.05) * 0.04 - m.hurt * 0.4)
+
+/** 平时一翼横在身前架招，扑击时双翼张开 */
+function heronWing(m: Mood, side: 1 | -1) {
+  if (m.dizzy) return side * 0.5 + sin(m.t * 0.1 + side) * 0.2
+  if (m.act === 'dive') return side === 1 ? swing(m, -2.3, 0.9) + (m.wind > 0 ? sin(m.t * 0.5) * 0.35 : 0) : swing(m, 2.3, 1.2) - (m.wind > 0 ? sin(m.t * 0.5) * 0.35 : 0)
+  if (m.act === 'riposte') return side === 1 ? swing(m, -1.5, 0.8) : swing(m, 0.2, 1.1)
+  if (m.act === 'peck') return side === 1 ? swing(m, -0.5, 0.9) : swing(m, 0.4, 1)
+  return (side === 1 ? -0.62 : 0.12) + sin(m.t * 0.05 + side) * 0.05 + m.hurt * 1.1 + (m.air ? 0.9 * side : 0)
+}
+
+function heronLeg(m: Mood, offset: number): Shift {
+  if (m.air) return { rot: 0.7 + sin(m.t * 0.2 + offset) * 0.15 }
+  return { rot: step(m, offset) * 0.45, dy: -Math.max(0, step(m, offset + 1.6)) * 7 }
+}
+
+/** 鼓气的幅度：自爆前越胀越大，还一抽一抽的 */
+const puff = (m: Mood) => (m.act === 'burst' ? m.wind * 0.55 + sin(m.t * (0.3 + m.wind * 0.7)) * 0.07 * m.wind : 0)
+
+function fishArm(m: Mood, rest: number) {
+  const idle = rest + sin(m.t * 0.045) * 0.05 + step(m, rest > 0 ? 3.14 : 0) * 0.25
+  if (m.act === 'slam') return idle + swing(m, -2.75, -0.55)
+  // 抛锚：先向后抡圆，再甩出去
+  if (m.act === 'hook') return rest < 0 ? (m.wind > 0 ? 2.5 * easeOut(m.wind) + sin(m.t * 0.6) * 0.25 : m.strike > 0 ? -1.5 : -1.5 * settle(m.rec)) : idle + swing(m, -0.4, 0.5)
+  if (m.dizzy) return idle + sin(m.t * 0.09 + rest * 9) * 0.25
+  return idle + m.hurt * 0.5 * Math.sign(rest) + (m.air ? Math.sign(rest) * 0.7 : 0)
+}
+
+/** 铁锚握在前手里，抛出去之后手上就空了 */
+function heldAnchor(m: Mood): Shift {
+  if (m.act === 'hook' && m.strike > 0) return { sx: 0, sy: 0 }
+  const a = fishArm(m, -0.2)
+  // 手握绳环，锚身向前拖着
+  const rot = a + 0.55
+  return { dx: -sin(a) * 52 + Math.cos(rot) * 38, dy: Math.cos(a) * 52 + sin(rot) * 38, rot }
+}
+
+const lotusFloat = (m: Mood) => -5 + sin(m.t * 0.06) * 4 + (m.dizzy ? 8 : 0)
+
+/** 老蜃的口张多大。合夹是先张后猛地夹拢 */
+function clamOpen(e: Enemy, m: Mood) {
+  if (m.dizzy || e.state !== 'idle') return 0.75 + sin(m.t * 0.1) * 0.1
+  const back = m.rec > 0 ? settle(m.rec) : 0
+  if (m.act === 'gulp') return m.wind > 0 ? clamp01((m.wind - 0.3) / 0.5) : m.strike > 0 ? 1 : back * 0.8
+  if (m.act === 'pearls') return m.wind > 0 ? clamp01((m.wind - 0.3) / 0.5) * 0.8 : m.strike > 0 ? 0.8 + sin(m.strike * 32) * 0.18 : back * 0.7
+  if (m.act === 'snap') return m.wind > 0 ? easeOut(m.wind) * 0.55 : m.strike > 0 ? 0 : back * 0.6
+  if (m.act === 'surge') return back * 0.6
+  if (m.act === 'summon') return m.wind > 0 ? m.wind * 0.6 : back * 0.6
+  return 0.03 + sin(m.t * 0.04) * 0.03
+}
+
+/** 哑钟平时离地漂浮，砸进地里和眩晕时落下来 */
+const bellFloat = (m: Mood) => (m.dizzy || (m.act === 'drop' && m.wind === 0) ? 14 * (m.rec > 0 ? settle(m.rec) : 1) : sin(m.t * 0.05) * 5)
+
+function bellSwing(m: Mood) {
+  if (m.act === 'toll') return m.wind > 0 ? -0.3 * easeOut(m.wind) : m.strike > 0 ? sin(m.strike * 19) * 0.3 * (1 - m.strike * 0.5) : 0
+  if (m.act === 'drop') return m.wind > 0 ? sin(m.t * 0.9) * 0.05 * m.wind : m.rec > 0 ? 0.14 * settle(m.rec) + sin(m.t * 0.5) * 0.03 : 0
+  return sin(m.t * 0.045) * 0.035 - m.hurt * 0.06
+}
+
+/** 双手独立悬浮：合掌时从两侧拍向身前，唤众时高举 */
+function bellHand(m: Mood, side: 1 | -1): Shift {
+  const idle = { dx: sin(m.t * 0.04 + side) * 4, dy: sin(m.t * 0.05 + side * 1.4) * 8 + (m.dizzy ? 50 : 0), rot: sin(m.t * 0.04) * 0.1 }
+  if (m.act === 'clap') {
+    const far = side === 1 ? swing(m, 66, 26) : swing(m, 60, 168)
+    return { dx: far, dy: swing(m, side === 1 ? -44 : -30, 12), rot: swing(m, -0.6 * side, 0.2 * side) }
+  }
+  if (m.act === 'summon') return { ...idle, dy: idle.dy + swing(m, -86, -60), rot: swing(m, 0.5 * side, 0.2 * side) }
+  if (m.act === 'drop') return { ...idle, dx: idle.dx - side * 22, dy: m.wind > 0 ? -30 * m.wind : 34 * (m.rec > 0 ? settle(m.rec) : 1) }
+  return idle
+}
+
+function bruteStep(m: Mood, offset: number) {
+  if (m.act === 'charge') return m.strike > 0 ? sin(m.t * 0.6 + offset) * 0.7 : m.wind > 0 ? Math.max(0, sin(m.t * 0.4 + offset)) * 0.35 : 0
+  return m.walk ? sin(m.t * 0.13 + offset) * 0.34 : 0
+}
+
+function bruteHead(m: Mood): Shift {
+  return {
+    dy: sin(m.t * 0.04) * 1.6 - abs(bruteStep(m, 0)) * 5 + (m.act === 'slam' || m.act === 'chop' ? swing(m, -4, 14) : m.act === 'punch' ? swing(m, 2, 4) : 0),
+    dx: m.act === 'slam' || m.act === 'chop' ? swing(m, -6, 16) : m.act === 'punch' ? swing(m, -10, 14) : 0,
+    rot: (m.dizzy ? sin(m.t * 0.11) * 0.35 : sin(m.t * 0.03) * 0.03) - m.hurt * 0.35,
+  }
+}
+
+/** 猴哥变的苔石魈：额头上多一道朱红束额，一眼能和真妖怪分开 */
+const bruteBand: Bone = { key: 'stoneBand', x: 12, y: -86, move: bruteHead }
+
+function bruteArm(m: Mood, rest: number) {
+  const idle = rest + sin(m.t * 0.04) * 0.04 + bruteStep(m, rest > 0 ? 3.14 : 0) * 0.7
+  if (m.act === 'slam') return idle + swing(m, -2.75, -0.55)
+  // 抡拳用前手从身后兜上来，劈拳用后手高举过头再砸下
+  if (m.act === 'punch') return idle + (rest < 0 ? swing(m, 1.25, -1.62) : swing(m, -0.5, 0.6))
+  if (m.act === 'chop') return idle + (rest > 0 ? swing(m, -2.9, -0.95) : swing(m, 0.3, 0.9))
+  if (m.act === 'charge') return idle + (m.strike > 0 ? 0.9 : m.wind * 0.5)
+  if (m.dizzy) return idle + sin(m.t * 0.09 + rest * 9) * 0.25
+  return idle - m.hurt * 0.5 * Math.sign(rest) * -1 + (m.air ? Math.sign(rest) * 0.7 : 0)
+}
+
+/** 整个身体的姿态 */
+function stance(kind: EnemyKind, m: Mood): Required<Shift> {
+  const out = { dx: 0, dy: 0, rot: 0, sx: 1, sy: 1 }
+  if (m.dizzy) out.rot = sin(m.t * 0.08) * 0.12
+  if (kind === 'shroom' && m.act === 'butt') {
+    if (m.wind > 0) Object.assign(out, { dx: -7 * m.wind, sx: 1 + 0.2 * m.wind, sy: 1 - 0.28 * m.wind, rot: -0.12 * m.wind })
+    else if (m.strike > 0) Object.assign(out, { rot: 0.95, sx: 0.92, sy: 1.12 })
+    else if (m.rec > 0) Object.assign(out, { rot: 0.7 * settle(m.rec) + sin(m.t * 0.35) * 0.12 * (1 - m.rec), sy: 1 - 0.16 * settle(m.rec) })
+  } else if (kind === 'jar') {
+    if (m.walk) Object.assign(out, { dy: -abs(sin(m.t * 0.2)) * 8, rot: m.walk * 0.09 })
+    if (m.strike > 0) out.rot = -0.16
+  } else if (kind === 'brute' && (m.act === 'punch' || m.act === 'chop')) {
+    out.dx = swing(m, -9, 14)
+  } else if (kind === 'brute' && m.act === 'charge') {
+    out.rot = m.wind > 0 ? -0.16 * m.wind : m.strike > 0 ? 0.3 : 0
+  } else if (kind === 'heron' && m.act === 'dive') {
+    // 头朝下扎下来，落地后长喙卡在地里挣扎
+    out.rot = m.wind > 0 ? 0.25 * m.wind : m.strike > 0 ? 1.35 : 1.35 * settle(m.rec) + sin(m.t * 0.5) * 0.05
+    if (m.rec > 0) out.dy = 10 * settle(m.rec)
+  } else if (kind === 'heron' && m.act === 'peck') {
+    out.dx = swing(m, -8, 6)
+  } else if (kind === 'puffer') {
+    out.rot = m.walk * 0.12
+  } else if (kind === 'clam') {
+    if (m.act === 'surge') out.dy = m.wind > 0 ? -34 * easeOut(m.wind) : 0
+    if (m.act === 'snap') out.dx = swing(m, -16, 26)
+    if (m.act === 'mirage') Object.assign(out, { sx: 1 + sin(m.t * 0.9) * 0.04, sy: 1 - m.wind * 0.12 })
+    if (m.walk) Object.assign(out, { rot: sin(m.t * 0.16) * 0.03, dy: -abs(sin(m.t * 0.16)) * 5 })
+  }
+  return out
+}
+
+const POP_FRAMES = 14
+
+/** 玩家变成的妖怪：出招进度由招式帧直接给，不看妖怪自己的招式表 */
+export interface Guise {
+  act: AttackId | GuiseAct | null
+  wind: number
+  strike: number
+  rec: number
+  /** 步子的快慢，跑起来要倒腾得更勤 */
+  pace: number
+}
+
+export class EnemyRig {
+  readonly root: Phaser.GameObjects.Container
+  private inner: Phaser.GameObjects.Container
+  private images: Phaser.GameObjects.Image[]
+  private mark: Phaser.GameObjects.Image
+  private stars: Phaser.GameObjects.Image[]
+  /** 莲灯婆给的灯罩 */
+  private shade: Phaser.GameObjects.Image
+  private bones: Bone[]
+  private base: number
+  private height: number
+  private width: number
+  private rot = 0
+  private flash = 0
+  private shake = 0
+  private hurt = 0
+  private squash = 0
+  private pop = POP_FRAMES
+  private time = Math.random() * 200
+  private mood: Mood = { t: 0, hurt: 0, air: false, walk: 0, act: null, wind: 0, strike: 0, rec: 0, dizzy: false, open: 0 }
+  /** 血条的延迟扣血部分 */
+  lagHp: number
+  guise: Guise | null = null
+
+  constructor(scene: Phaser.Scene, private kind: EnemyKind, mine = false) {
+    const { body, hp } = enemyDefs[kind]
+    this.height = body.h
+    this.width = body.w
+    this.lagHp = hp
+    this.bones = mine ? [...bones[kind].slice(0, -1), bruteBand, bones[kind].at(-1)!] : bones[kind]
+    this.images = this.bones.map((b) => makePart(scene, b.key))
+    this.base = this.images[0].scaleY
+    this.inner = scene.add.container(0, this.height / 2, this.images)
+    this.mark = makePart(scene, 'alertMark').setVisible(false)
+    this.stars = [0, 1, 2].map(() => scene.add.image(0, 0, 'star_04').setTint(0xffe14d).setBlendMode(Phaser.BlendModes.ADD).setVisible(false))
+    this.shade = makePart(scene, 'lampShade').setVisible(false)
+    this.root = scene.add.container(0, 0, [this.inner, this.shade, this.mark, ...this.stars])
+  }
+
+  /** 霸体挨打只闪一下，不后仰 */
+  hit(final: boolean, armored: boolean) {
+    this.flash = final ? 5 : 3
+    if (armored) return
+    this.hurt = 1
+    this.squash = final ? 0.26 : 0.14
+  }
+
+  respawn() {
+    this.pop = 0
+    this.rot = 0
+  }
+
+  tick(e: Enemy, slowed: boolean) {
+    if (this.flash > 0) this.flash--
+    this.lagHp = e.hp > this.lagHp ? e.hp : Math.max(e.hp, this.lagHp - Math.max(0.8, (this.lagHp - e.hp) * 0.07))
+    // 命中停顿时左右抖动，强调被打中
+    this.shake = e.hitstop > 0 && !this.guise ? (e.hitstop % 2 ? 1 : -1) * Math.min(5, 1.5 + e.hitstop * 0.4) : 0
+    if (e.state === 'dead') {
+      this.pop = Math.max(0, Math.min(this.pop, 8) - 1)
+      return
+    }
+    if (this.pop < POP_FRAMES) this.pop++
+    // 玩家变的妖怪要定格在拳头打实的那一刻，所以停顿时也得更新姿势
+    if (e.hitstop > 0 && !this.guise) return
+    this.squash *= 0.8
+    if (e.bound > 0) return
+    this.time += slowed ? 0.33 : e.hitstop > 0 ? 0 : (this.guise?.pace ?? 1)
+    this.hurt = e.state === 'idle' ? this.hurt * 0.85 : Math.max(0.55, this.hurt * 0.95)
+
+    const phase = attackPhase(e)
+    const { guise } = this
+    this.mood = {
+      t: this.time, hurt: this.hurt, air: !e.grounded, walk: Math.sign(e.walk) * e.facing, act: guise ? guise.act : e.act, dizzy: e.dizzy > 0 && e.state === 'idle',
+      wind: phase?.phase === 'windup' ? phase.k : 0,
+      strike: phase?.phase === 'active' ? phase.k : 0,
+      rec: phase?.phase === 'recovery' ? phase.k : 0,
+      open: this.mood.open,
+      ...(guise && { wind: guise.wind, strike: guise.strike, rec: guise.rec }),
+    }
+    // 合夹要一下子夹拢，其余时候平滑过渡
+    if (this.kind === 'clam') this.mood.open = lerp(this.mood.open, clamOpen(e, this.mood), e.act === 'snap' && this.mood.strike > 0 ? 0.8 : 0.22)
+
+    // 被打飞时向击退方向翻倒；自己跳起来扑人不算
+    const away = -e.facing
+    if (e.state === 'idle') this.rot += -this.rot * 0.25
+    else if (!e.grounded) this.rot += (away * (1.3 + Math.min(0.5, e.juggle * 0.08)) - this.rot) * 0.09
+    else if (e.state === 'down') this.rot += (away * (e.stun > 12 ? 1.45 : 0) - this.rot) * (e.stun > 12 ? 0.4 : 0.22)
+    else this.rot += (away * 0.24 - this.rot) * 0.5
+  }
+
+  draw(e: Enemy, x: number, y: number) {
+    const scale = this.pop / POP_FRAMES
+    this.root.setVisible(scale > 0.02)
+    if (scale <= 0.02) return
+    const m = this.mood
+    const pose = stance(this.kind, m)
+    // 倒地时身体中心随角度降低，保证始终贴着地面
+    const lift = lerp(this.height / 2, this.width * 0.42, Math.min(1, abs(sin(this.rot))))
+    const bounce = scale < 1 ? scale * (1 + sin(scale * Math.PI) * 0.35) : 1
+    const sy = bounce * (1 - this.squash) * pose.sy
+    this.root
+      .setPosition(x + this.shake + pose.dx * e.facing, y - (lift * sy - pose.dy) * e.size)
+      .setRotation(this.rot + pose.rot * e.facing)
+      .setScale(e.facing * bounce * (1 + this.squash) * pose.sx * e.size, sy * e.size)
+
+    // 起身无敌期间半透明闪烁
+    this.root.setAlpha(e.phantom ? 0.88 : e.safe > 0 && e.safe % 6 < 3 ? 0.5 : 1)
+    const bound = e.bound > 0
+    // 出手前越来越急促地泛红，提醒玩家躲避
+    const danger = !this.guise && m.wind > 0 && sin(this.time * (0.3 + m.wind * 0.9)) > 0.1
+    this.images.forEach((image, i) => {
+      const b = this.bones[i]
+      const s = b.move?.(m) ?? {}
+      image
+        .setPosition(b.x + (s.dx ?? 0), b.y + (s.dy ?? 0))
+        .setRotation(s.rot ?? 0)
+        .setScale((b.flip ? -1 : 1) * this.base * (s.sx ?? 1), this.base * (s.sy ?? 1))
+      if (this.flash > 0) image.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL)
+      // 幻身只比真身略冷一点，主要还是靠影子分辨
+      else if (e.phantom) image.setTint(0xe6c2dc).setTintMode(Phaser.TintModes.MULTIPLY)
+      else image.setTint(bound ? 0xffe3a0 : e.rage && !danger ? (b.dark ? 0xc08890 : 0xffc4b4) : danger ? (b.dark ? 0xd07a78 : 0xff9c8c) : b.dark ? 0xa49cc0 : 0xffffff).setTintMode(Phaser.TintModes.MULTIPLY)
+    })
+
+    this.shade.setVisible(e.shield > 0)
+    // 快碎的时候闪得更急
+    if (e.shield > 0) this.shade.setScale((this.base * Math.max(this.width, this.height) * 1.28) / 100).setRotation(this.time * 0.012).setAlpha(0.8 + sin(this.time * (e.shield < 35 ? 0.6 : 0.12)) * 0.2)
+    this.mark.setVisible(m.wind > 0 && !bound && !this.guise)
+    if (m.wind > 0) {
+      const pop = Math.min(1, m.wind * 5)
+      this.mark.setPosition(0, -this.height / 2 - 14).setScale(this.base * (1.6 - 0.6 * pop) * pop, this.base * (1.6 - 0.6 * pop) * pop)
+    }
+    this.stars.forEach((star, i) => {
+      star.setVisible(m.dizzy && !bound)
+      const a = this.time * 0.1 + (i * Math.PI * 2) / 3
+      star.setPosition(Math.cos(a) * this.width * 0.42, -this.height / 2 - 14 + sin(a) * 7).setScale((30 + sin(a) * 7) / 256)
+    })
+  }
+}

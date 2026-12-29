@@ -1,0 +1,167 @@
+.cave { display: grid; gap: 14px; padding-top: 22px; font-size: 18px; line-height: 1.65; }
+.cave p { margin: 0; }
+.cave-lead { font: 400 25px/1.4 var(--title); }
+.cave-rules { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.cave-rules li { padding-left: 16px; border-left: 4px solid rgb(43 32 24 / 45%); }
+.cave-rules b, .cave-mark b { color: var(--cinnabar); }
+.cave-mark { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 20px; padding: 9px 12px; background: rgb(92 58 24 / 13%); }
+.cave-mark b { margin-left: 4px; }
+.cave-prize { color: #7a3aa8; }
+.cave-doors { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.cave-doors small { margin-left: 12px; font-size: 15px; letter-spacing: 0; opacity: 0.85; }
+
+/* 手里的几道符 */
+.chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; margin: 0; padding: 0; list-style: none; font-size: 15px; }
+.chip { display: flex; align-items: center; gap: 6px; padding: 2px 9px 2px 3px; background: #e8bd58; color: #4a1a10; }
+.chip b { display: grid; place-items: center; width: 25px; height: 25px; border: 1.5px solid #a3261a; color: #a3261a; font: 400 18px/1 var(--title); }
+.chip-rare { background: #97261a; color: #fbe3ac; }
+.chip-rare b { border-color: #ffd98a; color: #ffd98a; }
+.chip small { opacity: 0.8; }
+
+/* ---- 三选一 ---- */
+.boon-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  grid-template-rows: auto auto auto auto;
+  align-content: center;
+  justify-items: center;
+  gap: clamp(8px, 2.2vh, 22px);
+  padding: 14px 20px;
+  overflow-y: auto;
+  background: radial-gradient(ellipse at 50% 45%, rgb(20 12 18 / 62%), rgb(8 5 10 / 90%));
+  color: #f3dcae;
+  font-family: var(--kai);
+  animation: veil 0.25s both;
+}
+
+.boon-veil header { text-align: center; }
+.boon-veil h2 { margin: 0; color: #ffe2a0; font: 400 clamp(30px, 6vh, 50px)/1.1 var(--title); letter-spacing: 0.3em; text-indent: 0.3em; }
+.boon-veil header p { margin: 4px 0 0; font-size: 18px; }
+.boon-veil .chips { max-width: 760px; }
+
+/* 三道符挂在一根横木上 */
+.talismans { position: relative; display: flex; justify-content: center; gap: clamp(14px, 3vw, 40px); padding: 38px 34px 0; }
+.talismans::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 15px;
+  background: linear-gradient(#2c140c, #a9603a 32%, #c98050 44%, #6b3219 74%, #26110a);
+  box-shadow: inset 12px 0 #d9a648, inset -12px 0 #d9a648, 0 5px 12px rgb(0 0 0 / 50%);
+}
+.boon-empty { margin: 40px 0; font-size: 22px; }
+
+.talisman {
+  position: relative;
+  width: clamp(168px, 21vw, 232px);
+  padding: 0 0 26px;
+  border: 0;
+  background: none;
+  color: #4a1a10;
+  font-family: var(--kai);
+  cursor: pointer;
+  transform-origin: 50% -30px;
+  animation: hang 0.62s calc(var(--i) * 90ms) cubic-bezier(0.2, 1.35, 0.4, 1) both;
+}
+
+/* 挂符的红绳 */
+.talisman::before { content: ""; position: absolute; left: calc(50% - 1.5px); bottom: calc(100% - 9px); width: 3px; height: 34px; background: linear-gradient(#7d2217, #d8402e); }
+
+.talisman-paper {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: clamp(276px, 46vh, 356px);
+  padding: 24px 22px 18px;
+  background: var(--fiber), linear-gradient(170deg, #f7d778, #e7b244 55%, #cf9330);
+  clip-path: polygon(0 1%, 12% 0, 31% 1.2%, 55% 0, 78% 1%, 100% 0, 99% 22%, 100% 47%, 98.6% 71%, 100% 99%, 82% 98.6%, 60% 100%, 37% 98.8%, 15% 100%, 0 98.6%, 1.2% 66%, 0 38%);
+  transition: transform 0.16s, filter 0.16s;
+}
+
+.talisman-frame { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; }
+.talisman-frame path { stroke: #b03020; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.talisman-frame path + path { stroke-width: 2; }
+
+.talisman-glyph { margin: clamp(6px, 1.6vh, 16px) 0 0; color: #a81f14; font: 400 clamp(84px, 16vh, 128px)/1 var(--title); }
+.talisman strong { font: 400 27px/1.2 var(--title); }
+.talisman-text { flex: 1; margin-top: 7px; font-size: 16.5px; line-height: 1.5; text-align: center; text-wrap: balance; }
+.talisman em { color: #8a3a20; font-size: 14px; font-style: normal; font-weight: 700; }
+.talisman > kbd { position: absolute; bottom: 0; left: 50%; transform: translateX(-50%); }
+
+.talisman-rare { color: #ffe9b8; }
+.talisman-rare .talisman-paper { background: var(--fiber), linear-gradient(170deg, #c23a26, #97261a 55%, #6d170f); }
+.talisman-rare .talisman-frame path { stroke: #ffd777; }
+.talisman-rare .talisman-glyph, .talisman-rare em { color: #ffd777; }
+
+.talisman.on .talisman-paper { transform: translateY(-9px) scale(1.045); filter: brightness(1.09) drop-shadow(0 0 16px rgb(255 196 80 / 75%)); }
+.talisman:focus-visible { outline: 2px dashed #ffd777; outline-offset: 6px; }
+
+/* 揭下来的那道从下往上烧尽，其余两道断线飘落 */
+.burning .talisman-paper { animation: burn 0.76s ease-in both; }
+.burning::before, .dropped::before { opacity: 0; transition: opacity 0.12s; }
+.talisman.dropped { animation: drop 0.6s ease-in both; }
+/* 沿着烧焦的边往上爬的火线 */
+.embers::before { content: ""; position: absolute; left: -3%; right: -3%; bottom: 26px; height: 46px; background: radial-gradient(ellipse at 50% 100%, #fff3b0, #ffb02c 34%, #ff5a10 62%, transparent 76%); filter: blur(3px); animation: flame 0.76s ease-in both; }
+.embers { position: absolute; inset: 0; pointer-events: none; }
+.embers i { position: absolute; left: calc(6% + var(--k) * 6.6%); bottom: 14%; width: 11px; height: 11px; background: #ffb53c; clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); animation: ember 0.7s calc(var(--k) * 23ms) ease-out both; }
+
+.boon-veil footer { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 34px; }
+.boon-side { padding: 5px 4px; border: 0; border-bottom: 2px solid transparent; background: none; color: #ffe2a0; font: 700 18px/1.4 var(--kai); cursor: pointer; }
+.boon-side kbd { margin-right: 9px; }
+.boon-side small { margin-left: 9px; color: #cbb690; font-size: 15px; font-weight: 400; }
+.boon-side:hover:not(:disabled) { border-color: #d9a648; }
+.boon-side:disabled { color: #857660; cursor: default; }
+.boon-side:disabled small { color: #857660; }
+.boon-side:focus-visible { outline: 2px dashed #ffd777; outline-offset: 4px; }
+.boon-done .talisman > kbd { opacity: 0; }
+.boon-done footer, .boon-done header { opacity: 0.25; transition: opacity 0.3s; }
+
+/* ---- 结算 ---- */
+.depth-seal {
+  display: flex;
+  align-items: baseline;
+  justify-self: center;
+  gap: 6px;
+  padding: 10px 22px 14px;
+  border: 5px solid #f6e3b8;
+  outline: 7px solid var(--cinnabar);
+  background: var(--cinnabar);
+  color: #fbeccb;
+  font: 400 34px/1 var(--title);
+  animation: grade 0.45s 0.45s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+.depth-seal b { font-size: 78px; font-weight: 400; }
+.depth-seal-lost { outline-color: #4d4a52; background: #4d4a52; }
+.leave-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; font-size: 17px; }
+.pause .chips { justify-content: flex-start; margin: 2px 0 4px; }
+
+@keyframes veil { from { opacity: 0; } }
+@keyframes hang { from { opacity: 0; transform: rotate(calc((var(--i) - 1) * -16deg - 9deg)) scaleY(0.3); } }
+@keyframes burn {
+  0% { clip-path: inset(0); filter: brightness(1.2); }
+  25% { filter: brightness(1.9) drop-shadow(0 10px 18px #ff7a1c); }
+  100% { clip-path: inset(0 0 100% 0); filter: brightness(2.6) sepia(1) saturate(4) drop-shadow(0 0 26px #ff5a10); transform: translateY(-26px); }
+}
+@keyframes flame { 0% { opacity: 0; } 14% { opacity: 1; transform: translateY(0); } 88% { opacity: 1; } 100% { opacity: 0; transform: translateY(calc(clamp(276px, 46vh, 356px) * -1)); } }
+@keyframes drop { to { opacity: 0; transform: translateY(42vh) rotate(calc((var(--i) - 1) * 16deg + 7deg)); } }
+@keyframes ember { 0% { opacity: 0; } 20% { opacity: 1; } 100% { opacity: 0; transform: translate(calc((var(--k) - 7) * 5px), -330px) rotate(220deg) scale(0.4); } }
+
+@media (max-width: 640px) {
+  .talismans { gap: 8px; }
+  .talisman { width: 31vw; }
+  .talisman-paper { padding: 18px 9px 12px; }
+  .talisman-glyph { font-size: 62px; }
+  .talisman strong { font-size: 20px; }
+  .talisman-text { font-size: 14px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .boon-veil, .talisman, .talisman.dropped, .depth-seal { animation: none; }
+  .burning .talisman-paper { animation: none; opacity: 0.3; }
+  .talisman.dropped { opacity: 0.3; }
+  .embers { display: none; }
+}

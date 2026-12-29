@@ -1,0 +1,449 @@
+import type { AttackId } from '../core/attacks'
+import type { MoveId } from '../core/moves'
+import type { SkillId } from '../core/skills'
+
+export type Ambience = 'rain' | 'falls' | 'cave' | null
+/** 环境噪声的音色：雨声偏高，瀑布偏低，洞里只剩一点风声 */
+const airTone = { rain: 1500, falls: 420, cave: 170 }
+
+/** 所有音效都用 WebAudio 实时合成，不依赖任何素材文件 */
+export class Sfx {
+  volume = 0.5
+  private ctx: AudioContext | null = null
+  private out: GainNode | null = null
+  private noise: AudioBuffer | null = null
+  private rainGain: GainNode | null = null
+  private rainFilter: BiquadFilterNode | null = null
+  private around: Ambience = null
+
+  /** 浏览器要求首次用户操作后才能发声 */
+  unlock() {
+    if (this.ctx) {
+      if (this.ctx.state === 'suspended') void this.ctx.resume()
+      return
+    }
+    const ctx = new AudioContext({ latencyHint: 'interactive' })
+    this.ctx = ctx
+    this.out = ctx.createGain()
+    const limiter = ctx.createDynamicsCompressor()
+    this.out.connect(limiter).connect(ctx.destination)
+    this.noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate)
+    const data = this.noise.getChannelData(0)
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
+    // 声音解锁之前就进了有环境声的场景，这时补上
+    this.ambience(this.around)
+  }
+
+  private burst(from: number, to: number, seconds: number, gain: number, type: BiquadFilterType = 'bandpass', q = 1.2) {
+    const { ctx, out, noise } = this
+    if (!ctx || !out || !noise) return
+    out.gain.value = this.volume
+    const t = ctx.currentTime
+    const src = ctx.createBufferSource()
+    src.buffer = noise
+    const filter = ctx.createBiquadFilter()
+    filter.type = type
+    filter.Q.value = q
+    filter.frequency.setValueAtTime(from, t)
+    filter.frequency.exponentialRampToValueAtTime(to, t + seconds)
+    const g = ctx.createGain()
+    g.gain.setValueAtTime(gain, t)
+    g.gain.exponentialRampToValueAtTime(0.001, t + seconds)
+    src.connect(filter).connect(g).connect(out)
+    src.start(t, Math.random() * 0.5, seconds)
+  }
+
+  private tone(from: number, to: number, seconds: number, gain: number, type: OscillatorType = 'sine', delay = 0) {
+    const { ctx, out } = this
+    if (!ctx || !out) return
+    out.gain.value = this.volume
+    const t = ctx.currentTime + delay
+    const osc = ctx.createOscillator()
+    osc.type = type
+    osc.frequency.setValueAtTime(from, t)
+    osc.frequency.exponentialRampToValueAtTime(to, t + seconds)
+    const g = ctx.createGain()
+    g.gain.setValueAtTime(gain, t)
+    g.gain.exponentialRampToValueAtTime(0.001, t + seconds)
+    osc.connect(g).connect(out)
+    osc.start(t)
+    osc.stop(t + seconds)
+  }
+
+  swing(move: MoveId) {
+    if (move === 'stoneRush') {
+      this.tone(70, 130, 0.5, 0.6, 'sawtooth')
+      this.burst(160, 700, 0.6, 0.6, 'lowpass')
+      return
+    }
+    if (move.startsWith('stone')) {
+      this.burst(240, 900, move === 'stone3' || move === 'stoneDrop' ? 0.32 : 0.2, 0.7, 'lowpass')
+      return
+    }
+    if (move === 'thrust') {
+      // 突刺：一声由低到高的破风，尾音是棍尖的铮鸣
+      this.burst(420, 3600, 0.24, 0.7)
+      this.tone(210, 90, 0.2, 0.35, 'sawtooth')
+      this.tone(1760, 2100, 0.2, 0.08, 'triangle', 0.07)
+      return
+    }
+    const heavy = move === 'light5' || move === 'launcher' || move === 'slam' || move === 'pillar'
+    this.burst(heavy ? 500 : 800, heavy ? 1900 : 2600, heavy ? 0.2 : 0.13, heavy ? 0.5 : 0.35)
+  }
+
+  hit(power: number) {
+    const heavy = power >= 5
+    this.tone(heavy ? 170 : 230, 48, heavy ? 0.24 : 0.13, heavy ? 1 : 0.75)
+    this.burst(3200, 700, heavy ? 0.12 : 0.07, heavy ? 0.9 : 0.65, 'lowpass')
+    // 铁棍的金属余音
+    this.tone(1240 + Math.random() * 160, 980, heavy ? 0.22 : 0.09, 0.09, 'triangle')
+  }
+
+  cast(skill: SkillId) {
+    if (skill === 'cloud') this.burst(400, 3200, 0.32, 0.6)
+    else if (skill === 'clones') [520, 660, 880].forEach((f, i) => this.tone(f, f * 1.5, 0.12, 0.2, 'triangle', i * 0.05))
+    else if (skill === 'bind') [392, 587, 784].forEach((f) => this.tone(f, f * 0.995, 0.9, 0.18))
+    else if (skill === 'pillar') this.tone(70, 260, 0.35, 0.6, 'sawtooth')
+  }
+
+  // ---- 第二关 ----
+
+  /** 环境声：一段循环的噪声 */
+  ambience(kind: Ambience) {
+    this.around = kind
+    const { ctx, out, noise } = this
+    if (!ctx || !out || !noise) return
+    if (this.rainFilter && kind) this.rainFilter.frequency.setTargetAtTime(airTone[kind], ctx.currentTime, 0.2)
+    if (!kind || this.rainGain) return
+    const src = ctx.createBufferSource()
+    src.buffer = noise
+    src.loop = true
+    const filter = ctx.createBiquadFilter()
+    this.rainFilter = filter
+    filter.type = 'bandpass'
+    filter.frequency.value = airTone[kind]
+    filter.Q.value = 0.35
+    this.rainGain = ctx.createGain()
+    this.rainGain.gain.value = 0
+    src.connect(filter).connect(this.rainGain).connect(out)
+    src.start()
+  }
+
+  /** 每帧调用：打开界面或暂停时把环境声压低 */
+  hush(quiet: boolean) {
+    const { ctx, out, rainGain } = this
+    if (!ctx || !out || !rainGain) return
+    out.gain.value = this.volume
+    rainGain.gain.setTargetAtTime(this.around ? (quiet ? 0.02 : 0.085) : 0, ctx.currentTime, 0.25)
+  }
+
+  // ---- 主页与锻造 ----
+
+  /** 远远传来的打铁声 */
+  clink(gain: number) {
+    this.tone(1680, 1420, 0.26, 0.14 * gain, 'triangle')
+    this.tone(2520, 2400, 0.14, 0.05 * gain)
+  }
+
+  sand() {
+    ;[1568, 2093, 2637].forEach((f, i) => this.tone(f, f * 1.02, 0.09, 0.05, 'triangle', i * 0.035))
+  }
+
+  /** 淬炼：烧红的铁件入水 */
+  quench() {
+    this.burst(6200, 1400, 0.75, 0.5, 'highpass', 0.6)
+    ;[660, 880].forEach((f, i) => this.tone(f, f * 1.01, 0.4, 0.1, 'triangle', 0.2 + i * 0.09))
+  }
+
+  /** 升品：三锤定音，随后琴音上行 */
+  ascend() {
+    ;[0, 0.2, 0.4].forEach((t) => this.tone(1240, 860, 0.24, 0.26, 'triangle', t))
+    ;[392, 523, 659, 784, 1047, 1319].forEach((f, i) => this.tone(f, f, 0.6, 0.16, 'triangle', 0.55 + i * 0.075))
+    this.bell(1.8, 0.2)
+  }
+
+  lock() {
+    this.tone(900, 620, 0.07, 0.16, 'square')
+  }
+
+  // ---- 七十二变 ----
+
+  /** 噗地一声变了样，跟着是石头落地的闷响 */
+  transform() {
+    ;[330, 494, 740].forEach((f, i) => this.tone(f, f * 2, 0.16, 0.2, 'triangle', i * 0.045))
+    this.burst(500, 3400, 0.3, 0.6)
+    this.tone(96, 30, 0.7, 0.9)
+    this.bell(1.3, 0.24)
+  }
+
+  revert() {
+    ;[880, 660, 494].forEach((f, i) => this.tone(f, f * 0.7, 0.14, 0.16, 'triangle', i * 0.04))
+    this.burst(2600, 500, 0.24, 0.45)
+  }
+
+  /** 沉重的脚步 */
+  tread(gain: number) {
+    this.tone(82, 38, 0.13, 0.34 * gain)
+    this.burst(340, 110, 0.08, 0.3 * gain, 'lowpass')
+  }
+
+  /** 打在石头皮囊上 */
+  stoneHit(heavy: boolean) {
+    this.tone(heavy ? 150 : 230, 70, 0.14, 0.5, 'square')
+    this.burst(heavy ? 1100 : 1900, 260, 0.12, 0.6)
+  }
+
+  // ---- 无底洞 ----
+
+  /** 洞里的滴水声，带一点回响 */
+  drip() {
+    const f = 900 + Math.random() * 500
+    ;[1, 0.4, 0.16].forEach((g, i) => this.tone(f, f * 1.7, 0.07, 0.07 * g, 'sine', i * 0.17))
+  }
+
+  descend() {
+    this.burst(2400, 160, 0.75, 0.6, 'bandpass', 0.8)
+    this.tone(520, 70, 0.7, 0.32, 'triangle')
+  }
+
+  climb() {
+    ;[392, 494, 587, 740, 880].forEach((f, i) => this.tone(f, f, 0.3, 0.15, 'triangle', i * 0.09))
+    this.burst(400, 1800, 0.6, 0.25)
+  }
+
+  /** 洞口塌开 */
+  collapse() {
+    this.burst(900, 70, 0.7, 0.9, 'lowpass')
+    this.tone(110, 34, 0.5, 0.7)
+  }
+
+  /** 摆出三道符，和揭下其中一道 */
+  offer() {
+    ;[523, 659, 880].forEach((f, i) => this.tone(f, f * 0.998, 0.5, 0.13, 'triangle', i * 0.13))
+    this.burst(3200, 1200, 0.16, 0.2)
+  }
+
+  boon(rare: boolean) {
+    this.burst(700, 4200, 0.4, 0.5)
+    ;(rare ? [294, 440, 587, 880, 1175, 1480] : [440, 659, 880]).forEach((f, i) => this.tone(f, f, 0.55, 0.16, 'triangle', 0.12 + i * 0.07))
+    if (rare) this.bell(1.7, 0.25)
+  }
+
+  gust(power: number) {
+    this.burst(300, 2200, 0.34, 0.5 * power)
+    this.tone(150, 60, 0.2, 0.5 * power)
+  }
+
+  sizzle() {
+    this.burst(4200, 2200, 0.08, 0.12, 'highpass')
+  }
+
+  reap() {
+    this.tone(1300, 240, 0.28, 0.2, 'triangle')
+    this.burst(2600, 400, 0.24, 0.35)
+  }
+
+  thunder() {
+    this.burst(5200, 500, 0.12, 1, 'lowpass')
+    this.burst(700, 50, 1.3, 1, 'lowpass')
+    this.tone(74, 28, 1.1, 0.8)
+  }
+
+  /** 雷要落下前的静电声 */
+  charge() {
+    this.tone(1900, 3100, 0.75, 0.05, 'sawtooth')
+    this.burst(6200, 7800, 0.7, 0.14)
+  }
+
+  /** 架住：竹笠和长喙的脆响，没有闷击声 */
+  block() {
+    this.tone(1900, 1500, 0.1, 0.2, 'triangle')
+    this.burst(4200, 2600, 0.06, 0.45)
+  }
+
+  shatter() {
+    ;[2600, 3300, 2100].forEach((f, i) => this.tone(f, f * 0.7, 0.16, 0.1, 'triangle', i * 0.03))
+    this.burst(5200, 1400, 0.2, 0.5)
+  }
+
+  blast() {
+    this.tone(150, 30, 0.45, 1)
+    this.burst(2600, 110, 0.42, 1, 'lowpass')
+  }
+
+  /** 铁链哗啦一声 */
+  hook() {
+    ;[0, 0.05, 0.1, 0.15].forEach((t, i) => this.tone(1500 - i * 130, 900, 0.07, 0.13, 'square', t))
+    this.burst(2600, 900, 0.22, 0.4)
+  }
+
+  tide() {
+    this.burst(300, 1500, 0.9, 0.7, 'lowpass')
+  }
+
+  /** 蜃景：一组飘忽上行的泛音 */
+  mirage() {
+    ;[330, 415, 554, 622, 830].forEach((f, i) => this.tone(f, f * 1.03, 1.1, 0.1, 'sine', i * 0.09))
+    this.burst(400, 1800, 1, 0.16)
+  }
+
+  /** 古钟声：几个不成整数倍的泛音叠在一起，衰减很长 */
+  bell(pitch = 1, gain = 0.5) {
+    ;[[110, 1], [223, 0.6], [331, 0.4], [467, 0.28], [652, 0.16]].forEach(([f, g]) => this.tone(f * pitch, f * pitch * 0.995, 1.9 - f / 700, gain * g))
+  }
+
+  // ---- 界面 ----
+
+  /** 展卷 */
+  page() {
+    this.burst(2600, 900, 0.22, 0.22, 'bandpass', 0.8)
+  }
+
+  /** 参悟：落印一声，随后琴音上行；破境时更长 */
+  insight(great: boolean) {
+    this.tone(150, 60, 0.16, 0.8)
+    this.burst(900, 200, 0.1, 0.5, 'lowpass')
+    const notes = great ? [294, 392, 440, 587, 659, 784, 1175] : [392, 587, 784]
+    notes.forEach((f, i) => this.tone(f, f * 0.998, 0.7, 0.18, 'triangle', 0.1 + i * 0.075))
+    if (great) this.bell(1.6, 0.25)
+  }
+
+  /** 散功：琴音下行 */
+  scatter() {
+    ;[784, 659, 587, 440, 392, 294].forEach((f, i) => this.tone(f, f * 0.97, 0.5, 0.15, 'triangle', i * 0.08))
+    this.burst(2200, 300, 0.7, 0.2)
+  }
+
+  drop(rarity: number) {
+    this.tone(1046, 1318, 0.2, 0.12, 'triangle')
+    if (rarity >= 2) [1318, 1568, 2093].forEach((f, i) => this.tone(f, f, 0.5, 0.12, 'triangle', 0.08 + i * 0.09))
+  }
+
+  loot() {
+    this.tone(660, 990, 0.1, 0.16, 'triangle')
+  }
+
+  equip() {
+    this.tone(1500, 1100, 0.12, 0.18, 'triangle')
+    this.burst(3000, 1200, 0.08, 0.35)
+  }
+
+  /** 锻打：两声铁锤 */
+  enhance() {
+    ;[0, 0.14].forEach((t) => this.tone(1240, 900, 0.22, 0.24, 'triangle', t))
+    this.burst(4000, 1500, 0.06, 0.6)
+  }
+
+  smelt() {
+    this.burst(500, 1600, 0.4, 0.4)
+    this.tone(200, 90, 0.35, 0.3)
+  }
+
+  heal() {
+    ;[587, 784, 988].forEach((f, i) => this.tone(f, f * 1.01, 0.2, 0.16, 'triangle', i * 0.06))
+  }
+
+  /** 过关小调，自己写的五声音阶短句 */
+  fanfare() {
+    ;[392, 440, 587, 659, 587, 784, 880].forEach((f, i) => this.tone(f, f, 0.34, 0.2, 'triangle', i * 0.13))
+  }
+
+  /** 出手预警：不同小怪音高不同，不看屏幕也能分辨 */
+  windup(attack: AttackId) {
+    if (attack === 'toll') this.bell(0.8, 0.3)
+    else if (attack === 'drop') this.tone(180, 520, 0.6, 0.25, 'triangle')
+    else if (attack === 'summon') this.bell(1.5, 0.22)
+    else if (attack === 'slam' || attack === 'charge') this.tone(90, 150, 0.4, 0.45, 'sawtooth')
+    else if (attack === 'snare') this.tone(220, 330, 0.45, 0.16, 'triangle')
+    else if (attack === 'orb' || attack === 'volley' || attack === 'petal' || attack === 'drip') this.tone(620, 980, 0.3, 0.1, 'triangle')
+    else if (attack === 'hook') this.tone(130, 210, 0.5, 0.35, 'sawtooth')
+    else if (attack === 'burst') [0, 0.32, 0.6, 0.84, 1.04, 1.2, 1.32].forEach((t) => this.tone(760, 900, 0.08, 0.13, 'square', t))
+    else if (attack === 'bless') [494, 587, 740].forEach((f, i) => this.tone(f, f * 1.01, 0.3, 0.09, 'sine', i * 0.12))
+    else if (attack === 'dive') this.tone(520, 1040, 0.4, 0.13, 'triangle')
+    else if (attack === 'gulp') this.burst(200, 900, 0.8, 0.6)
+    else if (attack === 'pearls' || attack === 'snap') this.tone(240, 380, 0.4, 0.22, 'triangle')
+    else if (attack === 'surge') this.tone(110, 60, 0.7, 0.4)
+    else if (attack === 'mirage') this.mirage()
+    else this.tone(420, 560, 0.12, 0.14, 'square')
+  }
+
+  shoot() {
+    this.burst(900, 300, 0.2, 0.35)
+    this.tone(700, 260, 0.2, 0.14, 'triangle')
+  }
+
+  reflect() {
+    this.tone(1500, 2100, 0.16, 0.26, 'triangle')
+    this.burst(3400, 1400, 0.1, 0.5)
+  }
+
+  roots() {
+    this.burst(700, 160, 0.26, 0.7, 'lowpass')
+    this.tone(160, 70, 0.22, 0.4, 'sawtooth')
+  }
+
+  hurt(damage: number) {
+    this.tone(damage > 14 ? 210 : 290, 90, 0.18, 0.6, 'square')
+    this.burst(1500, 260, 0.13, 0.7, 'lowpass')
+  }
+
+  dodge() {
+    this.burst(1300, 3000, 0.12, 0.3)
+  }
+
+  perfect() {
+    this.tone(1320, 1320, 0.5, 0.16, 'triangle')
+    this.tone(1980, 1960, 0.6, 0.1, 'sine', 0.05)
+    this.burst(4200, 500, 0.4, 0.3)
+  }
+
+  dizzy() {
+    ;[880, 740, 620].forEach((f, i) => this.tone(f, f * 1.12, 0.14, 0.12, 'triangle', i * 0.1))
+  }
+
+  down() {
+    this.tone(330, 60, 0.9, 0.5, 'triangle')
+  }
+
+  whirl() {
+    this.burst(600, 1700, 0.14, 0.32)
+  }
+
+  pillar() {
+    this.tone(95, 26, 0.8, 1)
+    this.burst(2400, 90, 0.7, 1, 'lowpass')
+    this.tone(620, 300, 0.7, 0.16, 'triangle')
+  }
+
+  pop() {
+    this.tone(300, 900, 0.08, 0.2, 'triangle')
+  }
+
+  kill() {
+    this.burst(1800, 300, 0.22, 0.6)
+    this.tone(660, 1320, 0.16, 0.14, 'triangle', 0.06)
+  }
+
+  levelUp() {
+    ;[523, 659, 784, 1047].forEach((f, i) => this.tone(f, f, 0.32, 0.2, 'triangle', i * 0.08))
+  }
+
+  deny() {
+    this.tone(180, 130, 0.09, 0.2, 'square')
+  }
+
+  jump(air: boolean) {
+    this.tone(air ? 360 : 240, air ? 720 : 460, 0.11, 0.2, 'triangle')
+    if (air) this.burst(900, 2400, 0.16, 0.2)
+  }
+
+  land(speed: number) {
+    this.tone(120, 50, 0.09, Math.min(0.5, speed * 0.035))
+    this.burst(700, 200, 0.07, 0.18, 'lowpass')
+  }
+
+  slam() {
+    this.tone(130, 32, 0.4, 1)
+    this.burst(1500, 120, 0.32, 0.9, 'lowpass')
+  }
+}

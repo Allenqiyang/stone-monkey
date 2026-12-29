@@ -1,0 +1,222 @@
+import type { Spawn } from './enemies'
+
+/** 单向平台：可以从下方跳上来，按住下再跳可以落下去 */
+export interface Platform {
+  x: number
+  y: number
+  w: number
+}
+
+export interface Section {
+  title: string
+  tip: string
+  /** 开战后镜头和活动范围锁定在这一段 */
+  left: number
+  right: number
+  waves: Spawn[][]
+  boss?: boolean
+  /** 雷雨：每隔多少帧落一道雷 */
+  storm?: number
+  /** 落的不是雷，是洞顶的钟乳石 */
+  rocks?: boolean
+}
+
+/** 评价标准：甲和乙各自允许受到的伤害，以及甲的限时（帧） */
+export interface Par {
+  hurt: [number, number]
+  frames: number
+}
+
+export type Grade = '甲' | '乙' | '丙'
+
+export type StationId = 'cave' | 'chest' | 'stone' | 'forge' | 'bell' | 'pond' | 'gate' | 'rope' | 'hole'
+
+/** 可以打交道的地方：主页里的陈设，还有无底洞的绳子和洞口 */
+export interface Station {
+  id: StationId
+  x: number
+  name: string
+  /** 走近后提示能做什么 */
+  prompt: string
+  /** 打通哪一关之后才会摆出来，以及在那之前的说法 */
+  needs?: 'cloud' | 'ferry'
+  vacant?: { name: string; prompt: string }
+}
+
+export interface StageDef {
+  id: 'home' | 'dojo' | 'cloud' | 'ferry' | 'abyss'
+  name: string
+  /** 无底洞的第几层 */
+  depth?: number
+  /** 建议等级，只作提示，不做限制 */
+  advice?: number
+  /** 小怪体力和伤害的倍率 */
+  power?: { hp: number; damage: number }
+  /** 福缘：越高越容易掉好品质 */
+  fortune?: number
+  par?: Par
+  /** 通关按评价给的灵砂 */
+  reward?: Record<Grade, number>
+  stations?: Station[]
+  width: number
+  start: number
+  steles: number[]
+  platforms: Platform[]
+  /** 练武场常驻的小怪，会不断重生 */
+  spawns: Spawn[]
+  sections: Section[]
+}
+
+/** 主页。不打怪，只留一个木桩试手感；两位 Boss 打赢后会请回来做客 */
+export const home: StageDef = {
+  id: 'home', name: '听瀑崖', width: 2300, start: 1130,
+  steles: [],
+  platforms: [{ x: 470, y: -104, w: 150 }],
+  spawns: [{ kind: 'dummy', x: 290 }],
+  sections: [],
+  stations: [
+    { id: 'cave', x: 132, name: '无底洞', prompt: '往下走走' },
+    { id: 'chest', x: 700, name: '衣箱', prompt: '翻看行囊' },
+    { id: 'stone', x: 960, name: '仙石', prompt: '打坐参悟' },
+    { id: 'forge', x: 1300, name: '瓮爷的炉子', prompt: '锻造装备' },
+    { id: 'bell', x: 1650, name: '哑钟', prompt: '敲一下', needs: 'cloud', vacant: { name: '空钟架', prompt: '打赢哑钟，请它来做客' } },
+    { id: 'pond', x: 1870, name: '老蜃的池子', prompt: '逗逗老蜃', needs: 'ferry', vacant: { name: '空池子', prompt: '打赢老蜃，请它来做客' } },
+    { id: 'gate', x: 2110, name: '山门', prompt: '出行' },
+  ],
+}
+/** 离主页里的东西多近才能打交道 */
+export const STATION_REACH = 84
+
+export const dojo: StageDef = {
+  id: 'dojo', name: '练武场', width: 4900, start: 820,
+  steles: [2370],
+  platforms: [],
+  spawns: [
+    { kind: 'dummy', x: 1010 },
+    { kind: 'shroom', x: 1430 }, { kind: 'shroom', x: 1510 },
+    { kind: 'jar', x: 1800 },
+    { kind: 'vine', x: 2130 }, { kind: 'shroom', x: 2220 },
+    { kind: 'brute', x: 2620 }, { kind: 'jar', x: 2860 },
+    { kind: 'shroom', x: 330 }, { kind: 'vine', x: 160 },
+    { kind: 'heron', x: 3260 }, { kind: 'puffer', x: 3620 }, { kind: 'puffer', x: 3740 },
+    { kind: 'lotus', x: 4140 }, { kind: 'shroom', x: 4020 }, { kind: 'catfish', x: 4640 },
+  ],
+  sections: [],
+}
+
+/** 第一关。每一段主打一种敌人，先单独教会，再混编考验 */
+export const cloudTerrace: StageDef = {
+  id: 'cloud', name: '夜渡云台', width: 7000, start: 160,
+  reward: { 甲: 40, 乙: 25, 丙: 15 },
+  steles: [4830],
+  platforms: [
+    { x: 760, y: -112, w: 190 },
+    { x: 1440, y: -100, w: 150 },
+    { x: 1960, y: -118, w: 200 }, { x: 2360, y: -118, w: 210 },
+    { x: 2750, y: -104, w: 150 },
+    { x: 3260, y: -124, w: 190 }, { x: 3600, y: -124, w: 190 },
+    { x: 4120, y: -100, w: 140 },
+  ],
+  spawns: [],
+  sections: [
+    {
+      title: '菇林小径', tip: '菇伞童扑空会踉跄，按空格闪开再反击', left: 420, right: 1330,
+      waves: [
+        [{ kind: 'shroom', x: 1060 }, { kind: 'shroom', x: 1180 }],
+        [{ kind: 'shroom', x: 1120 }, { kind: 'shroom', x: 1220 }, { kind: 'shroom', x: 500 }],
+      ],
+    },
+    {
+      title: '废窑', tip: '挥棍能把鬼火打回去，也可以跳上高台近身', left: 1720, right: 2680,
+      waves: [
+        [{ kind: 'jar', x: 2450, y: -118 }, { kind: 'shroom', x: 2300 }],
+        [{ kind: 'jar', x: 2460, y: -118 }, { kind: 'jar', x: 1990, y: -118 }, { kind: 'shroom', x: 2560 }],
+      ],
+    },
+    {
+      title: '缠藤谷', tip: '地上红圈锁定时起跳，被缠住就连按左右', left: 3000, right: 4000,
+      waves: [
+        [{ kind: 'vine', x: 3760 }, { kind: 'shroom', x: 3560 }],
+        [{ kind: 'vine', x: 3860 }, { kind: 'vine', x: 3080 }, { kind: 'shroom', x: 3640 }, { kind: 'shroom', x: 3720 }],
+      ],
+    },
+    {
+      title: '断碑坡', tip: '站在石碑另一侧，引苔石魈一头撞上去', left: 4360, right: 5380,
+      waves: [
+        [{ kind: 'brute', x: 5180 }],
+        [{ kind: 'brute', x: 5240 }, { kind: 'jar', x: 5020 }],
+      ],
+    },
+    {
+      title: '观星台', tip: '哑钟砸地后会露出裂口，趁机猛攻', left: 5860, right: 6880, boss: true,
+      waves: [[{ kind: 'bell', x: 6560 }]],
+    },
+  ],
+}
+
+/** 第二关。敌人更硬、更疼，掉落也更好。照旧先单独教会，再混编考验 */
+export const sunkenFerry: StageDef = {
+  id: 'ferry', name: '沉灯古渡', width: 7500, start: 160,
+  advice: 6, power: { hp: 1.5, damage: 1.4 }, fortune: 0.5,
+  par: { hurt: [190, 460], frames: 60 * 480 },
+  reward: { 甲: 90, 乙: 60, 丙: 40 },
+  steles: [],
+  platforms: [
+    { x: 700, y: -108, w: 180 },
+    { x: 1960, y: -112, w: 200 }, { x: 2380, y: -112, w: 200 },
+    { x: 3400, y: -116, w: 180 }, { x: 3860, y: -116, w: 180 },
+    { x: 4860, y: -112, w: 190 }, { x: 5230, y: -112, w: 190 },
+  ],
+  spawns: [],
+  sections: [
+    {
+      title: '雨巷渡口', tip: '蓑衣鹭会架住轻击，用技能或下砸破招，也可以绕背', left: 420, right: 1420,
+      waves: [
+        [{ kind: 'heron', x: 1160 }],
+        [{ kind: 'heron', x: 1240 }, { kind: 'shroom', x: 1100 }, { kind: 'shroom', x: 520 }],
+        [{ kind: 'heron', x: 1260 }, { kind: 'heron', x: 520 }],
+      ],
+    },
+    {
+      title: '浮灯河湾', tip: '鼓灯鲀最后一击会被打飞炸开，朝着它的同伙打', left: 1780, right: 2780,
+      waves: [
+        [{ kind: 'puffer', x: 2480 }, { kind: 'puffer', x: 2600 }],
+        [{ kind: 'puffer', x: 2420 }, { kind: 'puffer', x: 2620 }, { kind: 'shroom', x: 2520 }, { kind: 'shroom', x: 1880 }],
+        [{ kind: 'puffer', x: 1900 }, { kind: 'puffer', x: 2560 }, { kind: 'jar', x: 2480, y: -112 }, { kind: 'heron', x: 2660 }],
+      ],
+    },
+    {
+      title: '沉船滩', tip: '看准锚头挥棍打回去；雷光落点会锁定，引它去劈小怪', left: 3140, right: 4220, storm: 400,
+      waves: [
+        [{ kind: 'catfish', x: 3980 }],
+        [{ kind: 'catfish', x: 4080 }, { kind: 'puffer', x: 3300 }, { kind: 'puffer', x: 3900 }],
+      ],
+    },
+    {
+      title: '莲灯水榭', tip: '先打撑灯的莲灯婆，她一倒，同伙的灯罩全碎', left: 4580, right: 5640,
+      waves: [
+        [{ kind: 'lotus', x: 5440 }, { kind: 'heron', x: 5200 }],
+        [{ kind: 'lotus', x: 5480 }, { kind: 'brute', x: 5260 }],
+        [{ kind: 'lotus', x: 5500 }, { kind: 'catfish', x: 5320 }, { kind: 'puffer', x: 4720 }],
+      ],
+    },
+    {
+      title: '蜃气楼台', tip: '老蜃合壳时很硬，等它张口再猛攻；落雷能把壳劈开', left: 6160, right: 7240, boss: true, storm: 540,
+      waves: [[{ kind: 'clam', x: 6940 }]],
+    },
+  ],
+}
+
+export const stages = { home, dojo, cloud: cloudTerrace, ferry: sunkenFerry }
+export type StageId = keyof typeof stages
+/** 闯关的先后顺序 */
+export const journey = ['cloud', 'ferry'] as const satisfies readonly StageId[]
+export type LevelId = (typeof journey)[number]
+
+const usualPar: Par = { hurt: [120, 320], frames: 60 * 300 }
+
+/** 评价看三件事：用时、受伤、倒下次数 */
+export function gradeRun(run: { frames: number; damageTaken: number; deaths: number }, par = usualPar): Grade {
+  if (run.deaths === 0 && run.damageTaken <= par.hurt[0] && run.frames <= par.frames) return '甲'
+  return run.deaths <= 1 && run.damageTaken <= par.hurt[1] ? '乙' : '丙'
+}

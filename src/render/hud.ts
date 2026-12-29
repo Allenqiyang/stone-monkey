@@ -1,0 +1,394 @@
+import type Phaser from 'phaser'
+import { totalFrames, type MoveId } from '../core/moves'
+import { MAX_FURY, MAX_MP, skillIds, skills, upgradeBlock, xpToNext, type SkillId } from '../core/skills'
+import { affixDefs, omenDefs } from '../core/abyss'
+import { isShut } from '../core/ai'
+import { boonDefs, type BoonId } from '../core/boons'
+import { FORM_FURY, formDefs } from '../core/forms'
+import { enemyDefs } from '../core/enemies'
+import type { DenyReason, World } from '../core/world'
+import { makePart, PART_SCALE } from './art'
+import { VIEW_H, VIEW_W } from './background'
+import type { G } from './draw'
+
+export const FONT = '"Kaiti SC", STKaiti, KaiTi, "Songti SC", SimSun, serif'
+
+export function label(scene: Phaser.Scene, x: number, y: number, size: number, color: string, resolution: number) {
+  return scene.add.text(x, y, '', {
+    fontFamily: FONT, fontSize: `${size}px`, fontStyle: 'bold', color, stroke: '#2a1f2c', strokeThickness: size > 20 ? 6 : 3,
+  }).setResolution(resolution)
+}
+
+const denyText: Record<DenyReason, string> = { mp: '灵力不足', fury: '怒气未满', cooldown: '还在冷却', locked: '尚未参悟，按 C 翻看本事' }
+
+// 按键盘位置从左到右排列
+const slots: SkillId[] = ['launcher', 'whirl', 'clones', 'bind', 'cloud', 'pillar']
+const SLOT = 46
+const slotX = (i: number) => VIEW_W - 24 - (slots.length - i - 0.5) * (SLOT + 6)
+const SLOT_Y = VIEW_H - 40
+/** 变身的位置，与技能隔开一点 */
+const FORM_X = slotX(0) - SLOT - 20
+
+export class Hud {
+  private g: G
+  private over: G
+  private icons = {} as Record<SkillId, Phaser.GameObjects.Image>
+  private cooldowns = {} as Record<SkillId, Phaser.GameObjects.Text>
+  private level: Phaser.GameObjects.Text
+  private hint: Phaser.GameObjects.Text
+  private message: Phaser.GameObjects.Text
+  private combo: Phaser.GameObjects.Text
+  private comboSub: Phaser.GameObjects.Text
+  private moveText: Phaser.GameObjects.Text
+  private paused: Phaser.GameObjects.Text
+  private messageLife = 0
+  private comboPop = 0
+  private flashes = {} as Record<SkillId, number>
+  private lastMove: MoveId = 'light1'
+  private lastFrame = 0
+  private time = 0
+  private lagHp = 0
+  private title: Phaser.GameObjects.Text
+  private tip: Phaser.GameObjects.Text
+  private go: Phaser.GameObjects.Text
+  private bossName: Phaser.GameObjects.Text
+  private bannerLife = 0
+  /** 灵砂数目。刚得到时放大跳一下 */
+  private sand: Phaser.GameObjects.Text
+  private sandIcon: Phaser.GameObjects.Image
+  private sandPop = 0
+  /** 无底洞：层数，以及这一趟拿到的机缘 */
+  private depth: Phaser.GameObjects.Text
+  private chips: Phaser.GameObjects.Text[] = []
+  /** 七十二变的图标，以及变身后换上的头像 */
+  private formIcon: Phaser.GameObjects.Image
+  private formTime: Phaser.GameObjects.Text
+  private portrait: Phaser.GameObjects.Image
+  private skinFace: Phaser.GameObjects.Image
+  private skinBand: Phaser.GameObjects.Image
+  private formFlash = 0
+  private freshChip: { id: BoonId; life: number } | null = null
+  /** 还没看过的新装备数量 */
+  fresh = 0
+  private bossLag = 0
+
+  constructor(private scene: Phaser.Scene, private root: Phaser.GameObjects.Container, private resolution: number) {
+    const text = (x: number, y: number, size: number, color: string) => label(scene, x, y, size, color, resolution)
+    this.g = scene.add.graphics()
+    this.over = scene.add.graphics()
+    root.add(this.g)
+    this.portrait = makePart(scene, 'head').setPosition(42, 64).setScale(PART_SCALE * 1.15)
+    this.skinFace = makePart(scene, 'bruteHead').setPosition(41, 54).setScale(PART_SCALE * 0.94).setVisible(false)
+    const band = makePart(scene, 'stoneBand').setPosition(41, 54).setScale(PART_SCALE * 0.94)
+    this.skinBand = band.setVisible(false)
+    this.formIcon = makePart(scene, 'icon-shift').setPosition(FORM_X, SLOT_Y).setScale((PART_SCALE * SLOT) / 40)
+    root.add([this.portrait, this.skinFace, band, this.formIcon])
+    slots.forEach((id, i) => {
+      this.icons[id] = makePart(scene, `icon-${id}`).setPosition(slotX(i), SLOT_Y).setScale((PART_SCALE * SLOT) / 40)
+      this.flashes[id] = 0
+      root.add(this.icons[id])
+    })
+    root.add(this.over)
+    slots.forEach((id, i) => {
+      const key = text(slotX(i) - SLOT / 2 + 3, SLOT_Y + SLOT / 2 + 2, 12, '#ffe9b8').setOrigin(0, 1).setText(skills[id].key)
+      this.cooldowns[id] = text(slotX(i), SLOT_Y, 16, '#ffffff').setOrigin(0.5)
+      root.add([key, this.cooldowns[id]])
+    })
+    this.formTime = text(FORM_X, SLOT_Y, 16, '#ffffff').setOrigin(0.5)
+    root.add([text(FORM_X - SLOT / 2 + 3, SLOT_Y + SLOT / 2 + 2, 12, '#ffe9b8').setOrigin(0, 1).setText('Q'), this.formTime])
+    this.level = text(80, 14, 14, '#ffe9b8')
+    this.hint = text(VIEW_W - 24, SLOT_Y - 48, 14, '#ffe14d').setOrigin(1, 0.5)
+    this.message = text(VIEW_W / 2, 290, 20, '#ffd0b0').setOrigin(0.5)
+    this.combo = text(VIEW_W - 36, 70, 46, '#ffd66b').setOrigin(1, 0.5)
+    this.comboSub = text(VIEW_W - 36, 106, 16, '#fff2d8').setOrigin(1, 0.5)
+    this.moveText = text(24, VIEW_H - 62, 14, '#f4ead8')
+    this.paused = text(VIEW_W / 2, 66, 18, '#ffffff').setOrigin(0.5).setText('已暂停，按 3 前进一帧')
+    this.title = text(VIEW_W / 2, 200, 44, '#ffe9b8').setOrigin(0.5)
+    this.tip = text(VIEW_W / 2, 244, 17, '#fff6e2').setOrigin(0.5)
+    this.go = text(VIEW_W - 40, 240, 26, '#ffe14d').setOrigin(1, 0.5).setText('前进  ▶')
+    this.depth = text(VIEW_W / 2, 24, 21, '#ffe9b8').setOrigin(0.5)
+    this.bossName = text(VIEW_W / 2, 112, 18, '#ffe9b8').setOrigin(0.5)
+    this.sandIcon = makePart(scene, 'sandPile').setPosition(92, 107)
+    this.sand = text(112, 107, 16, '#ecd0ff').setOrigin(0, 0.5)
+    root.add([this.sandIcon, this.sand])
+    root.add([this.depth, this.title, this.tip, this.go, this.bossName, this.level, this.hint, this.message, this.combo, this.comboSub, this.moveText, this.paused])
+  }
+
+  hit() {
+    this.comboPop = 8
+  }
+
+  gainSand() {
+    this.sandPop = 14
+  }
+
+  /** 进入新段落时的横幅：段名加一句打法提示 */
+  banner(title: string, tip: string) {
+    this.title.setText(title)
+    this.tip.setText(tip)
+    this.bannerLife = 200
+  }
+
+  /** 提前收起横幅，给别的提示让位 */
+  dismiss() {
+    this.bannerLife = Math.min(this.bannerLife, 12)
+  }
+
+  denyForm() {
+    this.formFlash = 14
+  }
+
+  deny(skill: SkillId, reason: DenyReason) {
+    this.flashes[skill] = 14
+    this.say(denyText[reason], '#ffb9a0')
+  }
+
+  say(text: string, color = '#ffe9a0', life = 70) {
+    this.message.setText(text).setColor(color)
+    this.messageLife = life
+  }
+
+  /** 新得一道机缘，对应的小符亮一下 */
+  gainBoon(id: BoonId) {
+    this.freshChip = { id, life: 50 }
+  }
+
+  tick(world: World) {
+    this.time++
+    const { hp } = world.player
+    this.lagHp = hp >= this.lagHp ? hp : Math.max(hp, this.lagHp - Math.max(0.5, (this.lagHp - hp) * 0.06))
+    if (this.comboPop > 0) this.comboPop--
+    if (this.formFlash > 0) this.formFlash--
+    if (this.sandPop > 0) this.sandPop--
+    if (this.messageLife > 0) this.messageLife--
+    if (this.bannerLife > 0) this.bannerLife--
+    if (this.freshChip && --this.freshChip.life <= 0) this.freshChip = null
+    // 登场时血条从空涨满，之后延迟扣血
+    const { boss } = world
+    const life = boss ? Math.max(0, boss.hp) : 0
+    if (!boss) this.bossLag = 0
+    else if (this.bossLag < life) this.bossLag = Math.min(life, this.bossLag + boss.maxHp / 70)
+    else this.bossLag = Math.max(life, this.bossLag - Math.max(2, (this.bossLag - life) * 0.05))
+    for (const id of skillIds) if (this.flashes[id] > 0) this.flashes[id]--
+    const p = world.player
+    if (p.move) {
+      this.lastMove = p.move
+      this.lastFrame = p.moveFrame
+    }
+  }
+
+  draw(world: World, view: { showFrames: boolean; paused: boolean }) {
+    const g = this.g
+    const { hero, combo } = world
+    g.clear()
+    this.over.clear()
+
+    // 头像与资源条
+    g.fillStyle(0x1b1526, 0.8).fillCircle(42, 42, 31)
+    g.lineStyle(3, 0xf3cf7a, 1).strokeCircle(42, 42, 31)
+    const life = world.maxHp
+    const low = world.player.hp / life < 0.3
+    this.bar(80, 35, 220, 14, this.lagHp / life, 0xffe2b0, 0xffe2b0)
+    g.fillStyle(low && this.time % 24 < 12 ? 0xff7a5a : 0xe23b2e, 1).fillRect(80, 35, 220 * Math.max(0, world.player.hp / life), 14)
+    g.fillStyle(0xffb09a, 0.5).fillRect(80, 35, 220 * Math.max(0, world.player.hp / life), 4)
+    this.bar(80, 55, 180, 10, hero.mp / MAX_MP, 0x3fa9f5, 0x9fe0ff)
+    const full = hero.fury >= MAX_FURY
+    this.bar(80, 70, 160, 8, hero.fury / MAX_FURY, full && this.time % 20 < 10 ? 0xffe14d : 0xf0622d, 0xffc27a)
+    this.bar(80, 83, 140, 4, hero.xp / xpToNext(hero.level), 0x7be08a, 0xd0ffd8)
+    this.level.setText(`石猴  ${hero.level} 级　　体力 ${Math.ceil(world.player.hp)} / ${life}`)
+    this.drawForm(world)
+
+    this.sand.setText(world.dive ? `此行 ${world.dive.haul}` : `灵砂 ${world.bag.sand}`).setScale(1 + this.sandPop * 0.02)
+    this.sandIcon.setScale(PART_SCALE * (0.62 + this.sandPop * 0.018))
+
+    slots.forEach((id, i) => this.slot(world, id, slotX(i)))
+    const upgradable = skillIds.some((id) => !upgradeBlock(hero, id))
+    const news = [upgradable && `余 ${hero.points} 点未悟，按 C`, this.fresh > 0 && `新得 ${this.fresh} 件装备，按 B`].filter(Boolean)
+    this.hint.setVisible(news.length > 0).setText(news.join('　')).setAlpha(0.7 + Math.sin(this.time * 0.1) * 0.3)
+    // 石魈个头高，提示往上挪一截，免得压在头上
+    this.message.setY(world.form ? 226 : 290).setVisible(this.messageLife > 0).setAlpha(Math.min(1, this.messageLife / 20))
+
+    const show = combo.hits > 1
+    this.combo.setVisible(show)
+    this.comboSub.setVisible(show)
+    if (show) {
+      const alpha = Math.min(1, combo.linger / 20)
+      this.combo.setText(`${combo.hits} 连击`).setScale(1 + this.comboPop * 0.05).setAlpha(alpha)
+      this.combo.setColor(combo.hits >= 30 ? '#ff7a4a' : combo.hits >= 15 ? '#ffa64d' : '#ffd66b')
+      this.comboSub.setText(`累计伤害 ${combo.damage}`).setAlpha(alpha)
+    }
+
+    this.drawRun(world)
+    this.paused.setVisible(view.paused)
+    this.moveText.setVisible(view.showFrames)
+    if (view.showFrames) this.frameBar(world)
+  }
+
+  private drawRun(world: World) {
+    const g = this.g
+    const { run, stage } = world
+    const show = this.bannerLife > 0
+    const fade = Math.min(1, this.bannerLife / 24, (200 - this.bannerLife) / 12 + 0.05)
+    this.title.setVisible(show).setAlpha(fade)
+    this.tip.setVisible(show).setAlpha(fade)
+    if (show) g.fillStyle(0x120d1c, 0.6 * fade).fillRect(0, 166, VIEW_W, 100).fillStyle(0xf3cf7a, 0.8 * fade).fillRect(0, 166, VIEW_W, 2).fillRect(0, 264, VIEW_W, 2)
+
+    // 清完一段后提示往前走，开场也提示一次
+    this.go.setVisible(!!run && run.phase === 'travel' && !show && this.time % 50 < 34).setX(VIEW_W - 40 + Math.sin(this.time * 0.16) * 6)
+
+    this.drawDive(world)
+    // 关卡进度：每段一个菱形，当前段闪烁
+    if (run && !world.dive) {
+      stage.sections.forEach((s, i) => {
+        const x = VIEW_W / 2 + (i - (stage.sections.length - 1) / 2) * 34
+        const done = i < run.section || run.phase === 'won'
+        const current = i === run.section && run.phase !== 'won'
+        const r = s.boss ? 10 : 7
+        g.fillStyle(0x1b1526, 0.85).fillTriangle(x - r - 3, 26, x + r + 3, 26, x, 26 - r - 3).fillTriangle(x - r - 3, 26, x + r + 3, 26, x, 26 + r + 3)
+        const color = done ? 0xffc04d : current ? (this.time % 40 < 24 ? 0xfff0c0 : 0xb98a3a) : 0x5a5070
+        g.fillStyle(color, 1).fillTriangle(x - r, 26, x + r, 26, x, 26 - r).fillTriangle(x - r, 26, x + r, 26, x, 26 + r)
+      })
+    }
+
+    const { boss } = world
+    this.bossName.setVisible(!!boss)
+    if (!boss) return
+    const def = { ...enemyDefs[boss.kind], hp: boss.maxHp }
+    const life = Math.max(0, boss.hp)
+    // 老蜃的壳开着还是合着，直接写在名字后面
+    const shell = boss.kind === 'clam' ? (isShut(boss) ? '合壳' : '张口') : ''
+    const mood = [boss.elite && `「${affixDefs[boss.elite].glyph}」`, boss.dizzy > 0 ? '破防' : shell, boss.rage && '怒'].filter(Boolean).join('　')
+    this.bossName.setText(mood ? `${def.name}　${mood}` : def.name)
+    this.bossName.setColor(boss.dizzy > 0 || shell === '张口' ? '#ffe14d' : shell ? '#c9c2f0' : boss.rage ? '#ff9a7a' : '#ffe9b8')
+    const [w, x, y] = [460, VIEW_W / 2 - 230, 126]
+    g.fillStyle(0x1b1526, 0.9).fillRect(x - 3, y - 3, w + 6, 24)
+    g.fillStyle(0xffe2b0, 1).fillRect(x, y, w * (this.bossLag / def.hp), 11)
+    g.fillStyle(boss.rage ? 0xff5a2e : 0xe23b2e, 1).fillRect(x, y, w * Math.min(life, this.bossLag) / def.hp, 11)
+    g.fillStyle(0xffffff, 0.25).fillRect(x, y, w * Math.min(life, this.bossLag) / def.hp, 3)
+    g.fillStyle(boss.dizzy > 0 ? 0xffe14d : 0xc9c2f0, 1).fillRect(x, y + 14, w * Math.max(0, Math.min(1, boss.poise / def.poise)), 4)
+    g.fillStyle(0x1b1526, 1).fillRect(x + w / 2 - 1, y, 2, 11)
+  }
+
+  /** 无底洞的层数、这一层还有几波，以及一排小符 */
+  private drawDive(world: World) {
+    const g = this.g
+    const { dive, run, stage } = world
+    this.depth.setVisible(!!dive)
+    const owned = dive ? (Object.entries(dive.boons) as [BoonId, number][]).filter(([, n]) => n > 0) : []
+    while (this.chips.length < owned.length) {
+      const text = this.scene.add.text(0, 0, '', { fontFamily: FONT, fontSize: '15px', fontStyle: 'bold', color: '#a3261a' }).setOrigin(0.5).setResolution(this.resolution)
+      this.chips.push(text)
+      this.root.add(text)
+    }
+    this.chips.forEach((text, i) => {
+      const [id, n] = owned[i] ?? []
+      text.setVisible(!!id)
+      if (!id) return
+      const { rare, glyph } = boonDefs[id]
+      const [x, y] = [94 + (i % 10) * 26, 137 + Math.floor(i / 10) * 32]
+      const pop = this.freshChip?.id === id ? this.freshChip.life / 50 : 0
+      const r = 11 + pop * 7
+      if (pop > 0) g.fillStyle(0xffd75e, pop * 0.6).fillCircle(x, y, r * 1.9)
+      g.fillStyle(0x2a1420, 0.9).fillRect(x - r - 1.6, y - r - 1.6, r * 2 + 3.2, r * 2 + 3.2)
+      g.fillStyle(rare ? 0xa92a1c : 0xeec25a, 1).fillRect(x - r, y - r, r * 2, r * 2)
+      text.setText(glyph).setColor(rare ? '#ffe7a8' : '#8f1f14').setPosition(x, y).setScale(1 + pop * 0.6)
+      for (let k = 0; k < (n ?? 0); k++) g.fillStyle(0xffd777, 1).fillRect(x - (n ?? 0) * 2.8 + k * 5.6 + 0.6, y + 14, 4.4, 3.4)
+    })
+    if (!dive || !run) return
+    const { floor } = dive
+    this.depth.setText(floor.omen === 'boss' ? `第 ${floor.depth} 层` : `第 ${floor.depth} 层　${omenDefs[floor.omen].name}${floor.affix ? `「${affixDefs[floor.affix].glyph}」` : ''}`)
+    const { waves, boss } = stage.sections[0]
+    if (boss) return
+    waves.forEach((_, i) => {
+      const x = VIEW_W / 2 + (i - (waves.length - 1) / 2) * 22
+      const done = i < run.wave || !['drop', 'pick', 'fight'].includes(dive.phase) || (dive.phase === 'pick' && run.phase === 'ending')
+      const current = i === run.wave && dive.phase === 'fight'
+      g.fillStyle(0x1b1526, 0.85).fillTriangle(x - 8, 47, x + 8, 47, x, 39).fillTriangle(x - 8, 47, x + 8, 47, x, 55)
+      g.fillStyle(done ? 0xffc04d : current ? (this.time % 40 < 24 ? 0xfff0c0 : 0xb98a3a) : 0x5a5070, 1).fillTriangle(x - 5, 47, x + 5, 47, x, 42).fillTriangle(x - 5, 47, x + 5, 47, x, 52)
+    })
+  }
+
+  private bar(x: number, y: number, w: number, h: number, value: number, color: number, light: number) {
+    const g = this.g
+    const v = Math.max(0, Math.min(1, value))
+    // 青铜边框，右端收成箭形
+    const mid = y + h / 2
+    for (const [pad, tone] of [[4, 0xb98a3f], [2, 0x1b1016]] as const) {
+      g.fillStyle(tone, 1).fillRect(x - pad, y - pad, w + pad, h + pad * 2)
+      g.fillTriangle(x + w, y - pad, x + w, y + h + pad, x + w + h / 2 + pad, mid)
+    }
+    g.fillStyle(color, 1).fillRect(x, y, w * v, h)
+    g.fillStyle(light, 0.55).fillRect(x, y, w * v, Math.max(1, h * 0.3))
+  }
+
+  /** 变身：换头像，皮囊体力盖在体力条上，灵力条改走倒计时 */
+  private drawForm(world: World) {
+    const { form, hero } = world
+    const o = this.over
+    for (const image of [this.skinFace, this.skinBand]) image.setVisible(!!form)
+    this.portrait.setVisible(!form)
+    this.formTime.setVisible(!!form)
+    const ready = !form && (world.freeForm || hero.fury >= FORM_FURY)
+    this.formIcon.setTint(form || ready ? 0xffffff : 0x8a86a8)
+    if (this.formFlash > 0) o.lineStyle(3, 0xff5a4a, this.formFlash / 14).strokeCircle(FORM_X, SLOT_Y, SLOT / 2)
+    else if (ready && !world.freeForm) o.lineStyle(3, 0xc6f06a, 0.6 + Math.sin(this.time * 0.2) * 0.4).strokeCircle(FORM_X, SLOT_Y, SLOT / 2 + 2)
+    if (!form) return
+    const def = formDefs[form.kind]
+    const left = Math.max(0, form.left / def.frames)
+    this.level.setText(`${def.name}　　皮囊 ${form.hp} / ${form.maxHp}　本体 ${Math.ceil(world.player.hp)}`)
+    this.bar(80, 35, 220, 14, form.hp / form.maxHp, 0x9a94b4, 0xe6e0f5)
+    this.bar(80, 55, 180, 10, left, left < 0.2 && this.time % 16 < 8 ? 0xffffff : 0xc6e05a, 0xf0ffb0)
+    this.formTime.setText(String(Math.ceil(Math.max(0, form.left) / 60)))
+    o.fillStyle(0x120e1c, 0.62).slice(FORM_X, SLOT_Y, SLOT / 2 - 3, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - left), false).fillPath()
+  }
+
+  /** 变身后只剩 U 能用，换成看家本事的图标 */
+  private formSlot(world: World, id: SkillId, x: number) {
+    const { form } = world
+    const mine = id === 'launcher'
+    this.icons[id].setTexture(mine ? 'icon-rush' : `icon-${id}`).setTint(mine ? 0xffffff : 0x3a3548)
+    const wait = mine && form ? form.art : 0
+    this.cooldowns[id].setVisible(wait > 0).setText((wait / 60).toFixed(1))
+    if (wait > 0) this.over.fillStyle(0x120e1c, 0.74).slice(x, SLOT_Y, SLOT / 2 - 3, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * wait) / formDefs[form!.kind].artCooldown, false).fillPath()
+  }
+
+  private slot(world: World, id: SkillId, x: number) {
+    if (world.form) {
+      this.formSlot(world, id, x)
+      return
+    }
+    this.icons[id].setTexture(`icon-${id}`)
+
+    const { hero } = world
+    const g = this.over
+    const block = world.castBlock(id)
+    this.icons[id].setTint(block === 'locked' ? 0x4a4458 : block === 'mp' || block === 'fury' ? 0x8a86a8 : 0xffffff)
+
+    const left_ = world.freeCast ? 0 : hero.cooldowns[id]
+    this.cooldowns[id].setVisible(left_ > 0).setText(left_ >= 60 ? String(Math.ceil(left_ / 60)) : (left_ / 60).toFixed(1))
+    if (left_ > 0) {
+      const ratio = Math.min(1, left_ / Math.max(1, world.cooldownOf(id)))
+      // 冷却像日晷一样转过去
+      g.fillStyle(0x120e1c, 0.74).slice(x, SLOT_Y, SLOT / 2 - 3, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio, false).fillPath()
+    }
+    if (this.flashes[id] > 0) g.lineStyle(3, 0xff5a4a, this.flashes[id] / 14).strokeCircle(x, SLOT_Y, SLOT / 2)
+    else if (id === 'pillar' && block === null) g.lineStyle(3, 0xffe14d, 0.6 + Math.sin(this.time * 0.2) * 0.4).strokeCircle(x, SLOT_Y, SLOT / 2 + 2)
+  }
+
+  /** 帧条：黄色前摇、红色判定、蓝色后摇，白线是可取消的位置 */
+  private frameBar(world: World) {
+    const g = this.g
+    const def = world.moves[this.lastMove]
+    const total = totalFrames(def)
+    const cell = Math.min(9, 330 / total)
+    const x0 = 24
+    const y = VIEW_H - 38
+    g.fillStyle(0x17141f, 0.72).fillRoundedRect(x0 - 10, y - 32, Math.max(330, total * cell + 20), 58, 7)
+    for (let f = 1; f <= total; f++) {
+      const color = f <= def.startup ? 0xf4c542 : f <= def.startup + def.active ? 0xf0504a : 0x4d8fe0
+      g.fillStyle(color, f <= this.lastFrame ? 1 : 0.3).fillRect(x0 + (f - 1) * cell, y, Math.max(1, cell - 1), 15)
+    }
+    if (def.cancelFrom <= total) g.fillStyle(0xffffff, 1).fillRect(x0 + (def.cancelFrom - 1) * cell - 1, y - 4, 2, 23)
+    this.moveText.setText(`${def.name}　前摇 ${def.startup}，判定 ${def.active}，后摇 ${def.recovery}`)
+  }
+}

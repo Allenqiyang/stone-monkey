@@ -1,0 +1,270 @@
+import { describe, expect, it } from 'vitest'
+import {
+  ascendCost, bounty, canAscend, enhanceCost, extraBoost, forge, itemStats, mainStat, newBag, plusCap, plusCaps, readBag, refineCost, sandValue, slots, type Item, type Rarity,
+} from '../src/core/gear'
+import { skillIds, upgradeBlock } from '../src/core/skills'
+import { cloudTerrace, gradeRun, home, STATION_REACH, stages, sunkenFerry, type Grade } from '../src/core/stage'
+import { defaultTuning } from '../src/core/tuning'
+import { World, type GameEvent } from '../src/core/world'
+import { careful, frame, masher, skilled, type Bot } from './bots'
+
+const make = (id: number, rarity: Rarity, slot: Item['slot'] = 'weapon', level = 5) => forge(id, 'heron', rarity, level, () => 0.5, slot)
+
+function smithy(items: Item[], sand = 9999) {
+  const w = new World(undefined, undefined, [])
+  w.enterStage(home)
+  w.useBag({ ...newBag(), items, sand, nextId: 100 })
+  return w
+}
+
+describe('锻打', () => {
+  it('上限由品质决定，锻到顶就不能再锻，也不会白扣灵砂', () => {
+    ;([0, 1, 2, 3] as Rarity[]).forEach((rarity) => {
+      const w = smithy([make(1, rarity)])
+      for (let i = 0; i < 12; i++) w.enhance(1)
+      expect(w.itemOf(1)!.plus).toBe(plusCaps[rarity])
+      const { sand } = w.bag
+      expect(w.enhance(1)).toBe(false)
+      expect(w.bag.sand).toBe(sand)
+    })
+  })
+
+  it('每次提升主属性，每满三次副属性涨一成', () => {
+    const w = smithy([make(1, 2)])
+    const item = w.itemOf(1)!
+    const [main, extra] = itemStats(item).map(([, v]) => v)
+    w.enhance(1)
+    expect(itemStats(item)[0][1]).toBeGreaterThan(main)
+    expect(itemStats(item)[1][1]).toBeCloseTo(extra)
+    w.enhance(1)
+    w.enhance(1)
+    expect(itemStats(item)[1][1]).toBeCloseTo(extra * 1.1)
+    expect(extraBoost(9)).toBeCloseTo(1.3)
+  })
+
+  it('锻的是身上穿的，属性立刻生效；灵砂不够就锻不了', () => {
+    const w = smithy([make(1, 1)], enhanceCost(make(1, 1)))
+    w.equip(1)
+    const before = w.stats.attack
+    expect(w.enhance(1)).toBe(true)
+    expect(w.stats.attack).toBeGreaterThan(before)
+    expect(w.bag.sand).toBe(0)
+    expect(w.enhance(1)).toBe(false)
+  })
+})
+
+describe('淬炼', () => {
+  it('结果先放在一边，换上才生效，作罢则原样保留', () => {
+    const w = smithy([make(1, 2)])
+    const item = w.itemOf(1)!
+    const old = structuredClone(item.extra)
+    expect(w.refine(1, 0)).toBe(true)
+    expect(w.bag.sand).toBe(9999 - refineCost(item))
+    expect(item.extra).toEqual(old)
+    w.settle(false)
+    expect(item.extra).toEqual(old)
+    w.refine(1, 1)
+    const { extra } = w.trial!
+    expect(w.settle(true)).toBe(true)
+    expect(item.extra).toEqual([old[0], extra])
+    expect(w.trial).toBeNull()
+  })
+
+  it('反复淬炼也不会出现重复的属性', () => {
+    const w = smithy([make(1, 3)])
+    const item = w.itemOf(1)!
+    for (let i = 0; i < 200; i++) {
+      w.refine(1, i % 3)
+      w.settle(true)
+      const ids = [mainStat[item.slot][0], ...item.extra.map(([s]) => s)]
+      expect(new Set(ids).size).toBe(4)
+    }
+  })
+
+  it('凡品没有副属性可淬', () => {
+    const w = smithy([make(1, 0)])
+    expect(w.refine(1, 0)).toBe(false)
+    expect(w.bag.sand).toBe(9999)
+  })
+})
+
+describe('升品', () => {
+  it('锻到顶才能升，升完品质加一档、多一条副属性，锻打次数保留', () => {
+    const w = smithy([make(1, 0)])
+    const item = w.itemOf(1)!
+    expect(w.ascend(1)).toBe(false)
+    while (w.enhance(1));
+    const before = itemStats(item)[0][1]
+    const { sand } = w.bag
+    expect(canAscend(item)).toBe(true)
+    const cost = ascendCost(item)
+    expect(w.ascend(1)).toBe(true)
+    expect(w.bag.sand).toBe(sand - cost)
+    expect(item).toMatchObject({ rarity: 1, plus: plusCaps[0] })
+    expect(item.extra).toHaveLength(1)
+    expect(itemStats(item)[0][1]).toBeGreaterThan(before)
+    expect(item.plus).toBeLessThan(plusCap(item))
+  })
+
+  it('旧装备升品时顺带提到当前等级', () => {
+    const w = smithy([{ ...make(1, 1, 'weapon', 2), plus: 5 }])
+    w.hero.level = 11
+    w.ascend(1)
+    expect(w.itemOf(1)!.level).toBe(11)
+  })
+
+  it('仙品到顶为止', () => {
+    const w = smithy([{ ...make(1, 3), plus: 9 }])
+    expect(w.ascend(1)).toBe(false)
+    expect(w.bag.sand).toBe(9999)
+  })
+})
+
+describe('熔炼与上锁', () => {
+  it('上了锁的熔不掉，开锁后可以；锁会存进存档', () => {
+    const w = smithy([make(1, 0), make(2, 1)], 0)
+    w.toggleLock(1)
+    expect(w.smelt(1)).toBe(0)
+    expect(readBag(JSON.parse(JSON.stringify(w.bag))).items[0].locked).toBe(true)
+    w.toggleLock(1)
+    expect(w.smelt(1)).toBe(sandValue(make(1, 0)))
+  })
+
+  it('一路锻到仙品再熔掉一定亏，刷不出灵砂', () => {
+    const w = smithy([make(1, 0)])
+    const item = w.itemOf(1)!
+    const worth = sandValue(item)
+    for (;;) {
+      while (w.enhance(1)) expect(sandValue(item) - worth).toBeLessThan(9999 - w.bag.sand)
+      if (!w.ascend(1)) break
+      expect(sandValue(item) - worth).toBeLessThan(9999 - w.bag.sand)
+    }
+    expect(item).toMatchObject({ rarity: 3, plus: 9 })
+    expect(9999 - w.bag.sand).toBeGreaterThan(400)
+  })
+
+  it('以前超过现在上限的锻打次数不会被收走', () => {
+    expect(readBag({ items: [{ ...make(1, 0), plus: 5 }], worn: {}, sand: 0 }).items[0].plus).toBe(5)
+  })
+})
+
+function play(w: World, bot: Bot, limit = 60 * 900) {
+  const events: GameEvent[] = []
+  for (let t = 0; t < limit && w.run!.phase !== 'won'; t++) {
+    w.step(w.enemies.some((e) => e.state !== 'dead') ? bot(w, t) : frame(t % 90 === 0 ? ['jump'] : [], ['right', 'jump']))
+    for (const id of skillIds) if (!upgradeBlock(w.hero, id)) w.upgradeSkill(id)
+    events.push(...w.events.filter((e) => e.type === 'sand'))
+  }
+  return events
+}
+
+describe('灵砂来源', () => {
+  it('闯关打怪得灵砂，通关再按评价给一笔', () => {
+    const w = new World(undefined, undefined, [])
+    w.enterStage(cloudTerrace)
+    const events = play(w, skilled(careful))
+    const { run, bag } = w
+    const grade = gradeRun(run!, cloudTerrace.par)
+    expect(run!.reward).toBe(cloudTerrace.reward![grade])
+    expect(run!.sand).toBeGreaterThan(run!.reward + bounty.bell!)
+    expect(bag.sand).toBe(run!.sand)
+    expect(events.reduce((sum, e) => sum + (e.type === 'sand' ? e.amount : 0), 0)).toBe(run!.sand)
+  })
+
+  it('评价越高给得越多，第二关比第一关多', () => {
+    for (const { reward } of [cloudTerrace, sunkenFerry]) expect(reward!['甲']).toBeGreaterThan(reward!['乙'])
+    for (const grade of ['甲', '乙', '丙'] as Grade[]) expect(sunkenFerry.reward![grade]).toBeGreaterThan(cloudTerrace.reward![grade])
+  })
+
+  it('练武场的小怪会重生，不给灵砂，免得挂着刷', () => {
+    const w = new World(undefined, undefined, [{ kind: 'shroom', x: 1000 }])
+    w.player.x = 930
+    w.enemies[0].hp = 1
+    w.step(frame(['attack']))
+    for (let i = 0; i < 40; i++) w.step(frame())
+    expect(w.bag.sand).toBe(0)
+  })
+})
+
+describe('听瀑崖', () => {
+  it('走到哪样东西跟前就认得哪样，彼此不打架', () => {
+    const w = smithy([])
+    const stations = home.stations!
+    stations.forEach((s, i) => {
+      w.player.x = s.x
+      expect(w.station).toBe(s)
+      if (i > 0) expect(s.x - stations[i - 1].x).toBeGreaterThan(STATION_REACH * 2)
+      expect(s.x).toBeLessThan(home.width - 60)
+      if (s.needs) expect(s.vacant).toBeDefined()
+    })
+    w.player.x = 400
+    expect(w.station).toBeNull()
+  })
+
+  it('没有敌人，进来就回满体力；离开关卡后捡到的东西都还在', () => {
+    const w = new World(undefined, undefined, [])
+    w.enterStage(cloudTerrace)
+    w.player.hp = 5
+    w.bag.items = [make(1, 1)]
+    w.bag.sand = 33
+    w.enterStage(stages.home)
+    expect(w.run).toBeNull()
+    expect(w.player.hp).toBe(w.maxHp)
+    expect(w.bag).toMatchObject({ sand: 33, items: [{ id: 1 }] })
+    expect(w.enemies.every((e) => e.kind === 'dummy')).toBe(true)
+    for (const f of home.platforms) expect(-f.y).toBeLessThan(defaultTuning.jump.height)
+  })
+})
+
+/** 核算收支：刷几遍能把装备养起来 */
+describe('灵砂收支', () => {
+  const spend = (w: World) => {
+    // 先换上更好的，其余全熔，再把灵砂平均花在身上
+    for (const slot of slots) {
+      const power = (i: Item) => itemStats(i)[0][1]
+      const best = w.bag.items.filter((i) => i.slot === slot).sort((a, b) => power(b) - power(a))[0]
+      if (best && (!w.bag.worn[slot] || power(best) > power(w.bag.worn[slot]!))) w.equip(best.id)
+    }
+    for (const i of [...w.bag.items]) w.smelt(i.id)
+    for (let moved = true; moved; ) {
+      moved = false
+      const worn = Object.values(w.bag.worn).sort((a, b) => enhanceCost(a!) - enhanceCost(b!))
+      for (const i of worn) if (w.ascend(i!.id) || w.enhance(i!.id)) moved = true
+    }
+  }
+
+  const journey = (bot: Bot, rounds: number) => {
+    const w = new World(undefined, undefined, [])
+    const rows = [cloudTerrace, ...Array.from({ length: rounds }, () => sunkenFerry)].map((stage) => {
+      w.enterStage(stage)
+      const before = w.bag.items.length
+      play(w, bot)
+      const { sand, damageTaken, frames, deaths } = w.run!
+      const loot = w.bag.items.slice(before)
+      const melted = loot.reduce((sum, i) => sum + sandValue(i), 0)
+      spend(w)
+      const worn = Object.values(w.bag.worn)
+      return { 关卡: stage.name, 灵砂: sand, 装备可熔: melted, 用时: Math.round(frames / 60), 受伤: damageTaken, 倒下: deaths, 身上: worn.map((i) => '凡良灵仙'[i!.rarity] + i!.plus).join(' '), 伤害: `${Math.round(w.stats.attack * 100)}%`, 体力: w.maxHp }
+    })
+    return rows
+  }
+
+  const good = journey(skilled(careful), 7)
+  const rough = journey(masher, 4)
+  if (process.env.BALANCE) {
+    console.table(good)
+    console.table(rough)
+  }
+
+  it('每闯一关都够锻几锤，但养满一身要刷不少遍', () => {
+    for (const row of good) expect(row.灵砂 + row.装备可熔).toBeGreaterThan(enhanceCost(make(1, 2)) * 3)
+    expect(good.at(-1)!.身上).not.toMatch(/^(仙9 ?){6}$/)
+  })
+
+  it('越养越轻松：同一关后面打得比第一次快', () => {
+    const ferry = good.filter((r) => r.关卡 === sunkenFerry.name)
+    expect(ferry.at(-1)!.用时).toBeLessThan(ferry[0].用时)
+    const clumsy = rough.filter((r) => r.关卡 === sunkenFerry.name)
+    expect(clumsy.at(-1)!.倒下).toBeLessThanOrEqual(clumsy[0].倒下)
+  })
+})

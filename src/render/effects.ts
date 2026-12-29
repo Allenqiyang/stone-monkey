@@ -1,0 +1,904 @@
+import Phaser from 'phaser'
+import type { BoonId } from '../core/boons'
+import type { EnemyKind } from '../core/enemies'
+import { easeOut, lerp, poly, type G } from './draw'
+
+// 贴图来自 CC0 素材：Kenney 粒子包、Cethiel 挥砍动画、Sinestesia 打击动画
+const files = import.meta.glob<string>('../assets/fx/*.png', { eager: true, query: '?url', import: 'default' })
+const HIT_SHEET = 'hit_sheet'
+
+export function preloadEffects(scene: Phaser.Scene) {
+  for (const [path, url] of Object.entries(files)) {
+    const name = path.split('/').pop()!.replace('.png', '')
+    if (name === HIT_SHEET) scene.load.spritesheet(name, url, { frameWidth: 512, frameHeight: 512 })
+    else scene.load.image(name, url)
+  }
+}
+
+/** 烟、土和焦痕是黑底贴图，正常混合前要把亮度换成透明度，否则会露出黑方块 */
+const OPAQUE = ['smoke_04', 'smoke_07', 'smoke_08', 'dirt_01', 'dirt_02', 'scorch_02']
+
+export function prepareEffects(scene: Phaser.Scene) {
+  for (const name of OPAQUE) {
+    const source = scene.textures.get(name).getSourceImage() as HTMLImageElement
+    const canvas = document.createElement('canvas')
+    canvas.width = source.width
+    canvas.height = source.height
+    const ctx = canvas.getContext('2d')!
+    ctx.drawImage(source, 0, 0)
+    const image = ctx.getImageData(0, 0, canvas.width, canvas.height)
+    const d = image.data
+    for (let i = 0; i < d.length; i += 4) {
+      const light = Math.max(d[i], d[i + 1], d[i + 2])
+      d[i + 3] = (light * d[i + 3]) / 255
+      d[i] = d[i + 1] = d[i + 2] = 255
+    }
+    ctx.putImageData(image, 0, 0)
+    scene.textures.remove(name)
+    scene.textures.addCanvas(name, canvas)
+  }
+}
+
+interface FxOptions {
+  tex: string
+  x: number
+  y: number
+  /** 以世界像素计的大小，从 from 变到 to */
+  from: number
+  to?: number
+  /** 横纵比例，用来压扁或拉长 */
+  sx?: number
+  sy?: number
+  life: number
+  delay?: number
+  vx?: number
+  vy?: number
+  gravity?: number
+  drag?: number
+  rot?: number
+  vr?: number
+  alpha?: number
+  tint?: number
+  /** 发光叠加，默认开启；烟尘要关掉 */
+  add?: boolean
+  back?: boolean
+  /** 逐帧动画：贴图名列表，或打击图集的帧号 */
+  frames?: string[] | number[]
+  /** 朝速度方向旋转 */
+  aim?: boolean
+}
+
+interface Fx extends FxOptions {
+  age: number
+  img: Phaser.GameObjects.Image
+}
+
+interface Shard {
+  x: number
+  y: number
+  vx: number
+  vy: number
+  rot: number
+  vr: number
+  size: number
+  life: number
+  max: number
+  color: number
+}
+
+/** 突刺的枪芒。用矢量画，跟着人一起往前滑 */
+interface Lance {
+  x: number
+  y: number
+  dir: number
+  tip: number
+  vx: number
+  drag: number
+  age: number
+}
+const LANCE_LIFE = 17
+
+export interface DamageNumber {
+  x: number
+  y: number
+  vx: number
+  vy: number
+  life: number
+  text: string
+  size: number
+  color: string
+}
+
+const rand = (a: number, b: number) => a + Math.random() * (b - a)
+const pick = <T>(list: readonly T[]) => list[Math.floor(Math.random() * list.length)]
+const range = (n: number) => Array.from({ length: n }, (_, i) => i)
+
+/** 每种小怪被打中时迸出的碎屑颜色 */
+const debris: Record<EnemyKind, number[]> = {
+  dummy: [0xffe9a3, 0xe6b857, 0xa87530],
+  shroom: [0x58d0b4, 0xffd36a, 0xa6d85c],
+  jar: [0xf0b473, 0xc1703c, 0x7be0d6],
+  vine: [0xe58bff, 0x8d3fc4, 0xa6d85c],
+  bell: [0xa9e0c0, 0x4f8f7c, 0xffd36a],
+  brute: [0xaaa6bd, 0x77718f, 0xb9d65a],
+  heron: [0xf6faff, 0xe0bd74, 0xc2cfe4],
+  puffer: [0xfff3b4, 0xff9d48, 0xd23a2a],
+  catfish: [0x7fa3a8, 0xc98a5a, 0xfbeecd],
+  lotus: [0xffd0e0, 0xff9fc0, 0xa6e48c],
+  clam: [0xc7b8ee, 0x6f5fa8, 0xffd98a],
+}
+
+export class Effects {
+  numbers: DamageNumber[] = []
+  /** 全屏闪光强度，以及镜头瞬间推近的幅度 */
+  flash = 0
+  flashColor = 0xffffff
+  punch = 0
+  private shakePower = 0
+  private list: Fx[] = []
+  private pool: Phaser.GameObjects.Image[] = []
+  private shards: Shard[] = []
+  private lances: Lance[] = []
+
+  constructor(
+    private scene: Phaser.Scene,
+    private front: Phaser.GameObjects.Container,
+    private back: Phaser.GameObjects.Container,
+  ) {}
+
+  add(o: FxOptions) {
+    // 控制同屏数量，群怪混战时也不掉帧
+    if (this.list.length > 260) return
+    const img = this.pool.pop() ?? this.scene.add.image(0, 0, o.tex)
+    ;(o.back ? this.back : this.front).add(img)
+    img.setTexture(o.tex).setVisible(false).setTint(o.tint ?? 0xffffff)
+    img.setBlendMode(o.add === false ? Phaser.BlendModes.NORMAL : Phaser.BlendModes.ADD)
+    this.list.push({ ...o, age: -(o.delay ?? 0), img })
+  }
+
+  shake(power: number) {
+    this.shakePower = Math.max(this.shakePower, power)
+  }
+
+  private shatter(x: number, y: number, dir: number, count: number, colors: number[], speed = 7) {
+    for (let i = 0; i < count; i++) {
+      const life = Math.round(rand(24, 46))
+      this.shards.push({
+        x: x + rand(-8, 8), y: y + rand(-10, 10), vx: dir * rand(0, speed) + rand(-2.5, 2.5), vy: rand(-speed, 0.5),
+        rot: rand(0, 6), vr: rand(-0.4, 0.4), size: rand(2.4, 5.6), life, max: life, color: pick(colors),
+      })
+    }
+  }
+
+  // ---------- 打击 ----------
+
+  hit(o: { x: number; y: number; dir: number; power: number; damage: number; final: boolean; kind: EnemyKind; bound: boolean; crit: boolean; soak: 'shield' | 'shell' | null }) {
+    const { x, y, dir, power } = o
+    const k = 0.75 + Math.min(1.1, power * 0.09)
+    const warm = o.bound ? 0xffe27a : pick([0xffd27a, 0xffb347])
+
+    this.add({ tex: 'light_01', x, y, from: 100 * k, to: 50 * k, life: 6, alpha: 0.4, tint: warm })
+    this.add({ tex: 'star_08', x, y, from: 30 * k, to: (o.final ? 120 : 76) * k, life: 6, rot: rand(0, 3), alpha: 0.75, tint: 0xffe2a0 })
+    for (let i = 0; i < (o.final ? 10 : 4); i++) {
+      const a = rand(-1, 1)
+      const v = rand(6, 13) * k
+      this.add({
+        tex: 'trace_01', x, y, vx: Math.cos(a) * v * dir, vy: Math.sin(a) * v, drag: 0.88, aim: true,
+        from: rand(40, 74) * k, to: 12, sx: 0.5, life: Math.round(rand(9, 16)), tint: pick([0xffffff, 0xffd27a, 0xff9a3c]),
+      })
+    }
+    this.shatter(x, y, dir, o.final ? 7 : 2, debris[o.kind])
+    if (!o.final) {
+      this.number(o, 17)
+      this.shake(power * 0.6)
+      return
+    }
+
+    // 收尾一击：手绘打击帧、冲击环和向后喷出的烟
+    this.add({
+      tex: HIT_SHEET, frames: range(12).map((i) => i + 4), x: x + dir * 8, y, from: 330 * k, life: 15,
+      rot: dir > 0 ? 2.36 + rand(-0.2, 0.2) : -0.78 + rand(-0.2, 0.2), tint: 0xffe9b0,
+    })
+    this.add({ tex: 'circle_02', x, y, from: 20, to: 150 * k, life: 12, tint: warm, alpha: 0.9 })
+    this.add({ tex: 'slash_03', x, y, from: 80 * k, to: 150 * k, sy: 0.3, life: 8, rot: rand(-0.9, 0.9), alpha: 0.6, tint: 0xffdca0 })
+    for (let i = 0; i < 3; i++) {
+      this.add({
+        tex: pick(['smoke_04', 'smoke_07']), x, y, vx: dir * rand(1, 4), vy: rand(-1.6, 0.4), drag: 0.92, add: false,
+        from: 26 * k, to: 74 * k, life: Math.round(rand(16, 26)), rot: rand(0, 6), vr: rand(-0.04, 0.04), alpha: 0.38, tint: 0xf4e3cf,
+      })
+    }
+    if (power >= 5) {
+      this.punch = Math.max(this.punch, Math.min(0.07, power * 0.006))
+      this.add({ tex: 'spark_05', x, y, from: 60, to: 190 * k, life: 10, rot: rand(0, 6), tint: 0xffb347 })
+      this.add({ tex: 'light_03', x, y, from: 60, to: 260 * k, sy: 0.22, life: 8, tint: 0xfff0c9, alpha: 0.7 })
+    }
+    this.shake(power)
+    this.number(o, 21 + Math.min(20, power * 1.6))
+  }
+
+  private number(o: { x: number; y: number; dir: number; damage: number; bound: boolean; crit: boolean; soak: 'shield' | 'shell' | null }, size: number) {
+    // 打在灯罩和硬壳上的数字发灰，提醒玩家换个打法
+    if (o.soak) size *= 0.8
+    // 新数字出现时把旧数字往上顶，连击时不会叠在一起
+    for (const n of this.numbers) if (Math.abs(n.x - o.x) < 60) n.y -= size * 0.7
+    this.numbers.push({
+      x: o.x + rand(-8, 8), y: o.y - 40, vx: o.dir * rand(0.2, 1), vy: -2.2, life: 44, text: o.crit ? `会心 ${o.damage}` : String(o.damage), size: o.crit ? size + 7 : size,
+      color: o.soak ? (o.soak === 'shield' ? '#ffc4dc' : '#a9a6c4') : o.crit ? '#ff6a3c' : o.bound ? '#ffe14d' : size > 28 ? '#ff9a3c' : '#fff4d6',
+    })
+  }
+
+  // ---------- 小怪的攻击 ----------
+
+  playerHit(x: number, y: number, dir: number, damage: number) {
+    const k = 0.7 + Math.min(0.8, damage * 0.03)
+    this.add({ tex: 'star_08', x, y, from: 40, to: 150 * k, life: 8, rot: rand(0, 3), tint: 0xff6a5a })
+    this.add({ tex: 'circle_02', x, y, from: 20, to: 130 * k, life: 11, tint: 0xff7a5a, alpha: 0.8 })
+    this.shatter(x, y, dir, 6, [0xff6a5a, 0xffc0a8, 0xdb3f2f], 6)
+    this.flash = 0.16 + Math.min(0.16, damage * 0.006)
+    this.flashColor = 0xff2a1a
+    this.shake(3 + damage * 0.3)
+    this.numbers.push({ x, y: y - 44, vx: dir * 0.8, vy: -2.4, life: 48, text: `-${damage}`, size: 22 + Math.min(12, damage * 0.4), color: '#ff5a4a' })
+  }
+
+  /** 看破：以玩家为中心荡开一圈冷光 */
+  perfect(x: number, y: number) {
+    this.add({ tex: 'circle_05', x, y: y - 44, from: 40, to: 700, life: 26, tint: 0x7fc4ff, alpha: 0.7 })
+    this.add({ tex: 'star_06', x, y: y - 44, from: 40, to: 260, life: 14, tint: 0xcfeaff })
+    this.flash = 0.3
+    this.flashColor = 0x9fd0ff
+  }
+
+  shotTrail(x: number, y: number, reflected: boolean, tint = 0x4de8d4) {
+    this.add({
+      tex: 'flame_04', x: x + rand(-4, 4), y: y + rand(-4, 4), vy: rand(-0.8, -0.2), from: reflected ? 44 : 34, to: 8, life: 13,
+      rot: rand(-0.5, 0.5), tint: reflected ? 0xffc04d : tint, alpha: 0.8,
+    })
+  }
+
+  // ---------- 第二关 ----------
+
+  /** 蓑衣鹭架住一击：火星四溅，没有打实的感觉 */
+  block(x: number, y: number, dir: number) {
+    this.add({ tex: 'star_08', x, y, from: 24, to: 78, life: 7, rot: rand(0, 3), tint: 0xdfe9ff })
+    this.add({ tex: 'slash_02', x, y, from: 60, to: 96, sx: 0.5, life: 9, rot: dir * 1.2, tint: 0xbfd4ff, alpha: 0.8 })
+    this.shatter(x, y, -dir, 5, [0xf6dfa4, 0xe0bd74, 0xffffff], 6)
+    this.numbers.push({ x, y: y - 50, vx: dir * 0.4, vy: -1.8, life: 30, text: '架住', size: 18, color: '#cfe0ff' })
+    this.shake(1.5)
+  }
+
+  guardBreak(x: number, y: number) {
+    this.add({ tex: 'circle_05', x, y, from: 40, to: 200, life: 13, tint: 0xffe0a0 })
+    this.shatter(x, y, 0, 16, debris.heron, 9)
+    this.numbers.push({ x, y: y - 70, vx: 0, vy: -1.8, life: 50, text: '破招', size: 27, color: '#ffe14d' })
+    this.punch = Math.max(this.punch, 0.04)
+  }
+
+  /** 灯罩撑起与碎裂 */
+  shade(x: number, y: number) {
+    this.add({ tex: 'circle_05', x, y, from: 190, to: 110, life: 16, tint: 0xffb0d0 })
+    for (let i = 0; i < 8; i++) this.add({ tex: 'star_04', x: x + rand(-44, 44), y: y + rand(-40, 40), vy: rand(-1.6, -0.4), from: 26, to: 6, life: 26, delay: i, tint: 0xffd9a0 })
+  }
+
+  shadeBreak(x: number, y: number) {
+    this.add({ tex: 'circle_02', x, y, from: 90, to: 210, life: 13, tint: 0xffb0d0 })
+    this.shatter(x, y, 0, 18, [0xffd0e0, 0xffe9a8, 0xff9fc0], 9)
+    this.numbers.push({ x, y: y - 70, vx: 0, vy: -1.8, life: 44, text: '灯罩碎了', size: 21, color: '#ffc4dc' })
+  }
+
+  /** 河灯炸开：一团火球加一圈火星 */
+  blast(x: number, y: number) {
+    this.add({ tex: 'light_01', x, y, from: 120, to: 340, life: 11, tint: 0xffc070 })
+    this.add({ tex: 'circle_02', x, y, from: 40, to: 270, life: 15, tint: 0xffa050 })
+    this.add({ tex: 'spark_05', x, y, from: 80, to: 260, life: 11, rot: rand(0, 6), tint: 0xffe0a0 })
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2
+      const v = rand(3, 7)
+      this.add({ tex: 'flame_04', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, drag: 0.9, from: rand(56, 90), to: 14, life: Math.round(rand(16, 26)), rot: rand(-1, 1), tint: pick([0xff7a2c, 0xffc04d, 0xff5a3c]) })
+    }
+    for (let i = 0; i < 5; i++) this.add({ tex: 'smoke_08', x: x + rand(-30, 30), y: y + rand(-20, 20), vy: rand(-1.6, -0.5), from: 60, to: 130, life: 34, rot: rand(0, 6), add: false, alpha: 0.5, tint: 0x8a7a90 })
+    this.shatter(x, y, 0, 16, debris.puffer, 11)
+    this.flash = Math.max(this.flash, 0.22)
+    this.flashColor = 0xffc890
+    this.shake(8)
+  }
+
+  /** 长喙扎进地里 */
+  stab(x: number) {
+    this.dust(x, 0, 9, 4)
+    this.shatter(x, -6, 0, 9, [0xa98566, 0x6a4c3a, 0xdfe9ff], 7)
+    this.shake(3)
+  }
+
+  dash(x: number, dir: number) {
+    this.add({ tex: 'trace_01', x: x + dir * 40, y: -62, rot: Math.PI / 2, from: 150, to: 60, sx: 0.5, life: 10, tint: 0xdfe9ff })
+    this.dust(x, 0, 4, 4)
+  }
+
+  /** 鲸吞：四面八方的水汽被抽向嘴里 */
+  inhale(x: number, y: number, dir: number) {
+    const far = rand(120, 480)
+    const sy = y + rand(-120, 60)
+    const life = Math.round(rand(16, 24))
+    this.add({
+      tex: 'trace_01', x: x + dir * far, y: sy, vx: (-dir * far) / life, vy: (y - sy) / life, aim: true, from: rand(70, 130), to: 20, sx: 0.4, life, tint: pick([0xbfe6ff, 0xd8ccff, 0xffffff]), alpha: 0.7,
+    })
+    if (Math.random() < 0.4) this.add({ tex: 'smoke_07', x: x + dir * far * 0.7, y: sy, vx: (-dir * far * 0.7) / life, vy: (y - sy) / life, from: 60, to: 14, life, rot: rand(0, 6), add: false, alpha: 0.4, tint: 0xcfe2f2 })
+  }
+
+  choke(x: number, y: number) {
+    for (let i = 0; i < 10; i++) this.add({ tex: 'smoke_08', x: x + rand(-50, 50), y: y - 70, vx: rand(-2, 2), vy: rand(-4, -1.4), drag: 0.95, from: 50, to: 120, life: 46, delay: i * 3, rot: rand(0, 6), add: false, alpha: 0.7, tint: 0x5a4a66 })
+    this.numbers.push({ x, y: y - 160, vx: 0, vy: -1.6, life: 64, text: '呛到了', size: 30, color: '#ffb36a' })
+    this.punch = Math.max(this.punch, 0.07)
+    this.shake(12)
+  }
+
+  /** 蜃雾涌起，藏住换位的一瞬 */
+  mist(x: number, y: number, count = 10) {
+    for (let i = 0; i < count; i++) {
+      this.add({ tex: pick(['smoke_04', 'smoke_07', 'smoke_08']), x: x + rand(-90, 90), y: y - rand(0, 120), vx: rand(-0.8, 0.8), vy: rand(-0.8, -0.1), from: 90, to: 210, life: Math.round(rand(34, 60)), rot: rand(0, 6), vr: rand(-0.02, 0.02), add: false, alpha: 0.75, tint: pick([0xc9bff0, 0xdfe6ff]) })
+    }
+  }
+
+  veilBreak(x: number, y: number) {
+    this.add({ tex: 'circle_05', x, y: y - 60, from: 60, to: 620, life: 24, tint: 0xd8ccff })
+    this.shatter(x, y - 60, 0, 24, debris.clam, 11)
+    this.numbers.push({ x, y: y - 170, vx: 0, vy: -1.6, life: 64, text: '识破', size: 32, color: '#e6dcff' })
+    this.punch = Math.max(this.punch, 0.06)
+    this.shake(8)
+  }
+
+  /** 雷光把硬壳劈开 */
+  pry(x: number, y: number) {
+    this.shatter(x, y - 80, 0, 22, debris.clam, 12)
+    this.numbers.push({ x, y: y - 170, vx: 0, vy: -1.6, life: 60, text: '壳裂', size: 30, color: '#fff2a0' })
+  }
+
+  bolt(x: number) {
+    this.add({ tex: 'light_03', x, y: -230, from: 640, to: 760, sx: 0.28, life: 12, tint: 0xcfe4ff })
+    this.add({ tex: 'circle_05', x, y: -4, from: 40, to: 300, sy: 0.24, life: 15, tint: 0xbfdcff })
+    this.add({ tex: 'spark_01', x, y: -20, from: 90, to: 240, life: 10, rot: rand(0, 6), tint: 0xffffff })
+    this.add({ tex: 'scorch_02', x, y: 2, from: 130, to: 150, sy: 0.24, life: 60, add: false, tint: 0x120d1c, alpha: 0.8, back: true })
+    this.shatter(x, -8, 0, 14, [0xdff0ff, 0x8fc4ff, 0xa98566], 10)
+    this.flash = Math.max(this.flash, 0.4)
+    this.flashColor = 0xdcebff
+    this.shake(10)
+  }
+
+  boltCharge(x: number) {
+    this.add({ tex: 'star_04', x: x + rand(-40, 40), y: -rand(0, 30), vy: rand(-3.4, -1.4), from: 20, to: 5, life: 18, tint: 0xbfdcff })
+  }
+
+  tug(from: number, to: number, y: number) {
+    const span = Math.abs(to - from)
+    this.add({ tex: 'trace_01', x: (from + to) / 2, y, rot: Math.PI / 2, from: span, to: span * 0.4, sx: 0.12, life: 11, tint: 0xf0b482 })
+    this.add({ tex: 'star_08', x: to, y, from: 30, to: 90, life: 8, tint: 0xf0b482 })
+  }
+
+  shotPop(x: number, y: number) {
+    this.add({ tex: 'circle_02', x, y, from: 16, to: 92, life: 11, tint: 0x6ff5e2 })
+    for (let i = 0; i < 6; i++) this.add({ tex: 'flame_04', x, y, vx: rand(-3, 3), vy: rand(-3.4, 0), drag: 0.92, from: 34, to: 8, life: 16, tint: 0x4de8d4 })
+  }
+
+  reflect(x: number, y: number, dir: number) {
+    this.add({ tex: 'star_08', x, y, from: 40, to: 170, life: 9, rot: rand(0, 3), tint: 0xfff0b0 })
+    this.add({ tex: 'slash_03', x, y, from: 90, to: 170, sy: 0.4, life: 9, rot: dir * 0.4, tint: 0xffd27a })
+    this.shake(4)
+    this.numbers.push({ x, y: y - 40, vx: dir, vy: -2, life: 40, text: '打回', size: 20, color: '#ffe14d' })
+  }
+
+  erupt(x: number) {
+    for (let i = 0; i < 8; i++) {
+      this.add({
+        tex: pick(['dirt_01', 'dirt_02']), x: x + rand(-32, 32), y: -10, vx: rand(-2, 2), vy: rand(-4.4, -1.4), gravity: 0.18,
+        from: 36, to: 66, life: Math.round(rand(16, 28)), rot: rand(0, 6), add: false, tint: 0x8a6a8e, alpha: 0.85,
+      })
+    }
+    this.shatter(x, -8, 0, 12, [0x6b5236, 0xa98a5c, 0xc74ee8], 8)
+    this.shake(3)
+  }
+
+  crash(x: number, dir: number) {
+    this.shock(x, true)
+    this.shatter(x, -70, -dir, 18, [0x77718f, 0xaaa6bd, 0xb9d65a], 9)
+    this.punch = Math.max(this.punch, 0.05)
+  }
+
+  armorBreak(x: number, y: number) {
+    this.add({ tex: 'circle_05', x, y: y - 60, from: 60, to: 280, life: 15, tint: 0xd8d0ff })
+    this.shatter(x, y - 60, 0, 20, [0xaaa6bd, 0xd8d0ff, 0x77718f], 10)
+    this.numbers.push({ x, y: y - 130, vx: 0, vy: -1.6, life: 54, text: '破防', size: 30, color: '#d8d0ff' })
+    this.punch = Math.max(this.punch, 0.05)
+  }
+
+  /** 装备落地：品质越高，光越盛 */
+  drop(x: number, y: number, tint: number, rarity: number) {
+    this.add({ tex: 'star_06', x, y, from: 30, to: 90 + rarity * 50, life: 14, tint })
+    for (let i = 0; i < 4 + rarity * 4; i++) this.add({ tex: 'star_04', x, y, vx: rand(-3, 3), vy: rand(-5, -1), gravity: 0.12, from: 26, to: 6, life: Math.round(rand(20, 36)), tint })
+    if (rarity >= 2) this.punch = Math.max(this.punch, 0.03)
+  }
+
+  loot(x: number, y: number, tint: number) {
+    this.add({ tex: 'circle_02', x, y, from: 16, to: 110, life: 13, tint })
+    this.add({ tex: 'star_04', x, y, from: 70, to: 14, life: 12, tint })
+  }
+
+  heal(x: number, y: number, amount: number) {
+    for (let i = 0; i < 12; i++) this.add({ tex: 'star_04', x: x + rand(-26, 26), y: y - rand(0, 60), vy: rand(-2.6, -1), from: rand(18, 34), to: 6, life: Math.round(rand(22, 40)), delay: i, tint: 0x9dffb0 })
+    this.numbers.push({ x, y: y - 90, vx: 0, vy: -1.8, life: 54, text: `+${amount}`, size: 26, color: '#9dffb0' })
+  }
+
+  /** 钟浪与钟声：从钟口荡开的声纹 */
+  bellRing(x: number, y: number, size: number, tint = 0x9fe8d0) {
+    for (let i = 0; i < 3; i++) this.add({ tex: 'circle_02', x, y, from: 60, to: size * (0.6 + i * 0.25), life: 22, delay: i * 5, tint, alpha: 0.6 })
+    this.shake(5)
+  }
+
+  bossDown(x: number, y: number, kind: EnemyKind) {
+    this.flash = 0.8
+    this.flashColor = 0xfff2d0
+    this.punch = 0.1
+    this.shake(18)
+    for (let i = 0; i < 5; i++) {
+      this.add({ tex: 'circle_05', x, y: y - 70, from: 40, to: 380 + i * 110, life: 30, delay: i * 9, tint: i % 2 ? 0xffd27a : 0x9fe8d0 })
+      this.add({ tex: 'star_08', x: x + rand(-60, 60), y: y - 70 + rand(-60, 60), from: 60, to: 300, life: 13, delay: i * 8, tint: 0xfff0c0 })
+    }
+    this.shatter(x, y - 70, 0, 46, debris[kind], 14)
+    // 吞下去的河灯一盏盏飞回天上
+    if (kind === 'clam') this.release(x, y - 30, 34, 70)
+  }
+
+  /** 河灯升空 */
+  release(x: number, y: number, count: number, spread = 26) {
+    for (let i = 0; i < count; i++) {
+      this.add({
+        tex: 'light_01', x: x + rand(-spread, spread), y: y - rand(0, spread), vx: rand(-1.6, 1.6), vy: rand(-3.6, -1.6), drag: 0.995, from: rand(44, 76), to: 26,
+        life: Math.round(rand(90, 150)), delay: 14 + i * 2, tint: pick([0xffc070, 0xffa050, 0xffe0a0]),
+      })
+    }
+  }
+
+  // ---------- 七十二变 ----------
+
+  /** 变身：一团白烟里迸出金光，脚下荡开一圈土 */
+  transform(x: number, y: number) {
+    this.add({ tex: 'light_03', x, y: y - 120, from: 330, to: 520, sx: 0.4, life: 30, tint: 0xffe08a, back: true })
+    this.add({ tex: 'magic_05', x, y: y - 56, from: 90, to: 330, life: 26, vr: 0.09, tint: 0xb9e36a })
+    this.add({ tex: 'circle_05', x, y: y - 4, from: 60, to: 420, sy: 0.22, life: 24, tint: 0xffd98a })
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2
+      this.add({
+        tex: pick(['smoke_04', 'smoke_07', 'smoke_08']), x: x + Math.cos(a) * 22, y: y - 54 + Math.sin(a) * 30, vx: Math.cos(a) * rand(2, 5), vy: Math.sin(a) * rand(1.4, 3.4) - 0.6, drag: 0.9, add: false,
+        from: rand(60, 90), to: rand(110, 160), life: Math.round(rand(20, 34)), rot: rand(0, 6), vr: rand(-0.03, 0.03), alpha: 0.85, tint: 0xf6ecd8,
+      })
+    }
+    this.numbers.push({ x, y: y - 150, vx: 0, vy: -1.2, life: 54, text: '变！', size: 46, color: '#ffe14d' })
+    this.flash = Math.max(this.flash, 0.3)
+    this.flashColor = 0xfff0c0
+    this.punch = Math.max(this.punch, 0.05)
+    this.shake(8)
+  }
+
+  /** 头顶冒出两个大字。同一句还在显示时不重复冒 */
+  shout(x: number, y: number, text: string, color: string) {
+    if (this.numbers.some((n) => n.text === text)) return
+    this.numbers.push({ x, y, vx: 0, vy: -1.4, life: 46, text, size: 32, color })
+  }
+
+  /** 变回来：噗地散成一团烟。皮囊被打破时碎石四溅 */
+  revert(x: number, y: number, broken: boolean) {
+    for (let i = 0; i < 10; i++) {
+      this.add({
+        tex: pick(['smoke_04', 'smoke_07']), x: x + rand(-34, 34), y: y - rand(6, 100), vx: rand(-2, 2), vy: rand(-1.6, 0.2), drag: 0.93, add: false,
+        from: rand(50, 80), to: rand(90, 130), life: Math.round(rand(16, 28)), rot: rand(0, 6), alpha: 0.8, tint: 0xf6ecd8,
+      })
+    }
+    this.add({ tex: 'star_06', x, y: y - 50, from: 40, to: 170, life: 12, tint: 0xffe9a0 })
+    if (!broken) return
+    for (const side of [-1, 1]) this.shatter(x, y - 60, side, 20, debris.brute, 13)
+    this.add({ tex: 'circle_05', x, y: y - 44, from: 60, to: 420, life: 18, tint: 0xd9d0f0 })
+    this.shake(12)
+  }
+
+  /** 皮囊挨打：崩下几块石屑，伤害数字是灰的 */
+  skinHit(x: number, y: number, dir: number, damage: number, heavy: boolean) {
+    this.add({ tex: 'star_08', x, y, from: 30, to: heavy ? 130 : 84, life: 8, rot: rand(0, 3), tint: 0xd9d0f0 })
+    this.shatter(x, y, dir, heavy ? 12 : 5, debris.brute, 7)
+    this.numbers.push({ x, y: y - 50, vx: dir * 0.8, vy: -2.2, life: 42, text: `-${damage}`, size: heavy ? 25 : 19, color: '#c9c2e0' })
+    this.shake(heavy ? 5 : 2)
+  }
+
+  /** 震地：裂缝向两侧窜开，掀起一排碎石 */
+  stomp(x: number, y: number, reach: number) {
+    this.shock(x, reach > 150, y)
+    if (reach < 150) return
+    this.add({ tex: 'scorch_02', x, y: y + 3, from: reach * 1.3, to: reach * 1.5, sy: 0.18, life: 46, add: false, tint: 0x120d1c, alpha: 0.7, back: true })
+    for (const side of [-1, 1]) {
+      for (let i = 1; i <= 5; i++) {
+        const at = x + side * (reach / 5) * i
+        this.add({ tex: pick(['dirt_01', 'dirt_02']), x: at, y: y - 12, vx: side * 0.6, vy: rand(-3.4, -1.8), gravity: 0.2, from: 40, to: 92 - i * 7, life: 26, delay: i * 2, add: false, tint: 0xa79c94, rot: rand(0, 6) })
+      }
+    }
+    this.shatter(x, y - 6, 0, 14, [0xaaa6bd, 0x77718f, 0x8d8590], 9)
+  }
+
+  /** 蛮冲途中：脚下刨起的土和贴身的风 */
+  rushTrail(x: number, y: number, dir: number) {
+    this.dust(x - dir * 30, y, 2, 4)
+    this.add({ tex: 'trace_01', x: x - dir * rand(30, 80), y: y - rand(16, 104), rot: Math.PI / 2, from: rand(150, 230), to: 50, sx: 0.36, life: 11, tint: 0xe6dcf4, alpha: 0.7 })
+  }
+
+  // ---------- 无底洞 ----------
+
+  /** 机缘荡开的一圈气劲 */
+  nova(boon: BoonId, x: number, y: number, reach: number) {
+    const look: Partial<Record<BoonId, number>> = { gale: 0x9ff0c8, leap: 0xcfeaff, thorns: 0xff7a6a, quake: 0xf0c890, undying: 0xffd75e }
+    const tint = look[boon] ?? 0xffe2a0
+    const low = boon === 'quake' || boon === 'leap'
+    this.add({ tex: 'circle_05', x, y: low ? y - 4 : y - 44, from: 50, to: reach * 2.2, sy: low ? 0.24 : 1, life: 16, tint })
+    this.add({ tex: 'circle_02', x, y: low ? y - 4 : y - 44, from: 20, to: reach * 1.8, sy: low ? 0.24 : 1, life: 22, tint, alpha: 0.7 })
+    if (boon === 'gale') {
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * Math.PI * 2
+        this.add({ tex: 'slash_02', x: x + Math.cos(a) * 60, y: y - 40 + Math.sin(a) * 26, vx: Math.cos(a) * 7, vy: Math.sin(a) * 3 - 2.4, drag: 0.94, from: 70, to: 130, sx: 0.5, life: 26, rot: a + 1.6, vr: 0.12, tint, alpha: 0.7 })
+      }
+      this.punch = Math.max(this.punch, 0.03)
+    } else if (boon === 'thorns') {
+      for (let i = 0; i < 14; i++) {
+        const a = (i / 14) * Math.PI * 2
+        this.add({ tex: 'trace_01', x, y: y - 44, vx: Math.cos(a) * 11, vy: Math.sin(a) * 9, drag: 0.9, aim: true, from: 80, to: 20, sx: 0.4, life: 15, tint: pick([0xff7a6a, 0xffd0b0]) })
+      }
+    } else if (boon === 'quake') {
+      for (let i = 0; i < 8; i++) this.puff(x + rand(-reach, reach), y)
+      this.shake(7)
+    } else if (boon === 'undying') {
+      this.add({ tex: 'light_03', x, y: y - 150, from: 420, to: 640, sx: 0.36, life: 46, tint, back: true })
+      this.numbers.push({ x, y: y - 130, vx: 0, vy: -1.4, life: 80, text: '命不该绝', size: 34, color: '#ffd75e' })
+      this.flash = 0.6
+      this.flashColor = 0xffe9a8
+      this.shake(12)
+    }
+  }
+
+  ignite(x: number, y: number) {
+    for (let i = 0; i < 5; i++) this.add({ tex: 'flame_04', x: x + rand(-20, 20), y: y - rand(10, 60), vy: rand(-2.4, -0.8), from: rand(50, 84), to: 14, life: Math.round(rand(16, 26)), tint: pick([0xff9a3c, 0xffd06a, 0xff6a2c]) })
+  }
+
+  burnTick(x: number, y: number, damage: number) {
+    this.add({ tex: 'flame_04', x, y, vy: -1.6, from: 70, to: 16, life: 16, tint: 0xff8a3c })
+    this.numbers.push({ x: x + rand(-14, 14), y: y - 34, vx: rand(-0.4, 0.4), vy: -1.7, life: 34, text: String(damage), size: 15, color: '#ffa04a' })
+  }
+
+  /** 着火的小怪身上一直冒的火苗 */
+  smoulder(x: number, y: number) {
+    this.add({ tex: 'flame_04', x: x + rand(-22, 22), y: y - rand(6, 70), vy: rand(-1.8, -0.8), from: rand(26, 46), to: 8, life: 15, rot: rand(-0.4, 0.4), tint: pick([0xff9a3c, 0xffc860]), alpha: 0.85 })
+  }
+
+  /** 收妖葫芦：化成一缕金烟被吸向玩家 */
+  reap(x: number, y: number, tx: number, ty: number) {
+    for (let i = 0; i < 12; i++) {
+      const [sx, sy] = [x + rand(-34, 34), y - rand(0, 80)]
+      this.add({ tex: 'star_04', x: sx, y: sy, vx: (tx - sx) / 24, vy: (ty - sy) / 24, from: rand(26, 44), to: 10, life: 24, delay: i, tint: pick([0xffd75e, 0xfff0b0]) })
+    }
+    this.numbers.push({ x, y: y - 110, vx: 0, vy: -1.4, life: 46, text: '收', size: 34, color: '#ffd75e' })
+  }
+
+  /** 回马枪：出棍那一下的寒光 */
+  feint(x: number, y: number) {
+    this.add({ tex: 'star_06', x, y: y - 46, from: 30, to: 190, life: 11, tint: 0xcfe4ff })
+    this.add({ tex: 'circle_02', x, y: y - 46, from: 150, to: 30, life: 9, tint: 0x9fc4ff })
+  }
+
+  glint(x: number, y: number) {
+    this.add({ tex: 'star_08', x, y, from: 26, to: 8, life: 12, rot: rand(0, 3), tint: 0xcfe4ff })
+  }
+
+  /** 地面塌开一个口子 */
+  collapse(x: number, tint: number) {
+    for (let i = 0; i < 9; i++) this.puff(x + rand(-80, 80), -4)
+    this.shatter(x, -8, 0, 22, [0x8d8590, 0x5b5662, tint], 9)
+    this.add({ tex: 'circle_05', x, y: 2, from: 60, to: 420, sy: 0.22, life: 26, tint })
+    this.shake(9)
+  }
+
+  /** 钟乳石砸到地上 */
+  rockfall(x: number) {
+    for (let i = 0; i < 3; i++) this.puff(x + rand(-34, 34), -4)
+    this.shatter(x, -14, 0, 18, [0xaaa6bd, 0x77718f, 0x46405c], 9)
+    this.add({ tex: 'circle_05', x, y: -2, from: 40, to: 210, sy: 0.24, life: 13, tint: 0xf0dcc0, alpha: 0.7 })
+    this.shake(6)
+  }
+
+  // ---------- 主页与灵砂 ----------
+
+  /** 锤头落在铁砧上的火星 */
+  forgeSpark(x: number, y: number, count: number) {
+    this.add({ tex: 'star_08', x, y, from: 16, to: 56, life: 7, tint: 0xffd27a })
+    for (let i = 0; i < count; i++) this.add({ tex: 'star_04', x, y, vx: rand(-3.4, 3.4), vy: rand(-4.6, -1.4), gravity: 0.2, from: rand(12, 20), to: 4, life: Math.round(rand(16, 28)), tint: pick([0xffc04d, 0xff8a3c, 0xfff0b0]) })
+  }
+
+  /** 灵砂从小怪身上散出来，飞向玩家 */
+  sand(x: number, y: number, amount: number, tx: number, ty: number) {
+    const life = 30
+    for (let i = 0; i < Math.min(14, 2 + amount); i++) {
+      const [sx, sy] = [x + rand(-24, 24), y + rand(-22, 14)]
+      const delay = 8 + i * 2
+      this.add({ tex: 'star_04', x: sx, y: sy, vx: (tx - sx) / life, vy: (ty - sy) / life, from: rand(20, 32), to: 12, life, delay, tint: pick([0xe2b0ff, 0xffe6a0]) })
+    }
+  }
+
+  revive(x: number) {
+    this.add({ tex: 'light_03', x, y: -90, from: 330, to: 420, sx: 0.4, life: 34, tint: 0xffe9a0, back: true })
+    this.puff(x, -20)
+  }
+
+  // ---------- 动作 ----------
+
+  dust(x: number, y: number, count: number, speed = 2) {
+    for (let i = 0; i < count; i++) {
+      const side = i % 2 ? 1 : -1
+      this.add({
+        tex: pick(['smoke_04', 'smoke_08']), x: x + side * rand(2, 12), y: y - 5, vx: side * rand(0.4, speed), vy: rand(-0.9, -0.1),
+        drag: 0.92, from: 14, to: rand(28, 46), life: Math.round(rand(16, 28)), rot: rand(0, 6), alpha: 0.4, add: false, tint: 0xe6d6c8, back: true,
+      })
+    }
+  }
+
+  puff(x: number, y: number) {
+    for (let i = 0; i < 7; i++) {
+      this.add({
+        tex: 'smoke_07', x: x + (i - 3) * 9, y: y + rand(-3, 4), vx: (i - 3) * 0.5, vy: rand(0.1, 0.7), drag: 0.93,
+        from: 34, to: 54, life: 24, rot: rand(0, 6), alpha: 0.75, add: false, tint: 0xfff3e2, back: true,
+      })
+    }
+  }
+
+  /** 贴地冲击：下砸、如意砸和震地波共用 */
+  shock(x: number, big: boolean, y = 0) {
+    const k = big ? 1 : 0.7
+    this.add({ tex: 'circle_05', x, y: y - 2, from: 30, to: 300 * k, sy: 0.24, life: 16, tint: 0xffc46b })
+    this.add({ tex: 'scorch_02', x, y: y + 2, from: 150 * k, to: 170 * k, sy: 0.26, life: 46, add: false, tint: 0x1b1522, alpha: 0.75, back: true })
+    this.add({ tex: 'light_03', x, y: y - 8, from: 220 * k, to: 60, sy: 0.4, life: 9, tint: 0xffe0a0 })
+    for (let i = 0; i < 9; i++) {
+      const side = i % 2 ? 1 : -1
+      this.add({
+        tex: pick(['dirt_01', 'dirt_02']), x: x + side * i * 8 * k, y: y - 14, vx: side * rand(1, 4) * k, vy: rand(-3.4, -1), gravity: 0.16, drag: 0.96,
+        from: 40 * k, to: 76 * k, life: Math.round(rand(16, 28)), rot: rand(0, 6), add: false, tint: 0x8b7f92, alpha: 0.85,
+      })
+    }
+    this.shatter(x, y - 6, 0, big ? 16 : 8, [0x8d8590, 0x5f5868, 0xb9afb4], 9)
+    this.dust(x, y, big ? 14 : 8, 6)
+    this.shake(big ? 8 : 5)
+  }
+
+  // ---------- 技能 ----------
+
+  whirlTick(x: number, y: number, frame: number) {
+    this.add({ tex: 'twirl_02', x, y: y - 44, from: 210, to: 240, sy: 0.32, life: 7, rot: frame * 0.7, tint: 0xff8a3c, alpha: 0.5 })
+    if (frame % 3 === 0) {
+      const side = frame % 2 ? 1 : -1
+      this.add({
+        tex: 'flame_04', x: x + side * rand(50, 92), y: y - rand(20, 60), vx: side * rand(1, 3), vy: rand(-2.4, -0.6), drag: 0.94,
+        from: 46, to: 14, life: 16, rot: rand(-0.6, 0.6), tint: pick([0xff7a2c, 0xffc04d]),
+      })
+      this.add({ tex: `arc1_${1 + (frame % 6)}`, x, y: y - 46, from: 190, sy: 0.4, sx: side, life: 6, tint: 0xffc890, alpha: 0.8 })
+    }
+    if (frame % 6 === 0) this.dust(x, 0, 2, 5)
+  }
+
+  /**
+   * 突刺出手：棍尖顶出一道矛头形的枪芒，套着气环，脚下蹬起一蓬土。
+   * h 是棍子的高度，tip 是棍尖离脚下多远，speed 让特效跟着人往前滑
+   */
+  thrust(x: number, h: number, dir: number, tip: number, speed: number, drag: number, y: number) {
+    const flow = { vx: speed * dir, drag }
+    this.lances.push({ x, y: h, dir, tip, vx: speed * dir, drag, age: 0 })
+    this.add({ tex: 'star_08', x: x + dir * (tip + 16), y: h, from: 40, to: 104, life: 8, alpha: 0.75, tint: 0xffe9b0, ...flow })
+    // 气环竖着压扁，像被棍尖捅穿
+    for (const [at, size, delay] of [[0, 150, 0], [-62, 112, 3]]) this.add({ tex: 'circle_02', x: x + dir * (tip + at), y: h, from: size * 0.3, to: size, sx: 0.34, life: 15, delay, tint: 0xffd48a, alpha: 0.85, ...flow })
+    for (let i = 0; i < 8; i++) {
+      const a = rand(-0.34, 0.34)
+      const v = rand(13, 21)
+      this.add({ tex: 'trace_01', x: x + dir * tip, y: h, vx: Math.cos(a) * v * dir, vy: Math.sin(a) * v, drag: 0.86, aim: true, from: rand(50, 90), to: 14, sx: 0.4, life: Math.round(rand(12, 18)), tint: pick([0xffffff, 0xffd27a, 0xff9a3c]) })
+    }
+    this.dust(x - dir * 22, y, 9, 4)
+    this.shake(3)
+  }
+
+  /** 枪芒：外橙、中金、芯白三层矛头，往前窜一截后从尾部开始消散 */
+  private drawLance(g: G, n: Lance) {
+    const t = n.age / LANCE_LIFE
+    const fade = 1 - t ** 2.4
+    const at = (u: number, v: number) => ({ x: n.x + n.dir * u, y: n.y + v })
+    const point = n.tip + 30 + 46 * easeOut(t)
+    const tail = lerp(30, n.tip * 0.86, t ** 1.4)
+    const wide = 34 * Math.min(1, (n.age + 1) / 3) * (1 - t * 0.7)
+    for (const [k, color, alpha] of [[1, 0xff7a24, 0.62], [0.66, 0xffc348, 0.9], [0.34, 0xfffbe6, 1]] as const) {
+      const [w, tipU] = [wide * k, point - (1 - k) * 26]
+      const [barb, neck] = [tipU - 74 * (0.5 + k * 0.5), tipU - 50 * (0.5 + k * 0.5)]
+      g.fillStyle(color, alpha * fade)
+      for (const side of [-1, 1]) {
+        const [a, b, c] = [at(tipU, 0), at(barb, w * side), at(neck, 0)]
+        g.fillTriangle(a.x, a.y, b.x, b.y, c.x, c.y)
+      }
+      poly(g, [at(neck + 8, -w * 0.3), at(neck + 8, w * 0.3), at(tail, w * 0.1), at(tail, -w * 0.1)], color, alpha * fade)
+    }
+    // 螺旋劲风：两股气流缠着棍身往前拧
+    for (const turn of [0, Math.PI]) {
+      const end = point - 58
+      for (let u = tail; u < end; u += 8) {
+        const swirl = (v: number) => Math.sin(v * 0.055 - n.age * 0.75 + turn) * wide * 0.8 * Math.min(1, (v - tail) / 40)
+        const [a, b] = [at(u, swirl(u)), at(u + 8, swirl(u + 8))]
+        g.lineStyle(1.2 + ((u - tail) / Math.max(1, end - tail)) * 2.4, 0xfff0c8, 0.8 * fade).lineBetween(a.x, a.y, b.x, b.y)
+      }
+    }
+  }
+
+  /** 突刺前冲途中：身后拖出的风线和贴地的扬尘 */
+  thrustTrail(x: number, y: number, dir: number, k: number) {
+    this.add({ tex: 'trace_01', x: x - dir * rand(20, 60), y: y - rand(14, 78), rot: Math.PI / 2, from: rand(110, 190) * k, to: 40, sx: 0.32, life: 11, tint: 0xffdca0, alpha: 0.75 * k })
+    if (Math.random() < 0.6) this.dust(x - dir * 18, y, 1, 2)
+  }
+
+  cloudDash(x: number, y: number, dir: number) {
+    this.add({ tex: 'smoke_07', x: x - dir * 20, y: y - 6, vx: -dir * rand(0, 2), vy: rand(-0.5, 0.2), from: 54, to: 26, life: 22, rot: rand(0, 6), add: false, alpha: 0.85, tint: 0xfff0de, back: true })
+    this.add({ tex: 'trace_01', x: x - dir * 50, y: y - rand(10, 90), rot: Math.PI / 2, from: rand(120, 210), to: 40, sx: 0.4, life: 10, tint: 0xbfe6ff, alpha: 0.8 })
+  }
+
+  burst(x: number, y: number, tint: number, size = 1) {
+    this.add({ tex: 'star_06', x, y, from: 30, to: 170 * size, life: 11, tint: 0xffffff })
+    this.add({ tex: 'magic_05', x, y, from: 40, to: 150 * size, life: 16, vr: 0.08, tint })
+    for (let i = 0; i < 6; i++) {
+      this.add({ tex: 'smoke_07', x, y, vx: rand(-2.4, 2.4), vy: rand(-2.4, 1), drag: 0.9, from: 24, to: 60 * size, life: 22, rot: rand(0, 6), add: false, alpha: 0.7, tint: 0xfff0d2 })
+    }
+  }
+
+  bindCast(x: number, y: number) {
+    this.add({ tex: 'circle_05', x, y, from: 40, to: 640, life: 22, alpha: 0.55, tint: 0xffd75e })
+    this.add({ tex: 'circle_02', x, y, from: 20, to: 520, life: 26, tint: 0xffd98a, alpha: 0.4 })
+    this.add({ tex: 'magic_02', x, y, from: 120, to: 460, life: 30, vr: 0.05, alpha: 0.7, tint: 0xffc83d, back: true })
+    this.flash = 0.18
+    this.flashColor = 0xffe08a
+    this.shake(3)
+  }
+
+  bound(x: number, y: number) {
+    this.add({ tex: 'star_04', x, y: y - 40, from: 160, to: 40, life: 14, tint: 0xffe27a })
+  }
+
+  unbound(x: number, y: number, power: number) {
+    const k = Math.min(1.5, 0.5 + power * 0.07)
+    this.add({ tex: 'circle_05', x, y: y - 40, from: 40, to: 240 * k, life: 14, tint: 0xffd75e })
+    this.add({ tex: 'spark_01', x, y: y - 40, from: 60, to: 210 * k, life: 12, rot: rand(0, 6), tint: 0xffe9a0 })
+    this.shatter(x, y - 40, 0, 10, [0xffe27a, 0xffc83d, 0xfff6d0], 8)
+    if (power > 4) this.shake(5)
+  }
+
+  pillarHit(x: number, scale: number) {
+    this.shock(x, true)
+    this.add({ tex: 'light_03', x, y: -160, from: 520, to: 700, sx: 0.4 * scale, life: 14, alpha: 0.5, tint: 0xffb95e, back: true })
+    this.add({ tex: 'circle_02', x, y: -6, from: 60, to: 620 * scale, sy: 0.22, life: 24, tint: 0xfff0c0 })
+    this.add({ tex: 'spark_05', x, y: -30, from: 120, to: 420 * scale, life: 14, tint: 0xffb347 })
+    for (let i = 0; i < 12; i++) {
+      this.add({
+        tex: 'flame_04', x: x + rand(-80, 80) * scale, y: -10, vx: rand(-3, 3), vy: rand(-9, -3), drag: 0.95,
+        from: rand(60, 110), to: 20, life: Math.round(rand(16, 30)), tint: pick([0xff8a3c, 0xffd27a]),
+      })
+    }
+    this.shatter(x, -10, 0, 26, [0x8d8590, 0x5f5868, 0xffd27a], 14)
+    this.flash = 0.6
+    this.flashColor = 0xfff2d0
+    this.punch = 0.09
+    this.shake(17)
+  }
+
+  kill(x: number, y: number, kind: EnemyKind) {
+    this.add({ tex: 'star_08', x, y: y - 40, from: 60, to: 300, life: 10, tint: 0xffffff })
+    this.shatter(x, y - 40, 0, 16, debris[kind], 10)
+    this.punch = Math.max(this.punch, 0.05)
+  }
+
+  vanish(x: number, y: number, kind: EnemyKind) {
+    this.shatter(x, y - 20, 0, 14, debris[kind], 8)
+    for (let i = 0; i < 6; i++) {
+      this.add({ tex: 'smoke_08', x: x + rand(-20, 20), y: y - 20, vx: rand(-1.5, 1.5), vy: rand(-2, -0.4), from: 40, to: 90, life: 30, rot: rand(0, 6), add: false, alpha: 0.6, tint: 0xcbbfe0 })
+    }
+    // 魂光飞起，提示获得经验
+    for (let i = 0; i < 5; i++) {
+      this.add({ tex: 'star_04', x: x + rand(-16, 16), y: y - 20, vx: rand(-0.6, 0.6), vy: rand(-3.4, -1.6), drag: 0.97, from: 34, to: 8, life: 40, delay: i * 2, tint: 0x9dffe6 })
+    }
+  }
+
+  levelUp(x: number, y: number) {
+    this.add({ tex: 'light_03', x, y: y - 90, from: 330, to: 420, sx: 0.4, life: 34, tint: 0xffd75e, back: true })
+    this.add({ tex: 'magic_05', x, y: y - 6, from: 60, to: 230, sy: 0.3, life: 40, vr: 0.05, tint: 0xffe27a, back: true })
+    for (let i = 0; i < 16; i++) {
+      this.add({ tex: 'star_04', x: x + rand(-46, 46), y: y - rand(0, 30), vy: rand(-3.6, -1.2), from: rand(18, 40), to: 6, life: Math.round(rand(26, 50)), delay: i, tint: 0xffe9a0 })
+    }
+  }
+
+  // ---------- 更新 ----------
+
+  tick() {
+    this.shakePower = this.shakePower < 0.2 ? 0 : this.shakePower * 0.85
+    this.flash = this.flash < 0.02 ? 0 : this.flash * 0.8
+    this.punch = this.punch < 0.002 ? 0 : this.punch * 0.82
+
+    for (const f of this.list) {
+      if (++f.age <= 0) continue
+      const drag = f.drag ?? 1
+      f.vx = (f.vx ?? 0) * drag
+      f.vy = (f.vy ?? 0) * drag + (f.gravity ?? 0)
+      f.x += f.vx
+      f.y += f.vy
+      f.rot = (f.rot ?? 0) + (f.vr ?? 0)
+    }
+    this.list = this.list.filter((f) => {
+      if (f.age < f.life) return true
+      f.img.setVisible(false)
+      this.pool.push(f.img)
+      return false
+    })
+
+    for (const s of this.shards) {
+      s.life--
+      s.x += s.vx
+      s.y += s.vy
+      s.rot += s.vr
+      s.vy += 0.42
+      if (s.y > -2 && s.vy > 0) {
+        s.y = -2
+        s.vy *= -0.35
+        s.vx *= 0.6
+      }
+    }
+    this.shards = this.shards.filter((s) => s.life > 0)
+
+    for (const n of this.lances) {
+      n.age++
+      n.x += n.vx
+      n.vx *= n.drag
+    }
+    this.lances = this.lances.filter((n) => n.age < LANCE_LIFE)
+
+    for (const n of this.numbers) {
+      n.life--
+      n.x += n.vx
+      n.y += n.vy
+      n.vy *= 0.88
+      n.vx *= 0.93
+    }
+    this.numbers = this.numbers.filter((n) => n.life > 0)
+  }
+
+  shakeOffset() {
+    return { x: rand(-1, 1) * this.shakePower, y: rand(-1, 1) * this.shakePower }
+  }
+
+  draw(g: G) {
+    for (const n of this.lances) this.drawLance(g, n)
+    for (const f of this.list) {
+      const { img } = f
+      if (f.age <= 0) continue
+      const t = f.age / f.life
+      if (f.frames) {
+        const frame = f.frames[Math.min(f.frames.length - 1, Math.floor(t * f.frames.length))]
+        if (typeof frame === 'number') img.setFrame(frame)
+        else img.setTexture(frame)
+      }
+      const size = lerp(f.from, f.to ?? f.from, easeOut(t)) / Math.max(img.frame.width, img.frame.height)
+      img
+        .setVisible(true)
+        .setPosition(f.x, f.y)
+        // trace 贴图本身是竖直的，朝向速度时要多转 90 度
+        .setRotation(f.aim ? Math.atan2(f.vy ?? 0, f.vx ?? 0) + Math.PI / 2 : (f.rot ?? 0))
+        .setScale(size * (f.sx ?? 1), size * (f.sy ?? 1))
+        .setAlpha((f.alpha ?? 1) * (1 - t * t))
+    }
+    for (const s of this.shards) {
+      const c = Math.cos(s.rot) * s.size
+      const d = Math.sin(s.rot) * s.size
+      g.fillStyle(s.color, Math.min(1, (s.life / s.max) * 2))
+      g.fillTriangle(s.x + c, s.y + d, s.x - d, s.y + c, s.x - c * 0.7, s.y - d * 0.9)
+    }
+  }
+}

@@ -1,0 +1,125 @@
+:root {
+  --kai: "Kaiti SC", STKaiti, KaiTi, "BiauKai", "Songti SC", SimSun, serif;
+  --title: "Baoli SC", STXingkai, "Xingkai SC", "Kaiti SC", STKaiti, KaiTi, serif;
+  --ink: #2b2018;
+  --ink-soft: #6b5843;
+  --cinnabar: #a92a1c;
+  --paper: #e9d8b0;
+  /* 宣纸纤维：分形噪声，不依赖图片文件 */
+  --fiber: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='320'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.012 .35' numOctaves='3' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .36 0 0 0 0 .24 0 0 0 0 .1 0 0 0 .55 -.2'/%3E%3C/filter%3E%3Crect width='320' height='320' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+.veil {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  padding: 20px 44px;
+  overflow-y: auto;
+  background: rgb(14 9 16 / 74%);
+  font-family: var(--kai);
+}
+
+.scroll { position: relative; width: 100%; color: var(--ink); }
+.scroll-wide { max-width: 1140px; }
+.scroll-small { max-width: 600px; }
+
+.sheet {
+  position: relative;
+  padding: 30px 34px 28px 92px;
+  border-block: 9px solid #6a2f22;
+  outline: 2px solid #c79a4b;
+  outline-offset: -14px;
+  background: var(--fiber), linear-gradient(90deg, #cdb17a, var(--paper) 9%, #f0e2bf 50%, var(--paper) 91%, #cdb17a);
+  animation: unroll 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.roller {
+  position: absolute;
+  top: -16px;
+  bottom: -16px;
+  z-index: 1;
+  width: 22px;
+  background: linear-gradient(90deg, #2c140c, #8b4a2a 34%, #b9703f 46%, #6b3219 72%, #26110a);
+}
+
+.roller::before, .roller::after {
+  content: "";
+  position: absolute;
+  left: -4px;
+  right: -4px;
+  height: 20px;
+  background: linear-gradient(90deg, #5c3a0e, #e6b95a 42%, #fbe6a8 50%, #b27a25 68%, #4a2c08);
+}
+
+.roller::before { top: -8px; }
+.roller::after { bottom: -8px; }
+.roller-left { left: -16px; animation: roll-left 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.roller-right { right: -16px; animation: roll-right 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+
+@keyframes unroll { from { clip-path: inset(-20px 50%); } to { clip-path: inset(-20px 0); } }
+@keyframes roll-left { from { left: calc(50% - 22px); } to { left: -16px; } }
+@keyframes roll-right { from { right: calc(50% - 22px); } to { right: -16px; } }
+
+/* 竖排题签 */
+.slip {
+  position: absolute;
+  top: -9px;
+  left: 30px;
+  margin: 0;
+  padding: 24px 9px 20px;
+  border: 2px solid #d9a648;
+  border-top: 0;
+  background: #97261a;
+  color: #fbe7b4;
+  font: 400 25px/1.1 var(--title);
+  letter-spacing: 0.16em;
+  writing-mode: vertical-rl;
+}
+
+/* 朱砂印章：边缘略有残缺，按下去像盖印 */
+.seal-btn {
+  padding: 9px 20px 10px;
+  border: 0;
+  background: var(--cinnabar);
+  box-shadow: inset 0 0 0 3px var(--cinnabar), inset 0 0 0 4.5px #f3dcae;
+  color: #fbeccb;
+  font: 700 18px/1.2 var(--kai);
+  letter-spacing: 0.2em;
+  text-indent: 0.2em;
+  clip-path: polygon(1% 5%, 22% 0, 48% 3%, 77% 0, 99% 4%, 100% 38%, 98% 66%, 100% 96%, 71% 100%, 44% 97%, 18% 100%, 0 95%, 2% 61%, 0 33%);
+  cursor: pointer;
+  transition: transform 0.08s, background 0.15s;
+}
+
+.seal-btn:hover:not(:disabled) { background: #c4351f; }
+.seal-btn:active:not(:disabled) { transform: scale(0.94) rotate(-1deg); }
+.seal-btn:disabled { background: #9b8a6d; box-shadow: inset 0 0 0 3px #9b8a6d, inset 0 0 0 4.5px #d9c79c; color: #efe2c2; cursor: default; }
+
+/* 墨笔字按钮：悬停时底下添一道笔锋 */
+.ink-btn {
+  padding: 4px 6px 7px;
+  border: 0;
+  background: no-repeat center 100% / 0 7px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 8' preserveAspectRatio='none'%3E%3Cpath d='M0 5C18 1 40 3 62 2S92 1 100 4C84 5 66 6 44 6S10 8 0 5Z' fill='%23a92a1c'/%3E%3C/svg%3E");
+  color: var(--ink);
+  font: 700 17px/1.2 var(--kai);
+  letter-spacing: 0.1em;
+  cursor: pointer;
+  transition: background-size 0.22s;
+}
+
+.ink-btn:hover:not(:disabled) { background-size: 100% 7px; color: var(--cinnabar); }
+.ink-btn:disabled { color: #a08c6c; cursor: default; }
+.seal-btn:focus-visible, .ink-btn:focus-visible { outline: 2px dashed var(--cinnabar); outline-offset: 3px; }
+.sheet-close { position: absolute; top: 22px; right: 34px; }
+
+@media (max-width: 760px) {
+  .veil { padding: 20px 26px; }
+  .sheet { padding: 28px 22px 22px 66px; }
+  .slip { left: 16px; font-size: 20px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet, .roller { animation: none; }
+}
