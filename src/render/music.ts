@@ -11,6 +11,10 @@ const FADE_IN = 1.8
 const DUCK = 0.42
 const DUCK_TONE = 1500
 const OPEN_TONE = 18000
+/** 走到新的一段，新添的乐器用几秒淡进来 */
+const UNFOLD = 2
+/** 离这一段的入口还有多远，就算走到了。倒下重来站的地方也在里面 */
+const DOORSTEP = 120
 /** 总音量的系数，让音乐和音效拉到同一格时，音乐在下面衬着 */
 const LEVEL = 0.9
 
@@ -41,28 +45,36 @@ export function tuneFor({ stage, run, dive, section }: Pick<World, 'stage' | 'ru
   return fighting && section?.boss ? 'boss' : stage.id
 }
 
+/** 走到第几段了，从 1 数。乐器一段添一件，靠它决定哪些声部该响 */
+export function reachedPart({ run, section, player }: Pick<World, 'run' | 'section' | 'player'>): number {
+  if (!run) return 1
+  const inside = !section || player.x >= section.left - DOORSTEP
+  return Math.max(1, run.section + (inside ? 1 : 0))
+}
+
 /** 正在放的一首。谱子一遍接一遍往后排，余音自然叠进下一遍，所以没有接缝 */
 export class Deck {
   /** 直接出的声音和送去混响的，淡入淡出时一起动 */
   private dry: GainNode
   private wet: GainNode
-  private inputs: AudioNode[]
+  private inputs: GainNode[]
   private queue: Phrase[]
   /** 引子之后的第一段，第二遍起从这里开始 */
   private head: number
   private next = 0
   private lap = 0
 
-  constructor(private kit: Kit, readonly tune: Tune, private start: number, out: AudioNode, send: AudioNode) {
+  /** reached 是开始放的时候已经走到第几段 */
+  constructor(private kit: Kit, readonly tune: Tune, private start: number, out: AudioNode, send: AudioNode, private reached = 1) {
     const { ctx } = kit
     this.dry = ctx.createGain()
     this.wet = ctx.createGain()
     this.dry.gain.value = this.wet.gain.value = 0
     this.dry.connect(out)
     this.wet.connect(send)
-    this.inputs = tune.parts.map(({ gain, pan, space }) => {
+    this.inputs = tune.parts.map(({ gain, pan, space, since = 1 }) => {
       const input = ctx.createGain()
-      input.gain.value = gain
+      input.gain.value = since <= reached ? gain : 0
       const side = ctx.createStereoPanner()
       side.pan.value = pan
       const send = ctx.createGain()
@@ -127,6 +139,19 @@ export class Deck {
     players[voice](this.kit, this.inputs[part], tones)
   }
 
+  /** 走到了第 reached 段：新轮到的乐器淡进来。谱子一直在走，所以进来就合得上拍；走回头或重来都不会退掉 */
+  unfold(reached: number) {
+    if (reached <= this.reached) return
+    const { now } = this
+    this.tune.parts.forEach(({ gain, since = 1 }, i) => {
+      if (since <= this.reached || since > reached) return
+      const { gain: volume } = this.inputs[i]
+      volume.setValueAtTime(0, now)
+      volume.linearRampToValueAtTime(gain, now + UNFOLD)
+    })
+    this.reached = reached
+  }
+
   fade(from: number, to: number, seconds: number, at: number) {
     for (const { gain } of [this.dry, this.wet]) {
       gain.cancelScheduledValues(at)
@@ -153,6 +178,8 @@ export class Deck {
 /** 背景音乐：按谱子实时合成，换曲子时一首淡出、一首淡入 */
 export class Music {
   volume = 0.5
+  /** 走到第几段了，每帧由画面告诉它 */
+  reached = 1
   private kit: Kit | null = null
   private master: GainNode | null = null
   /** 背景曲经过的纸窗，压低时又轻又闷；收尾的小段不从这里走 */
@@ -202,7 +229,7 @@ export class Music {
     }
     // 上一首退到一半，下一首才进来
     const start = now + (this.deck ? leave * 0.6 : 0.2)
-    this.deck = tune && new Deck(kit, tune, start, veil, hushWet)
+    this.deck = tune && new Deck(kit, tune, start, veil, hushWet, this.reached)
     this.deck?.fade(0, 1, enter, start)
   }
 
@@ -237,6 +264,7 @@ export class Music {
       for (const { gain } of [hush, hushWet]) gain.setTargetAtTime(quiet ? DUCK : 1, now, 0.22)
       veil.frequency.setTargetAtTime(quiet ? DUCK_TONE : OPEN_TONE, now, 0.18)
     }
+    this.deck?.unfold(this.reached)
     this.deck?.schedule(now + AHEAD, true)
     this.coda?.schedule(now + AHEAD, true)
     if (this.coda?.done && now > this.coda.ends) {

@@ -29,7 +29,7 @@ import { enemyLooks, shotLooks } from './looks'
 import { ClonePool, GhostTrail, MonkeyRig, ShadeRig } from './monkey'
 import { moodAt } from './cavern'
 import { Pit } from './pit'
-import { Music, tuneFor } from './music'
+import { Music, reachedPart, tuneFor } from './music'
 import { drawRain, drawSplashes } from './rain'
 import { drawOutlines } from './sketch'
 import { finales, tunes, type FinaleId } from './tunes'
@@ -365,6 +365,7 @@ export class GameScene extends Phaser.Scene {
     const stopped = this.view.paused || panel
     const quiet = stopped && !this.hooks.mixing()
     this.sfx.hush(quiet)
+    this.music.reached = reachedPart(this.world)
     const tune = tuneFor(this.world)
     this.music.play(tune && tunes[tune])
     // 倒下时背景曲也退远，把位置让给收尾

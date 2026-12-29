@@ -3,7 +3,7 @@ import { floorAt } from '../src/core/abyss'
 import { stages } from '../src/core/stage'
 import { World } from '../src/core/world'
 import { pluckString } from '../src/render/instruments'
-import { phrases, tuneFor } from '../src/render/music'
+import { phrases, reachedPart, tuneFor } from '../src/render/music'
 import { chain, notation, repeat, semitones } from '../src/render/score'
 import { finales, tunes } from '../src/render/tunes'
 import { loadVolumes, onSaveFail, saveVolumes } from '../src/ui/storage'
@@ -95,7 +95,7 @@ describe('曲子', () => {
 describe('什么时候放哪一首', () => {
   it('每个场景都有自己的曲子', () => {
     const w = new World()
-    for (const id of ['home', 'dojo', 'cloud', 'ferry'] as const) {
+    for (const id of ['home', 'dojo', 'cloud', 'ferry', 'mural'] as const) {
       w.enterStage(stages[id])
       expect(tuneFor(w)).toBe(id)
     }
@@ -132,6 +132,33 @@ describe('什么时候放哪一首', () => {
     }
     w.dive!.phase = 'done'
     expect(tuneFor(w)).toBeNull()
+  })
+
+  it('千灯画壁走一段添一件乐器，头一段只有箫、木鱼和磬', () => {
+    const heard = (part: number) => tunes.mural.parts.filter((p) => (p.since ?? 1) <= part).map((p) => p.voice)
+    expect(heard(1).sort()).toEqual(['chime', 'wood', 'xiao'])
+    expect([2, 3, 4, 5].map((n) => heard(n).filter((v) => !heard(n - 1).includes(v)))).toEqual([['zheng'], ['drum', 'gong'], ['pipa', 'dizi'], ['sheng']])
+    expect(heard(stages.mural.sections.length)).toHaveLength(tunes.mural.parts.length)
+    // 别的曲子一直是全的
+    for (const [id, tune] of Object.entries(tunes)) if (id !== 'mural') expect(tune.parts.every((p) => p.since === undefined)).toBe(true)
+  })
+
+  it('走进新的一段才算到；清完上一段还在路上不算，倒下重来也不倒退', () => {
+    const w = new World(undefined, undefined, [])
+    expect(reachedPart(w)).toBe(1)
+    w.enterStage(stages.mural)
+    expect(reachedPart(w)).toBe(1)
+    w.player.x = stages.mural.sections[0].left + 300
+    expect(reachedPart(w)).toBe(1)
+    w.run!.section = 2
+    expect(reachedPart(w)).toBe(2)
+    w.player.x = stages.mural.sections[2].left + 10
+    expect(reachedPart(w)).toBe(3)
+    w.restart()
+    expect(reachedPart(w)).toBe(3)
+    w.run!.section = 4
+    w.player.x = stages.mural.sections[4].left
+    expect(reachedPart(w)).toBe(5)
   })
 
   it('引子只放一次的曲子，循环的起点落在小节头上', () => {

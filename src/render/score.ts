@@ -32,6 +32,8 @@ export interface Part {
   pan: number
   /** 送多少去混响 */
   space: number
+  /** 走到第几段才响起来，从 1 数。不写就一直响 */
+  since?: number
 }
 
 export interface Tune {
