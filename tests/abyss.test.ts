@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  affixDefs, BOSS_EVERY, depthPower, entrances, floorAt, floorSand, forecast, isBossFloor, LOSS, milestone, omenDefs, openingPicks, rerollCost, type Omen,
+  affixDefs, BOSS_EVERY, depthPower, entrances, floorAt, floorSand, forecast, isBossFloor, keepers, LOSS, milestone, omenDefs, openingPicks, rerollCost, type Omen,
 } from '../src/core/abyss'
 import { boonDefs, boonIds, boonMax, rollOffer, type BoonId } from '../src/core/boons'
 import { enemyDefs, spawnEnemy, type EnemyKind } from '../src/core/enemies'
@@ -74,13 +74,13 @@ describe('楼层', () => {
   it('每五层一位 Boss 轮流守洞，其余四层异象不重样，头一层总是寻常', () => {
     for (const seed of seeds) {
       expect(floorAt(seed, 1).omen).toBe('calm')
-      for (let band = 0; band < 5; band++) {
+      for (let band = 0; band < 7; band++) {
         const omens = [1, 2, 3, 4].map((i) => floorAt(seed, band * BOSS_EVERY + i).omen)
         expect(new Set(omens).size).toBe(4)
         expect(omens).not.toContain('boss')
         const guard = floorAt(seed, (band + 1) * BOSS_EVERY)
         expect(guard.omen).toBe('boss')
-        expect(guard.stage.sections[0].waves).toEqual([[expect.objectContaining({ kind: band % 2 ? 'clam' : 'bell' })]])
+        expect(guard.stage.sections[0].waves).toEqual([[expect.objectContaining({ kind: keepers[band % keepers.length] })]])
       }
     }
   })
@@ -116,8 +116,8 @@ describe('楼层', () => {
         for (const s of stage.stations!) expect(s.x).toBeGreaterThan(100)
       }
     }
-    // 能进队伍的都见过，再加上两位守洞的
-    expect(met.size).toBe(Object.values(enemyDefs).filter((d) => d.squad).length + 2)
+    // 能进队伍的都见过，再加上守洞的几位
+    expect(met.size).toBe(Object.values(enemyDefs).filter((d) => d.squad).length + keepers.length)
     expect([...seen].sort()).toEqual(Object.keys(omenDefs).sort())
   })
 
@@ -127,7 +127,7 @@ describe('楼层', () => {
       expect(depthPower(d + 1).damage).toBeGreaterThan(depthPower(d).damage)
       expect(floorSand(d + 1, 'calm')).toBeGreaterThanOrEqual(floorSand(d, 'calm'))
     }
-    expect(forecast(floorAt(5, 5))).toBe('守洞：哑钟')
+    expect([5, 10, 15, 20, 30].map((d) => forecast(floorAt(5, d)))).toEqual(['哑钟', '老蜃', '秃笔翁', '哑钟', '秃笔翁'].map((n) => expect.stringContaining(n)))
     expect(forecast(floorAt(5, 1))).toBe('寻常')
     const elite = Array.from({ length: 4 }, (_, i) => floorAt(5, i + 1)).find((f) => f.omen === 'elite')!
     expect(forecast(elite)).toContain(affixDefs[elite.affix!].glyph)

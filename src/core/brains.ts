@@ -1,4 +1,5 @@
 import { begin } from './ai'
+import { atWell, INK_FULL, seekInk, spit } from './brush'
 import { attacks, HOOK_RANGE, SHUT_NEAR, SHUT_POST, type AttackId } from './attacks'
 import { copies } from './copying'
 import { enemyDefs, type Enemy, type EnemyKind } from './enemies'
@@ -298,6 +299,22 @@ export const brains: Record<EnemyKind, Brain | null> = {
       e.cooldown = 26
     },
   },
+  brush: {
+    choose(w, e, { dist, facing }) {
+      // 没墨了什么也写不了，走到墨洼跟前才蘸得着
+      if (e.ink <= 0) return atWell(w, e) ? 'dip' : null
+      // 最后一格墨总要写个字
+      if (e.ink === 1) return 'glyph'
+      // 贴着打的扫开，离得远的写字；中间那一格常拿来泼墨，铺得到处都是
+      if (e.ink < INK_FULL && w.random() < (dist < 150 ? 0.4 : 1)) return 'splash'
+      return dist >= 150 ? 'glyph' : facing ? 'swab' : null
+    },
+    wander(w, e, see) {
+      if (e.ink <= 0) seekInk(w, e, enemyDefs.brush.speed)
+      else lumber(150)(w, e, see)
+    },
+    rise: steady(14),
+  },
 }
 
 /** 门神从背后逼上来时离玩家多近；离得远和赶去补画时走多快 */
@@ -376,11 +393,14 @@ export function needy(w: World, e: Enemy) {
     .sort((a, b) => b.maxHp - a.maxHp)[0]
 }
 
-/** 老蜃的体力关口：跌破时强行挣脱眩晕，放出对应的招式。保证每一局都能见到 */
-export const clamGates: [life: number, act: AttackId][] = [[0.72, 'summon'], [0.5, 'mirage'], [0.35, 'summon']]
+/** 下一道还没闯的体力关口。没闯完之前不会倒下 */
+export const nextGate = (e: Enemy) => enemyDefs[e.kind].gates?.[e.gate]
 
+/** 跌破体力关口：强行挣脱眩晕，放出对应的招式 */
 export function rally(w: World, e: Enemy) {
-  const [, act] = clamGates[e.gate++]
+  const [, act] = nextGate(e)!
+  e.gate++
+  spit(w, e)
   Object.assign(e, { dizzy: 0, bound: 0, veil: 0, safe: 46, state: 'idle', stun: 0, vx: 0, vy: 0, poise: enemyDefs[e.kind].poise })
   // 让蜃景之后轮到吐珠，真身和幻身动作一致
   if (act === 'mirage') e.count = 3

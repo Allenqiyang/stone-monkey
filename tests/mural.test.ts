@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { floorAt } from '../src/core/abyss'
-import { attackPhase, begin } from '../src/core/ai'
+import { attackPhase, begin, isExposed } from '../src/core/ai'
 import { attacks, DIG_FRAMES, LURK_CREEP, LURK_LOCK, SHUT_DAZE, type AttackId } from '../src/core/attacks'
+import { BRUSH_POOL, glyphs, glyphSpan, HENG, INK_FULL, PARCH_DAZE, PARCH_WAIT, SHU, STROKE_LOCK, strokesLocked, type GlyphId } from '../src/core/brush'
 import { BAFFLE_DAZE, BAFFLE_REST, copies, copySpan, LEAP_FRAMES, MEMO_FRAMES, WATCH_RANGE, type CopyId } from '../src/core/copying'
 import { enemyDefs, type Enemy, type EnemyKind, type Spawn } from '../src/core/enemies'
 import { PINCH, REFUND_TIMES } from '../src/core/foe-attacks'
@@ -14,7 +15,7 @@ import {
 import { maxHp } from '../src/core/skills'
 import { dojo, type StageDef } from '../src/core/stage'
 import { isBrewing, isFlat, isSunk, RESPAWN_FRAMES, untouchable, World, type GameEvent } from '../src/core/world'
-import { frame } from './bots'
+import { careful, frame, skilled, veteran } from './bots'
 
 function run(w: World, n: number, input = frame()) {
   const events: GameEvent[] = []
@@ -861,6 +862,238 @@ describe('临摹生：抄你刚使的那一招', () => {
     run(w, 8)
     expect(e.act).toBeNull()
     until(w, () => e.grounded, 120)
+  })
+})
+
+describe('秃笔翁：写字和墨量', () => {
+  /** 他站在玩家右边 gap 远，暂时不会自己出手 */
+  const boss = (gap = 300) => {
+    const { w, e } = face('brush', gap)
+    w.immortal = true
+    return { w, e }
+  }
+  /** 让他当场写这个字，走到前摇还剩 before 帧。负数是已经写了多少帧 */
+  const write = (w: World, e: Enemy, id: GlyphId, before: number) => {
+    begin(w, e, 'glyph')
+    Object.assign(e, { glyph: id, span: glyphSpan(id) })
+    return until(w, () => e.windup - e.actFrame <= before, 200)
+  }
+  const hurt = (events: GameEvent[]) => events.filter((e) => e.type === 'playerHit').length
+  const rest = (w: World, e: Enemy, input = frame()) => until(w, () => attackPhase(e)?.phase === 'recovery', 200, input)
+
+  it('扫须、泼墨、写字各用掉一格墨，被打断在前摇里的不算', () => {
+    for (const act of ['swab', 'splash', 'glyph'] as const) {
+      const { w, e } = boss(act === 'swab' ? 120 : 300)
+      begin(w, e, act)
+      run(w, attacks[act].windup - 1)
+      expect(e.ink).toBe(INK_FULL)
+      run(w, 1)
+      expect(e.ink).toBe(INK_FULL - 1)
+      until(w, () => w.puddles.length > 0, 120)
+      expect(w.puddles[0].left).toBeLessThanOrEqual(BRUSH_POOL)
+    }
+  })
+
+  it('扫须打得到身前，身后和远处没事', () => {
+    const swab = (gap: number) => {
+      const { w, e } = boss(gap)
+      begin(w, e, 'swab')
+      return hurt(run(w, 45))
+    }
+    expect(swab(140)).toBe(1)
+    expect(swab(230)).toBe(0)
+    const { w, e } = boss(100)
+    begin(w, e, 'swab')
+    w.player.x = e.x + 80
+    expect(hurt(run(w, 45))).toBe(0)
+  })
+
+  it('泼墨能打回去；没打回去的三团远近错开，落地成一洼洼墨', () => {
+    const { w, e } = boss(400)
+    begin(w, e, 'splash')
+    until(w, () => w.shots.length === 3, 80)
+    // 让开正中间那一团
+    w.player.x = 1240
+    until(w, () => w.shots.length === 0, 200)
+    expect(w.puddles).toHaveLength(3)
+    const v = boss(300)
+    begin(v.w, v.e, 'splash')
+    until(v.w, () => v.w.shots.length === 1, 60)
+    Object.assign(v.w.shots[0], { x: 1060, y: -50, vx: -4, vy: 0 })
+    const events = run(v.w, 1, frame(['attack'])).concat(run(v.w, 30))
+    expect(has(events, 'reflect')).toBe(true)
+    expect(v.e.hp).toBeLessThan(v.e.maxHp)
+  })
+
+  it('「一」：贴地扫过来，站着要挨，跳起来就过去了；站在背后也打不到；远端留一洼墨', () => {
+    const { w, e } = boss()
+    write(w, e, 'yi', 0)
+    expect(hurt(rest(w, e))).toBe(1)
+    expect(maxHp(1)).toBe(w.player.hp)
+    expect(pools(w)).toEqual([e.x - HENG.far])
+
+    const up = boss()
+    write(up.w, up.e, 'yi', 6)
+    expect(hurt(run(up.w, 1, frame(['jump'])).concat(rest(up.w, up.e, frame([], ['jump']))))).toBe(0)
+
+    const back = boss()
+    write(back.w, back.e, 'yi', 5)
+    back.w.player.x = back.e.x + 90
+    expect(hurt(rest(back.w, back.e))).toBe(0)
+    const far = boss(HENG.far + 60)
+    write(far.w, far.e, 'yi', 0)
+    expect(hurt(rest(far.w, far.e))).toBe(0)
+  })
+
+  it('「十」：先跳过横，落地走开，竖就落空；原地不动两下都挨', () => {
+    const { w, e } = boss()
+    write(w, e, 'shi', 6)
+    const events = run(w, 1, frame(['jump'])).concat(until(w, () => strokesLocked(e), 40, frame([], ['jump'])))
+    expect(Math.abs(e.aimX - w.player.x)).toBeLessThan(2)
+    events.push(...rest(w, e, frame([], ['jump', 'left'])))
+    expect(hurt(events)).toBe(0)
+
+    // 竖落在锁死那一刻玩家的脚下
+    const v = boss()
+    write(v.w, v.e, 'shi', 6)
+    const stay = run(v.w, 1, frame(['jump'])).concat(rest(v.w, v.e, frame([], ['jump'])))
+    expect(hurt(stay)).toBe(1)
+    expect(stay.filter((n) => n.type === 'stroke').map((n) => n.type === 'stroke' && n.kind)).toEqual(['heng', 'shu'])
+  })
+
+  it.each([-75, 75])('「川」：站到两笔中间的空当（%i），三笔都落在旁边', (off) => {
+    const { w, e } = boss()
+    write(w, e, 'chuan', STROKE_LOCK - 1)
+    expect(strokesLocked(e)).toBe(true)
+    const center = e.aimX
+    w.player.x = center + off
+    const events = rest(w, e)
+    expect(e.aimX).toBe(center)
+    expect(hurt(events)).toBe(0)
+    expect(events.filter((n) => n.type === 'stroke').map((n) => n.type === 'stroke' && Math.round(n.x - center))).toEqual([-150, 0, 150])
+    const v = boss()
+    write(v.w, v.e, 'chuan', STROKE_LOCK - 1)
+    expect(hurt(rest(v.w, v.e))).toBe(1)
+  })
+
+  it('竖的位置在落笔前二十四帧锁死，来得及走开', () => {
+    for (const id of ['shi', 'chuan'] as const) {
+      const { w, e } = boss()
+      write(w, e, id, 60)
+      const first = glyphs[id].strokes.find((s) => s.kind === 'shu')!.at
+      until(w, () => strokesLocked(e), 120)
+      expect(first - (e.actFrame - e.windup)).toBe(STROKE_LOCK)
+      const at = e.aimX
+      w.player.x += 200
+      run(w, 5)
+      expect(e.aimX).toBe(at)
+    }
+    // 走着就躲得开：二十四帧够走出竖的范围
+    expect(STROKE_LOCK * 4 * INK_WALK).toBeGreaterThan(SHU.half + 16)
+  })
+
+  it('连着写两次，不会是同一个字；写完收招时受伤更重', () => {
+    const { w, e } = boss()
+    let last: GlyphId | null = null
+    for (let i = 0; i < 40; i++) {
+      begin(w, e, 'glyph')
+      expect(e.glyph).not.toBe(last)
+      last = e.glyph
+    }
+    write(w, e, 'yi', 10)
+    expect(isExposed(e)).toBe(false)
+    rest(w, e)
+    expect(isExposed(e)).toBe(true)
+  })
+
+  it('墨用完就去最近的墨洼蘸，蘸满三格，那一洼也没了；蘸墨时受伤更重', () => {
+    const { w, e } = boss(400)
+    Object.assign(e, { ink: 0, cooldown: 0 })
+    pour(w, e.x + 150)
+    pour(w, e.x - 260)
+    const events = until(w, () => e.act === 'dip', 200)
+    expect(has(events, 'parched')).toBe(false)
+    expect(Math.abs(e.x - 1550)).toBeLessThan(30)
+    expect(isExposed(e)).toBe(true)
+    until(w, () => e.ink === INK_FULL, 60)
+    expect(pools(w)).toEqual([1140])
+  })
+
+  it('正蘸着，墨被砸干净就断了；一洼都不剩，找一阵就炸毛晕倒，醒来啐一口又有墨', () => {
+    const { w, e } = boss(400)
+    Object.assign(e, { ink: 0, cooldown: 0 })
+    pour(w, e.x)
+    until(w, () => e.act === 'dip', 30)
+    w.puddles = []
+    run(w, 1)
+    expect(e.act).toBeNull()
+    const events = until(w, () => e.dizzy > 0, PARCH_WAIT + 5)
+    expect(has(events, 'parched')).toBe(true)
+    expect(e.dizzy).toBeGreaterThanOrEqual(PARCH_DAZE - 1)
+    expect(e.ink).toBe(0)
+    const woke = until(w, () => e.dizzy === 0, PARCH_DAZE + 5)
+    expect(has(woke, 'spit')).toBe(true)
+    expect(e.ink).toBe(INK_FULL)
+    // 醒来后有一阵韧性掉得慢
+    expect(e.steady).toBeGreaterThan(200)
+  })
+
+  it('一直给他把墨清干净，他就一直写不出来：每三招必定断墨一次', () => {
+    const { w, e } = boss(260)
+    e.cooldown = 0
+    let used = 0
+    const events: GameEvent[] = []
+    for (let i = 0; i < 1500 && !has(events, 'parched'); i++) {
+      w.step(frame())
+      w.puddles = []
+      for (const n of w.events) if (n.type === 'windup') used++
+      events.push(...w.events)
+    }
+    expect(has(events, 'parched')).toBe(true)
+    expect(has(events, 'dip')).toBe(false)
+    expect(used).toBe(INK_FULL)
+  })
+
+  it('身形太重打不出硬直；跌破七成半唤来两只墨蝌蚪，关口没闯完打不死', () => {
+    const { w, e } = boss(80)
+    e.hp = Math.ceil(e.maxHp * 0.75) + 2
+    e.dizzy = 200
+    run(w, 1, frame(['attack']))
+    run(w, 8)
+    expect(e.state).toBe('idle')
+    expect(e.act).toBe('summon')
+    expect(e.dizzy).toBe(0)
+    until(w, () => w.enemies.filter((o) => o.kind === 'tadpole').length === 2, attacks.summon.windup + 20)
+    const v = boss(80)
+    Object.assign(v.e, { hp: 3, dizzy: 200 })
+    run(v.w, 1, frame(['attack']))
+    run(v.w, 8)
+    expect(v.e.hp).toBe(1)
+    expect(v.e.dying).toBe(false)
+  })
+
+  it('断墨晕着的时候跌破关口，醒过来照样有墨', () => {
+    const { w, e } = boss(80)
+    Object.assign(e, { ink: 0, thirst: PARCH_WAIT, dizzy: 200, hp: Math.ceil(e.maxHp * 0.75) + 2 })
+    run(w, 1, frame(['attack']))
+    run(w, 8)
+    expect(e.act).toBe('summon')
+    expect(e.ink).toBe(INK_FULL)
+  })
+
+  it('守在无底洞第十五层，会躲会放技能的多半打得过', () => {
+    const won = [1, 2, 3, 4, 5, 6].filter((s) => {
+      const w = veteran(14, 1, 5)
+      w.luck = s * 7919
+      w.startDive(15, s * 37)
+      w.dive!.picks = 7
+      for (let t = 0; t < 60 * 300 && !['clear', 'done'].includes(w.dive!.phase); t++) {
+        if (w.dive!.phase === 'pick') w.takeBoon(w.dive!.offer[0]) || w.takeBreath()
+        w.step(skilled(careful)(w, t))
+      }
+      return w.dive!.phase === 'clear'
+    })
+    expect(won.length).toBeGreaterThanOrEqual(3)
   })
 })
 

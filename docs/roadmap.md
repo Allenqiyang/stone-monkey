@@ -11,7 +11,7 @@
 | 1 | [降低好装备的爆率](#1-降低好装备的爆率) | 完成 | 全身仙品从约 5 趟放慢到约 40 趟 |
 | 2 | [背景音乐和音量设置](#2-背景音乐和音量设置) | 完成 | 六首背景曲加通关、倒下的收尾，音乐和音效分开调 |
 | 3 | [整理分享版](#3-整理分享版) | 未开始 | 改动小，随时可以插队 |
-| 4 | [第三关](#4-第三关) | 进行中 | 「千灯画壁」，八步做完了两步，一次会话做一步 |
+| 4 | [第三关](#4-第三关) | 进行中 | 「千灯画壁」，八步做完了三步 |
 | 5 | [更多变身](#5-更多变身) | 长期 | 一次加一种，慢慢来 |
 | 6 | [备选](#6-备选) | 未排期 | 想到了先记着 |
 
@@ -168,12 +168,12 @@ BALANCE=1 npx vitest run tests/loot.test.ts tests/home.test.ts --reporter=verbos
 
 **定下的方案**：用户选了「千灯画壁」。河灯照醒了一面画壁，妖怪到处留墨，玩家用下砸清墨，Boss 是一支要给龙点睛的秃笔。完整的策划在 [stage-3.md](stage-3.md)，做下面任何一步之前先读它。
 
-**步骤**（每条一次会话，按顺序做，细节和完成标准见策划稿的「分步计划」）：
+**步骤**（按顺序做，细节和完成标准见策划稿的「分步计划」）：
 
 - [x] 策划：主题、机关、小怪、Boss、套装、数值、音乐
 - [x] 墨洼、墨蝌蚪、偷油鼠，放进练武场和无底洞
 - [x] 双门神、临摹生，放进练武场和无底洞
-- [ ] 秃笔翁上半场：写字、蘸墨和断墨；守洞 Boss 改成可扩展的轮换，在第 15 层就能打到
+- [x] 秃笔翁上半场：写字、蘸墨和断墨；守洞 Boss 改成可扩展的轮换，在第 15 层就能打到
 - [ ] 秃笔翁下半场：画龙点睛
 - [ ] 五套装备，补上各种敌人的掉落
 - [ ] 场景和关卡：背景上色、五段流程、评价标准、奖励、出行和结算文案
@@ -185,7 +185,7 @@ BALANCE=1 npx vitest run tests/loot.test.ts tests/home.test.ts --reporter=verbos
 - 敌人：[enemies.ts](../src/core/enemies.ts)、[attacks.ts](../src/core/attacks.ts)、[brains.ts](../src/core/brains.ts)、[render/enemy.ts](../src/render/enemy.ts)、[looks.ts](../src/render/looks.ts)、[art.ts](../src/render/art.ts)。漏了必填的几处，类型检查会报错
 - 套装：[gear.ts](../src/core/gear.ts) 的 `setPower` 和 `themeDefs`、[gear-art.ts](../src/render/gear-art.ts)
 - 关卡：[stage.ts](../src/core/stage.ts) 的 `stages` 和 `journey`、[StageScreens.tsx](../src/ui/StageScreens.tsx) 的 `tales`、[background.ts](../src/render/background.ts)
-- 无底洞 Boss：[abyss.ts](../src/core/abyss.ts) 的 `floorAt`
+- 无底洞 Boss：[abyss.ts](../src/core/abyss.ts) 的 `keepers`
 - 音乐：[tunes.ts](../src/render/tunes.ts)、[score.ts](../src/render/score.ts) 的 `Part`、[music.ts](../src/render/music.ts)
 - 主页客人：[home.ts](../src/render/home.ts)、[plates.ts](../src/render/plates.ts)
 - 测试可以照着 `tests/ferry.test.ts` 写
@@ -253,3 +253,4 @@ BALANCE=1 npx vitest run tests/loot.test.ts tests/home.test.ts --reporter=verbos
 | 2026-12-29 | 第 4 项策划完成：第三关定为「千灯画壁」，方案写在 [stage-3.md](stage-3.md)，剩下的拆成八步 |
 | 2026-12-29 | 第 4 项第 1 步完成：墨洼机制、墨蝌蚪和偷油鼠，进了练武场和无底洞；掉落等做套装时再补 |
 | 2026-12-29 | 第 4 项第 2 步完成：双门神会夹击、补画，临摹生会抄招，进了练武场和无底洞；临摹生的韧性从 45 调到 70 |
+| 2026-12-29 | 第 4 项第 3 步完成：秃笔翁会扫须、泼墨、写「一」「十」「川」，墨用完要蘸，断了墨就炸毛；守洞改成三位 Boss 轮换，第 15 层就能打到他 |

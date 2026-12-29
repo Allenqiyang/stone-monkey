@@ -1,5 +1,5 @@
 import { daze, interrupt, isExposed, isShut } from './ai'
-import { clamGates, counter, rally } from './brains'
+import { counter, nextGate, rally } from './brains'
 import { atLevel, boonPower } from './boons'
 import { enemyDefs, type Enemy } from './enemies'
 import { blast, REFUND_TIMES } from './foe-attacks'
@@ -136,9 +136,10 @@ export function applyHit(w: World, e: Enemy, spec: HitSpec, dir: Facing, move: M
     if (e.shield === 0) w.emit({ type: 'shieldBreak', x: e.x, y: e.y })
   } else e.hp -= damage
   e.calm = 0
-  // 老蜃身形太重，打不出硬直；体力关口没闯完之前也不会倒下
-  const hulk = e.kind === 'clam'
-  if (hulk && e.gate < clamGates.length) e.hp = Math.max(1, e.hp)
+  // 有体力关口的 Boss 身形太重，打不出硬直；关口没闯完之前也不会倒下
+  const hulk = !!enemyDefs[e.kind].gates
+  const gate = nextGate(e)
+  if (gate) e.hp = Math.max(1, e.hp)
   if (!foe && w.dive && !e.dying) {
     // 收妖葫芦：剩下一口气的小怪直接收走
     if (w.boon('reap') && !enemyDefs[e.kind].boss && e.hp > 0 && !soaked && e.hp < e.maxHp * atLevel(boonPower.reap.life, w.boon('reap'))) {
@@ -191,7 +192,7 @@ export function applyHit(w: World, e: Enemy, spec: HitSpec, dir: Facing, move: M
   })
 
   if (hulk && !lethal) {
-    if (e.gate < clamGates.length && e.hp < e.maxHp * clamGates[e.gate][0]) rally(w, e)
+    if (gate && e.hp < e.maxHp * gate[0]) rally(w, e)
     return
   }
   if (armored) return

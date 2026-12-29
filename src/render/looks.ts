@@ -35,6 +35,10 @@ export const enemyLooks: Record<EnemyKind, EnemyLook> = {
   rat: { debris: [0xc9a890, 0x8a6f64, 0xffc060], crest: 6 },
   guard: { debris: [0xfbf0d6, 0xd8432f, 0x3a9a74, 0xf7bd3e], crest: 10 },
   copycat: { debris: [0x5b5678, 0x2f2b45, 0xfbf3e0], crest: 8 },
+  brush: {
+    debris: [0xfbf3e0, 0x5b5678, 0xe3bd62, 0xb23a32], ring: 0xe3bd62,
+    lines: { summon: '秃笔翁添了两笔，添出了帮手', rage: '笔毛炸开，秃笔翁动真格了', down: '龙睛点歪了，满墙墨色各回各位' },
+  },
 }
 
 /** 每种飞行物的贴图与拖尾颜色 */
@@ -42,6 +46,7 @@ export const shotLooks: Partial<Record<AttackId, { key: string; trail: number }>
   petal: { key: 'petalShot', trail: 0xff9fc0 },
   drip: { key: 'oilDrop', trail: 0xff8a3c },
   pearls: { key: 'pearlShot', trail: 0xb9a5ff },
+  splash: { key: 'inkShot', trail: 0x8d86c8 },
 }
 
 /** 各档品质的光色和字色 */

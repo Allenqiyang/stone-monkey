@@ -28,7 +28,8 @@ export interface Floor {
   stage: StageDef
 }
 
-/** 每五层一位守洞的 Boss */
+/** 每五层一位守洞的 Boss，按这个顺序轮换。以后加 Boss 只在这里加一项 */
+export const keepers: EnemyKind[] = ['bell', 'clam', 'brush']
 export const BOSS_EVERY = 5
 export const isBossFloor = (depth: number) => depth % BOSS_EVERY === 0
 
@@ -147,7 +148,7 @@ export function floorAt(seed: number, depth: number): Floor {
   if (boss) {
     // 十五层往后，守洞的也带上词条
     if (depth > 10) affix = pickFrom(['swift', 'shell'] as const, roll)
-    waves = [[{ kind: (depth / BOSS_EVERY) % 2 ? 'bell' : 'clam', x: mid + 320, ...(affix && { elite: affix }) }]]
+    waves = [[{ kind: keepers[(depth / BOSS_EVERY - 1) % keepers.length], x: mid + 320, ...(affix && { elite: affix }) }]]
   } else if (omen === 'swarm') waves = [0.8, 0.95, 1.1].map((k) => crew(squad(depth, Math.min(6, budget * k), roll, ['shroom', 'puffer', 'tadpole'])))
   else if (omen === 'elite') {
     affix = pickFrom(affixes, roll)

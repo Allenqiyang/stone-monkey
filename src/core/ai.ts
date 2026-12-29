@@ -3,6 +3,7 @@ import {
   type AttackId,
 } from './attacks'
 import { brains, holeFor, needy, sizeUp } from './brains'
+import { aimPen, atWell, dip, glyphSpan, pickGlyph, swabPool, write } from './brush'
 import { copySpan, perform, rehearse } from './copying'
 import { enemyDefs, type Enemy } from './enemies'
 import { bless, deflect, inhale, mirage, pinch, reel, selfDestruct, shoot, strike, summon, surge, trample, wave } from './foe-attacks'
@@ -18,7 +19,7 @@ const LOSE_RANGE = 640
 
 export type AttackPhase = 'windup' | 'active' | 'recovery'
 
-/** 这一招的判定和收招各有多长。临摹生抄来的招跟着原招走 */
+/** 这一招的判定和收招各有多长。临摹生抄来的招跟着原招走，秃笔翁写字随字走 */
 const spanOf = (e: Enemy) => e.span ?? attacks[e.act!]
 
 /** 当前出招阶段和进度，画面表现也用它 */
@@ -139,6 +140,11 @@ export function begin(w: World, e: Enemy, id: AttackId) {
     e.hole = holeFor(w, e)?.id ?? 0
     if (!e.hole) e.windup = Math.round(DIG_FRAMES * w.tuning.foe.windupScale)
   }
+  if (id === 'glyph') {
+    e.glyph = pickGlyph(w, e)
+    e.span = glyphSpan(e.glyph)
+  }
+  if (id === 'dip') e.hole = atWell(w, e)?.id ?? 0
   e.reeling = false
   e.struck = false
   e.trampled = []
@@ -184,8 +190,8 @@ function runAttack(w: World, e: Enemy) {
     if (id === 'snare' && f < e.windup - SNARE_LOCK) e.aimX = approach(e.aimX, w.player.x + w.player.vx * SNARE_LOCK, 7)
     if (id === 'drop') hover(w, e, f)
     if (id === 'dive') swoop(w, e, f)
-    // 要钻的那洼墨被溅干净了，只好另找出路
-    if (id === 'burrow' && e.hole && !w.puddles.some((n) => n.id === e.hole)) {
+    // 要钻的、要蘸的那洼墨被溅干净了，只好另找出路
+    if ((id === 'burrow' || id === 'dip') && e.hole && !w.puddles.some((n) => n.id === e.hole)) {
       interrupt(e, 0)
       return
     }
@@ -195,6 +201,7 @@ function runAttack(w: World, e: Enemy) {
       return
     }
     if (id === 'copy') rehearse(w, e, f)
+    if (id === 'glyph') aimPen(w, e)
     // 搓着手一直盯着玩家，窜出去前才定下方向
     if (id === 'pilfer' && f < e.windup - 6) e.facing = w.player.x > e.x ? 1 : -1
     // 鼓气时一路追着玩家
@@ -267,8 +274,8 @@ function swoop(w: World, e: Enemy, f: number) {
   e.aimX = e.x
 }
 
-/** 砸进地里拔不出来、长喙卡在地缝、老蜃收招合不上壳的时候，受伤更重 */
-export const isExposed = (e: Enemy) => (e.act === 'drop' || e.act === 'dive' || e.kind === 'clam') && attackPhase(e)?.phase === 'recovery'
+/** 砸进地里拔不出来、长喙卡在地缝、老蜃收招合不上壳、秃笔翁写完字喘气的时候，受伤更重；蘸墨从头到尾都是空当 */
+export const isExposed = (e: Enemy) => e.act === 'dip' || ((e.act === 'drop' || e.act === 'dive' || e.act === 'glyph' || e.kind === 'clam') && attackPhase(e)?.phase === 'recovery')
 
 export function daze(w: World, e: Enemy, frames: number) {
   e.dizzy = frames
@@ -312,12 +319,16 @@ function release(w: World, e: Enemy, id: AttackId) {
     }
   } else if (id === 'slam') w.emit({ type: 'quake', x: e.x + e.facing * 62 })
   else if (id === 'summon') summon(w, e)
+  else if (id === 'dip') dip(w, e)
+  // 出手才耗墨，前摇里被打断的不算
+  if (id === 'swab' || id === 'splash' || id === 'glyph') e.ink--
+  if (id === 'swab') swabPool(w, e)
 }
 
 function during(w: World, e: Enemy, id: AttackId, t: number) {
   const d = attacks[id]
   const box = placeBox(d.box, e.x, e.y, e.facing)
-  if (id === 'butt' || id === 'whip' || id === 'riposte' || id === 'snap' || id === 'swat') strike(w, e, box, d)
+  if (id === 'butt' || id === 'whip' || id === 'riposte' || id === 'snap' || id === 'swat' || id === 'swab') strike(w, e, box, d)
   else if (id === 'peck') {
     e.walk = e.facing * 11
     strike(w, e, box, d)
@@ -331,6 +342,7 @@ function during(w: World, e: Enemy, id: AttackId, t: number) {
   } else if (id === 'lurk') lurk(w, e, t)
   else if (id === 'shut') shut(w, e, t)
   else if (id === 'copy') perform(w, e, t)
+  else if (id === 'glyph') write(w, e, t)
   else if (id === 'pilfer') {
     e.walk = e.facing * PILFER_SPEED
     pinch(w, e, box)
@@ -345,6 +357,12 @@ function during(w: World, e: Enemy, id: AttackId, t: number) {
     if (t % 7 === 1 && t < total * 7) {
       const reach = Math.abs(w.player.x - e.x) * (0.55 + Math.floor(t / 7) * (total === 5 ? 0.24 : 0.45))
       shoot(w, e, clamp(reach / 58, 1.4, 9.5) * e.facing, -6.6, 'pearls')
+    }
+  } else if (id === 'splash') {
+    // 三团墨远近错开，当中那团正落在玩家脚下。没打回去的落地成一洼
+    if (t % 7 === 1 && t < 21) {
+      const reach = (Math.abs(w.player.x - e.x) - 44) * (0.55 + Math.floor(t / 7) * 0.45)
+      shoot(w, e, clamp(reach / 64, 1.2, 9.5) * e.facing, -5.4, 'splash')
     }
   } else if (id === 'surge') {
     // 潮头从场地两边向中间夹过来，发怒后再补一轮

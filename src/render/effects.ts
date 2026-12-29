@@ -488,6 +488,27 @@ export class Effects {
     this.shake(4)
   }
 
+  /** 写下一笔：横沿着地面甩出一路墨点，竖砸在地上溅开 */
+  stroke(kind: 'heng' | 'shu', x: number, to: number) {
+    if (kind === 'shu') {
+      this.inkBurst(x)
+      this.add({ tex: 'circle_02', x, y: 2, from: 40, to: 210, sy: 0.2, life: 14, tint: 0xa9a2d6, alpha: 0.7 })
+      this.shake(5)
+      return
+    }
+    for (let i = 0; i < 16; i++) this.ink(lerp(x, to, (i + 1) / 16), -rand(4, 34), 2, 5)
+    this.dust(to, 0, 6, 4)
+    this.shake(4)
+  }
+
+  /** 笔毛炸开 */
+  parched(x: number, y: number) {
+    this.shatter(x, y, 0, 26, [0xfbf3e0, 0xe8dccb, 0xa5968a], 10)
+    this.add({ tex: 'star_08', x, y, from: 60, to: 240, life: 10, tint: 0xffe9b0 })
+    this.punch = Math.max(this.punch, 0.05)
+    this.shake(7)
+  }
+
   /** 从地下被拍了出来 */
   swatted(x: number) {
     this.inkBurst(x)

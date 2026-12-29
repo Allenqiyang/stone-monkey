@@ -267,6 +267,10 @@ export type GameEvent =
   | { type: 'mimic'; enemy: number; move: HeroMove; x: number; y: number; dir: Facing }
   | { type: 'mimicLand'; x: number; y: number }
   | { type: 'baffled'; enemy: number; x: number; y: number }
+  | { type: 'stroke'; kind: 'heng' | 'shu'; x: number; to: number }
+  | { type: 'dip'; x: number }
+  | { type: 'parched'; x: number; y: number }
+  | { type: 'spit'; x: number; y: number }
   | { type: 'sand'; x: number; y: number; amount: number }
   | { type: 'ward'; x: number; y: number }
   | { type: 'wardBreak'; x: number; y: number }

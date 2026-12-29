@@ -1,15 +1,28 @@
 import { anchorAt, isShut } from '../src/core/ai'
 import { attacks, BLAST_RADIUS, BOLT_HALF, BOLT_WARN } from '../src/core/attacks'
+import { glyphs, HENG, penAt, SHU, strokeFrames, strokesLocked } from '../src/core/brush'
 import { LEAP_FRAMES } from '../src/core/copying'
 import type { Enemy } from '../src/core/enemies'
 import { fallenMate, mateOf } from '../src/core/guards'
+import { forge, newBag, slots, type Rarity } from '../src/core/gear'
 import type { Button, InputFrame } from '../src/core/input'
 import { inkAt, SPLASH_REACH } from '../src/core/puddles'
-import { skillIds } from '../src/core/skills'
-import { isBrewing, isFlat, type World } from '../src/core/world'
+import { skillIds, upgradeBlock } from '../src/core/skills'
+import { isBrewing, isFlat, World } from '../src/core/world'
 
 export const frame = (pressed: Button[] = [], held: Button[] = pressed): InputFrame => ({ pressed, held: new Set(held) })
 export type Bot = (w: World, t: number) => InputFrame
+
+/** 练到第 level 级、技能点花完、一身同品质装备的老手。plus 是锻过几次 */
+export function veteran(level: number, rarity: Rarity = 1, plus = 3) {
+  const w = new World(undefined, undefined, [])
+  Object.assign(w.hero, { level, points: level - 1 })
+  while (skillIds.some((id) => !upgradeBlock(w.hero, id))) for (const id of skillIds) w.upgradeSkill(id)
+  const bag = newBag()
+  slots.forEach((slot, i) => (bag.worn[slot] = { ...forge(i + 1, 'heron', rarity, level, () => 0.5, slot), plus }))
+  w.useBag(bag)
+  return w
+}
 
 const nearest = (w: World) =>
   w.enemies.filter((e) => e.state !== 'dead' && !isFlat(e)).sort((a, b) => Math.abs(a.x - w.player.x) - Math.abs(b.x - w.player.x))[0]
@@ -27,18 +40,64 @@ function mash(w: World, t: number, e: Enemy | undefined) {
   return frame([], Math.abs(gap) > 70 ? [dir] : [])
 }
 
+/** 秃笔翁写字：认得字，横扫过来就跳，竖要落下就走到空当里。没什么要躲的时候返回 null */
+function readGlyph(w: World, e: Enemy): InputFrame | null {
+  const p = w.player
+  const now = penAt(e)
+  const left = glyphs[e.glyph!].strokes.map((s) => ({ s, wait: s.at - now })).filter(({ s, wait }) => wait > -strokeFrames(s))
+  const sweep = left.find(({ s }) => s.kind === 'heng')
+  const inFront = (p.x - e.x) * e.facing > -16 && Math.abs(p.x - e.x) < HENG.far + 20
+  const falls = left.filter(({ s }) => s.kind === 'shu').map(({ s }) => e.aimX + (s.dx ?? 0))
+  // 往最近的空当走：离每一笔竖都够远
+  const room = SHU.half + 22
+  let step: Button[] = []
+  if (strokesLocked(e) && falls.some((x) => Math.abs(x - p.x) < room)) {
+    const spots = falls.flatMap((x) => [x - room - 2, x + room + 2]).filter((x) => x > w.minX && x < w.maxX && falls.every((f) => Math.abs(f - x) >= room))
+    const to = spots.sort((a, b) => Math.abs(a - p.x) - Math.abs(b - p.x))[0]
+    if (to !== undefined) step = [to > p.x ? 'right' : 'left']
+  }
+  if (sweep && inFront && sweep.wait <= 10) {
+    if (!p.grounded) return frame([], ['jump', ...step])
+    if (sweep.wait > 7) return frame([], step)
+    // 手里的招收不回来就闪过去
+    return p.move && sweep.wait <= 3 ? frame(['dodge'], step) : frame(['jump'], ['jump', ...step])
+  }
+  if (step.length > 0) return frame([], step)
+  // 还在空中就飘着，别乱出手
+  return sweep && inFront && sweep.wait < 22 ? frame() : null
+}
+
+/** 笔里没几格墨了，或者他正忙着写字：赶去把墨洼砸干净，让他蘸不着 */
+function denyInk(w: World, t: number, e: Enemy): InputFrame | null {
+  const p = w.player
+  const busy = e.act === 'glyph' || e.act === 'dip' || (e.act === null && e.ink <= 1)
+  if (w.puddles.length === 0 || e.dizzy > 0 || !busy) return null
+  // 他正往哪洼走，就先砸哪洼
+  const goal = [...w.puddles].sort((a, b) => Math.abs(a.x - e.x) + Math.abs(a.x - p.x) - Math.abs(b.x - e.x) - Math.abs(b.x - p.x))[0]
+  const gap = goal.x - p.x
+  if (!p.grounded) return p.vy < -2 ? frame([], ['jump']) : Math.abs(gap) < 60 ? frame(['attack'], ['attack', 'down']) : frame([], [gap > 0 ? 'right' : 'left'])
+  if (p.move || p.dodge > 0 || p.hurt > 0) return null
+  if (Math.abs(gap) < 34) return frame(['jump'], ['jump'])
+  return frame(!p.running && t % 8 === 0 ? [gap > 0 ? 'right' : 'left'] : [], [gap > 0 ? 'right' : 'left'])
+}
+
 /** 看得懂预警：该闪就闪，该跳就跳，会打回鬼火 */
 export const careful: Bot = (w, t) => {
   const p = w.player
   if (p.rooted > 0) return frame(t % 6 ? [] : [t % 12 ? 'left' : 'right'])
   const near = (x: number, range: number) => Math.abs(x - p.x) < range
   const danger = w.enemies.some((e) => {
-    if (!e.act || !['butt', 'slam', 'whip', 'charge', 'clap', 'drop', 'peck', 'dive', 'riposte', 'snap', 'burst', 'swat'].includes(e.act) || !near(e.x, 240)) return false
+    if (!e.act || !['butt', 'slam', 'whip', 'charge', 'clap', 'drop', 'peck', 'dive', 'riposte', 'snap', 'burst', 'swat', 'swab'].includes(e.act) || !near(e.x, 240)) return false
     const left = e.windup - e.actFrame
     // 蓄力末尾停手，出手瞬间闪开
     return left <= 2 && left > -14
   })
   if (danger) return p.dodge > 0 ? frame() : frame(['dodge'])
+  const writer = w.enemies.find((e) => e.kind === 'brush' && e.state === 'idle')
+  if (writer?.act === 'glyph') {
+    const out = readGlyph(w, writer)
+    if (out) return out
+  }
   // 两扇门夹过来：先停手，合上之前跳起来
   const gate = w.enemies.find((e) => e.act === 'shut' && e.actFrame <= e.windup + attacks.shut.active && near(e.x, 260))
   if (gate && (mateOf(w, gate)?.x ?? gate.x) > p.x !== gate.x > p.x) {
@@ -104,6 +163,10 @@ export const careful: Bot = (w, t) => {
   if (w.shots.some((s) => s.wave && near(s.x, 95) && (s.x - p.x) * s.vx < 0)) return frame(p.grounded ? ['jump'] : [], ['jump'])
   const shot = w.shots.find((s) => !s.wave && !s.reflected && near(s.x, 110) && (s.x - p.x) * s.vx < 0)
   if (shot) return frame(t % 4 ? [] : ['attack'], ['attack', shot.x > p.x ? 'right' : 'left'])
+  if (writer) {
+    const out = denyInk(w, t, writer)
+    if (out) return out
+  }
   // 蓑衣鹭架着招时用挑山破开
   const guard = w.enemies.find((e) => e.kind === 'heron' && e.state === 'idle' && !e.act && e.dizzy === 0 && near(e.x, 95))
   if (guard && w.castBlock('launcher') === null) return frame(['launcher'], [guard.x > p.x ? 'right' : 'left'])

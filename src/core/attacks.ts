@@ -4,6 +4,7 @@ export type AttackId =
   | 'butt' | 'orb' | 'volley' | 'snare' | 'whip' | 'slam' | 'charge' | 'drop' | 'toll' | 'clap' | 'summon'
   | 'peck' | 'dive' | 'riposte' | 'drip' | 'burst' | 'hook' | 'bless' | 'petal' | 'snap' | 'gulp' | 'pearls' | 'surge' | 'mirage'
   | 'lurk' | 'pilfer' | 'burrow' | 'shut' | 'swat' | 'repaint' | 'copy'
+  | 'swab' | 'splash' | 'glyph' | 'dip'
 
 export interface AttackDef {
   name: string
@@ -159,6 +160,24 @@ export const attacks: Record<AttackId, AttackDef> = {
   copy: {
     name: '抄招', windup: 40, active: 12, recovery: 30, cooldown: 110, damage: 7, stun: 22, knockX: 4, knockY: -5,
     token: true, box: none,
+  },
+  // ---- Boss 秃笔翁 ----
+  swab: {
+    name: '扫须', windup: 30, active: 6, recovery: 40, cooldown: 50, damage: 15, stun: 26, knockX: 9, knockY: -5,
+    token: false, box: { x: 0, y: -120, w: 170, h: 120 },
+  },
+  splash: {
+    name: '泼墨', windup: 40, active: 20, recovery: 44, cooldown: 60, damage: 9, stun: 18, knockX: 3, knockY: -3,
+    token: false, box: none,
+  },
+  glyph: {
+    // 判定多长随字变，横和竖的伤害也不一样，见 brush.ts
+    name: '写字', windup: 54, active: 6, recovery: 50, cooldown: 70, damage: 12, stun: 22, knockX: 4, knockY: -6,
+    token: false, box: none,
+  },
+  dip: {
+    name: '蘸墨', windup: 50, active: 2, recovery: 30, cooldown: 30, damage: 0, stun: 0, knockX: 0, knockY: 0,
+    token: false, box: none,
   },
 }
 

@@ -60,8 +60,8 @@ export function pinch(w: World, e: Enemy, box: Rect) {
 }
 
 export function shoot(w: World, e: Enemy, vx: number, vy: number, act: AttackId) {
-  const lob = act === 'volley' || act === 'drip' || act === 'pearls'
-  const [dx, dy] = act === 'drip' ? [0, -6] : act === 'pearls' ? [58, -72] : [30, -54]
+  const lob = act === 'volley' || act === 'drip' || act === 'pearls' || act === 'splash'
+  const [dx, dy] = act === 'drip' ? [0, -6] : act === 'pearls' ? [58, -72] : act === 'splash' ? [44, -84] : [30, -54]
   const shot: Shot = { id: w.nextId++, owner: e.id, act, x: e.x + e.facing * dx, y: e.y + dy, vx, vy, lob, wave: false, reflected: false, power: 1, age: 0 }
   w.shots.push(shot)
   w.emit({ type: 'shoot', x: shot.x, y: shot.y })

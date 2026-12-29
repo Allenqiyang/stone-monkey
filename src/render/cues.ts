@@ -425,6 +425,24 @@ export function playCue(s: Stagehands, e: GameEvent) {
       sfx.baffled()
       fx.shout(e.x, e.y - 118, '这怎么画', '#d8d2ee')
       break
+    case 'stroke':
+      sfx.stroke(e.kind === 'heng')
+      fx.stroke(e.kind, e.x, e.to)
+      break
+    case 'dip':
+      sfx.dip()
+      fx.inkBurst(e.x)
+      break
+    case 'parched':
+      sfx.parched()
+      fx.shout(e.x, e.y - 186, '断墨', '#ffe14d')
+      fx.parched(e.x, e.y - 60)
+      hud.say('没墨可蘸，笔毛都炸开了，趁现在', '#ffe14d', 110)
+      break
+    case 'spit':
+      sfx.spit()
+      fx.shout(e.x, e.y - 186, '呸', '#d8d2ee')
+      break
     case 'snag':
       sfx.roots()
       fx.bound(e.x, e.y)

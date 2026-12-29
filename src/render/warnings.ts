@@ -120,7 +120,12 @@ const painters: Record<AttackId, Painter | null> = {
     g.fillStyle(0xffe14d, 0.35 + 0.6 * k).fillRect(e.aimX - 1.6, -10, 3.2, 20)
   },
   swat: reachMark,
+  swab: reachMark,
   repaint: null,
+  splash: null,
+  dip: null,
+  // 写字的预警从前摇一直画到最后一笔，画在 calligraphy.ts
+  glyph: null,
   copy(g, e, k, _time, world) {
     const id = e.copy ?? 'chain'
     const tone = 0.22 + 0.42 * k

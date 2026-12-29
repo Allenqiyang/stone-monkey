@@ -1,9 +1,11 @@
 import { isShut } from './ai'
 import { attacks } from './attacks'
+import { BRUSH_POOL } from './brush'
 import { applyHit } from './combat'
 import { setPower } from './gear'
 import { overlaps, type Rect } from './geometry'
 import { hurtPlayer } from './player'
+import { pour } from './puddles'
 import { MAX_FURY } from './skills'
 import { EDGE, GROUND_Y, hurtbox, SHOT_REFLECT_DAMAGE, untouchable, type Shot } from './state'
 import type { World } from './world'
@@ -52,7 +54,12 @@ export function stepShots(w: World, foesMove: boolean) {
       const result = hurtPlayer(w, { damage, stun, knockX, knockY }, s.vx >= 0 ? 1 : -1)
       if (result === 'hit') return pop()
     }
-    if (s.y >= GROUND_Y - 4) return pop()
+    if (s.y >= GROUND_Y - 4) {
+      // 没打回去的墨团落地成一洼
+      if (s.act !== 'splash' || s.reflected) return pop()
+      pour(w, s.x, BRUSH_POOL)
+      return false
+    }
     return s.age < SHOT_LIFE && s.x > w.minX - EDGE && s.x < w.maxX + EDGE
   })
   w.shots.push(...w.extraShots.splice(0))

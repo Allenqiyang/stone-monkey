@@ -1,6 +1,7 @@
 import Phaser from 'phaser'
 import { attackPhase } from '../core/ai'
 import type { AttackId } from '../core/attacks'
+import { INK_FULL, PARCH_WAIT } from '../core/brush'
 import { enemyDefs, type Enemy, type EnemyKind } from '../core/enemies'
 import { defaultMoves } from '../core/moves'
 import { isFlat, isSunk } from '../core/state'
@@ -27,6 +28,9 @@ interface Mood {
   open: number
   /** 偷油鼠揣着赃物，油灯大亮 */
   loaded: boolean
+  /** 秃笔翁笔里的墨还剩几成；断墨时笔毛炸开 */
+  ink: number
+  parched: boolean
 }
 
 interface Shift {
@@ -172,6 +176,39 @@ const bones: Record<EnemyKind, Bone[]> = {
   ],
   // 借石猴的骨架，见 copycat.ts
   copycat: [],
+  brush: [
+    { key: 'brushArm', x: -31, y: -78, flip: true, dark: true, move: (m) => ({ rot: brushArm(m, -1), dx: brushDip(m) * 4, dy: brushDip(m) * 12 }) },
+    { key: 'brushSlab', x: 0, y: 0, move: (m) => ({ rot: m.walk ? sin(m.t * 0.24) * 0.02 : 0 }) },
+    { key: 'brushFray', x: 0, y: -58, move: (m) => { const k = m.parched ? 1.14 + sin(m.t * 0.5) * 0.04 : m.ink < 0.02 ? 0.8 : 0; return { sx: k, sy: k } } },
+    { key: 'brushTuft', x: 0, y: -88, move: (m) => ({ rot: tuftSway(m), sx: 1 + brushDip(m) * 0.12 + (m.parched ? 0.2 : 0), sy: 1 + sin(m.t * 0.05) * 0.015 - brushDip(m) * 0.14 - (m.parched ? 0.1 : 0) }) },
+    { key: 'brushInk', x: 2, y: -13, move: (m) => { const k = m.parched ? 0 : Math.min(1, 0.34 + m.ink * 0.66) * (m.ink > 0 ? 1 : 0); return { sx: 0.7 * k + 0.3 * Math.sign(k), sy: k, dx: -sin(tuftSway(m)) * 74, dy: brushDip(m) * -2 } } },
+    { key: 'brushPole', x: 0, y: -124, move: (m) => ({ rot: sin(m.t * 0.045 + 0.5) * 0.025 - m.hurt * 0.12 + (m.dizzy ? sin(m.t * 0.1) * 0.12 : 0), dy: brushBob(m) * 1.3 + brushDip(m) * 13 }) },
+    { key: 'brushFace', x: 0, y: -96, move: (m) => ({ rot: sin(m.t * 0.045) * 0.02 - m.hurt * 0.08, dy: brushBob(m) + brushDip(m) * 12 }) },
+    { key: 'brushArm', x: 37, y: -76, move: (m) => ({ rot: brushArm(m, 1), dx: brushDip(m) * -4, dy: brushDip(m) * 12 }) },
+  ],
+}
+
+const brushBob = (m: Mood) => sin(m.t * 0.05) * 1.6
+/** 蘸墨时整个人往砚台里压下去多少 */
+const brushDip = (m: Mood) => (m.act === 'dip' ? (m.wind > 0 ? easeOut(m.wind) * (0.85 + sin(m.t * 0.35) * 0.15) : m.strike > 0 ? 1 : settle(m.rec)) : 0)
+/** 胡子往前甩多少：负的往前 */
+function tuftSway(m: Mood) {
+  if (m.act === 'swab') return swing(m, 0.5, -1.05)
+  if (m.act === 'splash') return m.strike > 0 ? -0.5 + sin(m.strike * 19) * 0.5 : swing(m, 0.42, -0.3)
+  if (m.act === 'glyph') return m.wind > 0 ? sin(m.t * 0.2) * 0.14 : m.strike > 0 ? sin(m.t * 0.42) * 0.3 : 0.1 * settle(m.rec)
+  return sin(m.t * 0.05 + 0.6) * 0.045 + m.hurt * 0.2 - m.walk * 0.12
+}
+/** side 为 1 是前手。写字时前手高举着，一笔一挥 */
+function brushArm(m: Mood, side: 1 | -1) {
+  const idle = side * (-0.16 + sin(m.t * 0.05 + side) * 0.05) - m.hurt * 0.4 * side + (m.dizzy ? sin(m.t * 0.1 + side) * 0.2 : 0)
+  if (m.act === 'glyph') {
+    if (side < 0) return idle + 0.3
+    return m.wind > 0 ? -2.3 * easeOut(Math.min(1, m.wind * 1.6)) + sin(m.t * 0.22) * 0.12 : m.strike > 0 ? -1.7 + sin(m.t * 0.42) * 0.7 : -1.2 * settle(m.rec)
+  }
+  if (m.act === 'summon') return side * swing(m, -2.5, -2.1)
+  if (m.act === 'swab') return idle + swing(m, side * -0.7, side > 0 ? -1.2 : 0.9)
+  if (m.act === 'splash') return idle + swing(m, side * -1.1, side > 0 ? -1.4 : 0.5)
+  return idle
 }
 
 /** 握锏的那只手。平时竖着锏立在身前，劈下去时先举过头顶；补画时拿锏当笔，一上一下地描 */
@@ -349,6 +386,12 @@ function stance(kind: EnemyKind, m: Mood): Required<Shift> {
     else if (m.air) out.rot = -0.2
     else if (m.walk) Object.assign(out, { rot: sin(m.t * 0.16) * 0.075, dy: -abs(sin(m.t * 0.16)) * 4, sx: 0.94 + abs(sin(m.t * 0.16)) * 0.06 })
     else if (!m.dizzy) out.rot = sin(m.t * 0.045) * 0.02
+  } else if (kind === 'brush') {
+    if (m.act === 'swab') Object.assign(out, { rot: swing(m, -0.14, 0.2), dx: swing(m, -12, 24) })
+    else if (m.act === 'splash') out.rot = swing(m, -0.16, 0.1)
+    else if (m.act === 'glyph') Object.assign(out, { rot: m.strike > 0 ? sin(m.t * 0.42) * 0.07 : -0.05 * m.wind, dy: m.strike > 0 ? -abs(sin(m.t * 0.21)) * 6 : 0 })
+    // 踩着砚台，一颠一颠地滑
+    else if (m.walk) Object.assign(out, { rot: m.walk * 0.05 + sin(m.t * 0.24) * 0.03, dy: -abs(sin(m.t * 0.24)) * 5 })
   } else if (kind === 'clam') {
     if (m.act === 'surge') out.dy = m.wind > 0 ? -34 * easeOut(m.wind) : 0
     if (m.act === 'snap') out.dx = swing(m, -16, 26)
@@ -359,6 +402,8 @@ function stance(kind: EnemyKind, m: Mood): Required<Shift> {
 }
 
 const POP_FRAMES = 14
+/** 这些招不伤人，前摇里不泛红，也不冒惊叹号 */
+const harmless: ReadonlySet<AttackId> = new Set(['repaint', 'dip'])
 
 /** 玩家变成的妖怪：出招进度由招式帧直接给，不看妖怪自己的招式表 */
 export interface Guise {
@@ -391,7 +436,7 @@ export class EnemyRig {
   private squash = 0
   private pop = POP_FRAMES
   private time = Math.random() * 200
-  private mood: Mood = { t: 0, hurt: 0, air: false, walk: 0, act: null, wind: 0, strike: 0, rec: 0, dizzy: false, open: 0, loaded: false }
+  private mood: Mood = { t: 0, hurt: 0, air: false, walk: 0, act: null, wind: 0, strike: 0, rec: 0, dizzy: false, open: 0, loaded: false, ink: 1, parched: false }
   /** 血条的延迟扣血部分 */
   lagHp: number
   guise: Guise | null = null
@@ -456,6 +501,7 @@ export class EnemyRig {
       rec: phase?.phase === 'recovery' ? phase.k : 0,
       open: this.mood.open,
       loaded: !!e.loot,
+      ink: lerp(this.mood.ink, e.ink / INK_FULL, 0.12), parched: e.dizzy > 0 && e.thirst >= PARCH_WAIT,
       ...(guise && { wind: guise.wind, strike: guise.strike, rec: guise.rec }),
     }
     this.ape?.tick(e, this.time, this.mood.dizzy, moves)
@@ -491,7 +537,7 @@ export class EnemyRig {
     this.root.setAlpha(e.phantom ? 0.88 : e.safe > 0 && e.safe % 6 < 3 ? 0.5 : 1)
     const bound = e.bound > 0
     // 出手前越来越急促地泛红，提醒玩家躲避
-    const danger = !this.guise && m.wind > 0 && sin(this.time * (0.3 + m.wind * 0.9)) > 0.1 && e.act !== 'repaint'
+    const danger = !this.guise && m.wind > 0 && sin(this.time * (0.3 + m.wind * 0.9)) > 0.1 && !harmless.has(e.act!)
     const [light, dark, fill] = this.paint(e, danger)
     this.ape?.draw(e.facing, light, dark, fill)
     this.images.forEach((image, i) => {
@@ -508,7 +554,7 @@ export class EnemyRig {
     this.shade.setVisible(e.shield > 0)
     // 快碎的时候闪得更急
     if (e.shield > 0) this.shade.setScale((this.base * Math.max(this.width, this.height) * 1.28) / 100).setRotation(this.time * 0.012).setAlpha(0.8 + sin(this.time * (e.shield < 35 ? 0.6 : 0.12)) * 0.2)
-    this.mark.setVisible(m.wind > 0 && !bound && !this.guise && e.act !== 'repaint')
+    this.mark.setVisible(m.wind > 0 && !bound && !this.guise && !harmless.has(e.act!))
     if (m.wind > 0) {
       const pop = Math.min(1, m.wind * 5)
       this.mark.setPosition(0, -this.height / 2 - 14).setScale(this.base * (1.6 - 0.6 * pop) * pop, this.base * (1.6 - 0.6 * pop) * pop)

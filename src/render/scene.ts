@@ -21,6 +21,7 @@ import { EnemyRig, type Guise } from './enemy'
 import { Floaters } from './floaters'
 import { Homestead } from './home'
 import { Hud, label } from './hud'
+import { drawGlyphs } from './calligraphy'
 import { drawInk } from './ink'
 import { Keyboard } from './keyboard'
 import { enemyLooks, shotLooks } from './looks'
@@ -586,6 +587,7 @@ export class GameScene extends Phaser.Scene {
     // 墨在最底下，影子和预警都盖在它上面
     drawInk(this.shadows, world, this.time0, (id, x) => near(o.enemies.get(id)?.x ?? x, x))
     drawOutlines(this.shadows, this.overlay, world, this.time0)
+    drawGlyphs(this.shadows, this.overlay, world, this.time0)
     world.enemies.forEach((e, i) => {
       const from = o.enemies.get(e.id) ?? e
       const x = near(from.x, e.x)

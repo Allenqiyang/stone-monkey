@@ -368,6 +368,30 @@ export class Sfx {
     this.tone(1170, 260, 0.62, 0.08, 'sine', 0.02)
   }
 
+  /** 写字：横是长长一刷，竖是短促的一顿 */
+  stroke(long: boolean) {
+    this.burst(long ? 2600 : 3400, long ? 420 : 700, long ? 0.42 : 0.2, 0.8, 'bandpass', 0.7)
+    this.tone(long ? 150 : 200, 44, long ? 0.26 : 0.18, 0.7)
+  }
+
+  /** 笔头扎进墨里，咕咚一声 */
+  dip() {
+    this.tone(210, 90, 0.16, 0.4)
+    this.tone(120, 340, 0.12, 0.24, 'sine', 0.13)
+    this.burst(900, 300, 0.2, 0.35, 'lowpass')
+  }
+
+  /** 断墨：干笔头刮在纸上，笔毛噼啪炸开 */
+  parched() {
+    ;[0, 0.07, 0.13, 0.18].forEach((t, i) => this.burst(3600 + i * 700, 1900, 0.06, 0.5, 'highpass', 0.8, t))
+    this.tone(620, 150, 0.5, 0.26, 'triangle', 0.12)
+  }
+
+  spit() {
+    this.burst(1800, 5200, 0.07, 0.5, 'highpass')
+    this.tone(480, 240, 0.08, 0.2, 'triangle', 0.05)
+  }
+
   // ---- 界面 ----
 
   /** 展卷 */
@@ -460,6 +484,13 @@ export class Sfx {
     swat: Sfx.heavy,
     repaint: (s) => [0, 0.34, 0.62, 0.98, 1.26].forEach((t, i) => s.brush(0.2 + (i % 2) * 0.12, t)),
     copy: (s) => s.paper(),
+    swab: (s) => s.brush(0.34),
+    splash: (s) => [0, 0.13, 0.26].forEach((t) => s.tone(300, 170, 0.1, 0.24, 'triangle', t)),
+    glyph: (s) => {
+      s.paper()
+      s.tone(294, 440, 0.5, 0.13, 'triangle', 0.1)
+    },
+    dip: (s) => s.gurgle(0.8),
   }
 
   shoot() {

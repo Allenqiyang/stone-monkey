@@ -1,5 +1,6 @@
 import { daze, interrupt, rise, stepAi } from './ai'
 import { attacks } from './attacks'
+import { spit } from './brush'
 import { boonPower } from './boons'
 import { kill } from './combat'
 import { enemyDefs, spawnEnemy, type Enemy, type Spawn } from './enemies'
@@ -9,7 +10,7 @@ import { pairUp } from './guards'
 import { GROUND_Y, hurtbox, isDead, isFlat, RESPAWN_FRAMES, untouchable } from './state'
 import type { World } from './world'
 
-/** 老蜃醒来后，这段时间里韧性掉得很慢 */
+/** 打不出硬直的 Boss 醒来后，这段时间里韧性掉得很慢 */
 const STEADY_FRAMES = 260
 /** 这些招式全程自己控制高度，不受重力影响 */
 const steersItself = (e: Enemy) => e.act === 'drop' || e.act === 'dive' || ((e.act === 'lurk' || (e.act === 'copy' && e.copy === 'plunge')) && !e.grounded)
@@ -41,7 +42,10 @@ export function stepEnemy(w: World, e: Enemy) {
   if (++e.calm > 150) e.poise = enemyDefs[e.kind].poise
   if (e.stun > 0) e.stun--
   if (e.steady > 0) e.steady--
-  if (e.dizzy > 0 && --e.dizzy === 0 && e.kind === 'clam') e.steady = STEADY_FRAMES
+  if (e.dizzy > 0 && --e.dizzy === 0 && enemyDefs[e.kind].gates) {
+    e.steady = STEADY_FRAMES
+    spit(w, e)
+  }
   if (e.safe > 0) e.safe--
   if (e.snag > 0 && --e.snag === 0 && e.state === 'stun' && !e.dying) {
     e.bound = 50

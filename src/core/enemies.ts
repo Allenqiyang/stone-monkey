@@ -1,9 +1,10 @@
 import type { AttackId } from './attacks'
+import type { GlyphId } from './brush'
 import type { CopyId } from './copying'
 import type { DropRule } from './gear'
 import type { Hitbox } from './moves'
 
-export type EnemyKind = 'dummy' | 'shroom' | 'jar' | 'vine' | 'brute' | 'bell' | 'heron' | 'puffer' | 'catfish' | 'lotus' | 'clam' | 'tadpole' | 'rat' | 'guard' | 'copycat'
+export type EnemyKind = 'dummy' | 'shroom' | 'jar' | 'vine' | 'brute' | 'bell' | 'heron' | 'puffer' | 'catfish' | 'lotus' | 'clam' | 'tadpole' | 'rat' | 'guard' | 'copycat' | 'brush'
 
 export interface EnemyDef {
   name: string
@@ -29,6 +30,11 @@ export interface EnemyDef {
   squad?: SquadRule
   /** Boss 召来的帮手，第二次的搭配更难缠 */
   helpers?: [first: EnemyKind[], second: EnemyKind[]]
+  /**
+   * 身形太重的 Boss 才有的体力关口：跌破时强行挣脱眩晕，放出对应的招。保证每一局都能见到。
+   * 有关口的都打不出硬直，关口没闯完之前也不会倒下
+   */
+  gates?: [life: number, act: AttackId][]
 }
 
 export interface SquadRule {
@@ -90,6 +96,7 @@ export const enemyDefs: Record<EnemyKind, EnemyDef> = {
   clam: {
     name: '吞灯老蜃', hp: 2600, weight: 3, xp: 320, speed: 1.4, poise: 380, turnFrames: 20, boss: true, body: { x: -76, y: -124, w: 152, h: 124 },
     bounty: 45, drop: { theme: 'clam', chance: 1, count: 3, weights: [0, 58, 40.2, 1.8] }, helpers: [['puffer', 'puffer'], ['lotus', 'heron']],
+    gates: [[0.72, 'summon'], [0.5, 'mirage'], [0.35, 'summon']],
   },
   // ---- 第三关的墨妖。掉落等做套装时再补，在那之前都当不了妖将，因为妖将必须掉装备 ----
   tadpole: {
@@ -107,6 +114,12 @@ export const enemyDefs: Record<EnemyKind, EnemyDef> = {
   copycat: {
     name: '临摹生', hp: 420, weight: 1, xp: 70, speed: 3.2, poise: 70, turnFrames: 8, body: { x: -20, y: -82, w: 40, h: 82 },
     bounty: 6, squad: { cost: 2.6, from: 12, most: 1, meek: true },
+  },
+  brush: {
+    name: '秃笔翁', hp: 3000, weight: 3.2, xp: 480, speed: 1.5, poise: 300, turnFrames: 18, boss: true, body: { x: -52, y: -168, w: 104, h: 168 },
+    // 他自己的套装还没做好，先掉蜃楼的
+    bounty: 50, drop: { theme: 'clam', chance: 1, count: 3, weights: [0, 58, 40.2, 1.8] }, helpers: [['tadpole', 'tadpole'], ['rat', 'tadpole']],
+    gates: [[0.75, 'summon']],
   },
 }
 
@@ -186,7 +199,7 @@ export interface Enemy {
   veil: number
   /** 沉锚套装：正被玩家拽过去的剩余帧 */
   tug: number
-  /** 老蜃已经闯过几道体力关口，以及刚醒来时韧性更稳的剩余帧 */
+  /** 已经闯过几道体力关口，以及刚从眩晕里醒来、韧性更稳的剩余帧 */
   gate: number
   steady: number
   /** 妖将的词条和体型。普通小怪体型为 1 */
@@ -196,7 +209,7 @@ export interface Enemy {
   burn: number
   /** 偷油鼠：偷到了什么。有赃物就只顾着逃 */
   loot: { what: Booty; amount: number } | null
-  /** 偷油鼠：正往哪一洼墨里钻，0 是自己掏洞；以及被堵在场边多少帧了 */
+  /** 偷油鼠正往哪一洼墨里钻，0 是自己掏洞；秃笔翁正蘸哪一洼。以及老鼠被堵在场边多少帧了 */
   hole: number
   cornered: number
   /** 门神：另一扇的编号；自己成了轮廓的话还能留多少帧；以及补没补过 */
@@ -208,8 +221,12 @@ export interface Enemy {
   memoLeft: number
   copy: CopyId | null
   wise: number
-  /** 抄来的招，判定和收招的时长跟着原招走。不写就按招式表 */
+  /** 抄来的招和写字，判定和收招的时长随内容变。不写就按招式表 */
   span: { active: number; recovery: number } | null
+  /** 秃笔翁：笔里还有几格墨、断墨之后找了多少帧、上一次写的（或正在写的）是哪个字 */
+  ink: number
+  thirst: number
+  glyph: GlyphId | null
 }
 
 export interface Spawn {
@@ -238,6 +255,6 @@ export function spawnEnemy(id: number, s: Spawn, tough = 1): Enemy {
     aimX: s.x, turning: 0, poise: def.poise, calm: 0, dizzy: 0, safe: 0,
     rage: false, summons: 0, snag: 0, shield: s.elite === 'shell' ? Math.round(hp * SHELL) : 0, blocks: 0, ally: 0, reeling: false, phantom: false, veil: 0, tug: 0, gate: 0, steady: 0,
     elite: s.elite ?? null, size: leader ? ELITE_SIZE : 1, burn: 0, loot: null, hole: 0, cornered: 0,
-    mate: 0, outline: 0, mended: false, memo: null, memoLeft: 0, copy: null, wise: 0, span: null,
+    mate: 0, outline: 0, mended: false, memo: null, memoLeft: 0, copy: null, wise: 0, span: null, ink: 3, thirst: 0, glyph: null,
   }
 }
