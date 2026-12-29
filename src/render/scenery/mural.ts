@@ -1,5 +1,6 @@
-import type { Platform, StageDef } from '../core/stage'
-import { clamp01, lerp, poly, type G, type V } from './draw'
+import type { Platform, StageDef } from '../../core/stage'
+import { clamp01, lerp, poly, type G, type V } from '../draw'
+import { plant, VIEW_H, VIEW_W, type Prop, type Scenery } from './kit'
 
 /** 战斗镜头的放大倍数和一屏能看到的世界宽度，和 scene.ts 里的一致 */
 const ZOOM = 1.25
@@ -42,7 +43,7 @@ const trim: Dyes = [0xd6c6a2, 0xe0b070, 0xf0c060, 0x2f6f8c, 0xf6dc8c]
 const dado: Dyes = [0xd4c4a0, 0xb98a60, 0x9c4438, 0x4c8a78, 0xb98a3a]
 
 /** 头顶飘着的河灯，是第二关从老蜃肚子里放出来的 */
-export function drawStrayLamps(g: G, cameraX: number, time: number, width: number) {
+function drawStrayLamps(g: G, cameraX: number, time: number, width: number) {
   g.clear()
   const span = width + 160
   for (let n = 0; n < 9; n++) {
@@ -80,7 +81,7 @@ const roll = (i: number, seed: number) => Math.abs(Math.sin(i * 12.9 + seed) * 4
  * 墙上画的山水，和近处的长廊。墨线只勾一次，颜色每帧重上：
  * 屏幕上每一处都跟着脚下走到哪一段来定色，白描那段只有线，越往后颜色越满
  */
-export class Mural {
+class Mural {
   private washes: G[] = []
 
   /** wash 垫在底下上色，line 勾线。调用方按各层的远近移动线稿 */
@@ -212,7 +213,7 @@ function carve({ g, width }: { g: G; width: number }) {
 }
 
 /** 点睛台的墙上：云里露出半条没画完的龙，淡淡的一层底稿，头的地方还空着 */
-export function drawDraftDragon(g: G, x0: number, y0: number) {
+function drawDraftDragon(g: G, x0: number, y0: number) {
   const at = (u: number): V => ({ x: x0 + u * 760, y: y0 + Math.sin(u * 9.4) * 46 - Math.sin(u * 3.1) * 40 })
   const girth = (u: number) => 8 + Math.sin(Math.min(1, u * 1.15) * Math.PI * 0.62) * 27
   const ink = 0x8a5e1c
@@ -245,7 +246,7 @@ function cloud(g: G, x: number, y: number, s: number, ink: number) {
 }
 
 /** 地面：旧木廊板，踩得发白。颜色偏灰一点，地上的红色预警才跳得出来 */
-export function drawCorridor(g: G, stage: StageDef) {
+function drawCorridor(g: G, stage: StageDef) {
   const { width } = stage
   g.fillStyle(0x6a5040, 1).fillRect(-200, 0, width + 400, 300)
   // 台基：一块块青砖
@@ -271,7 +272,7 @@ export function drawCorridor(g: G, stage: StageDef) {
 }
 
 /** 平台：画工搭的竹脚手架，挂着颜料桶。桶里的颜色跟着这一段走 */
-export function drawScaffold(g: G, { x, y, w }: Platform, stage: StageDef) {
+function drawScaffold(g: G, { x, y, w }: Platform, stage: StageDef) {
   const zone = zoneAt(stage, x + w / 2)
   const bamboo = (x0: number, y0: number, x1: number, y1: number, width: number) => {
     g.lineStyle(width + 3.4, 0x4a3320, 1).lineBetween(x0, y0, x1, y1)
@@ -303,12 +304,35 @@ export function drawScaffold(g: G, { x, y, w }: Platform, stage: StageDef) {
   }
 }
 
-export type FriezeProp = [key: string, x: number, scale: number, flip?: boolean]
 /** 每一段的布景：白描长廊、油灯龛、朱漆门、临摹阁、点睛台 */
-export const friezeProps: FriezeProp[] = [
+const friezeProps: Prop[] = [
   ['hangScroll', 90, 1], ['scrollJar', 250, 1], ['inkFolk', 560, 1.15], ['hangScroll', 840, 1.1], ['inkFolk', 1080, 1.3, true], ['scrollJar', 1300, 1.15, true], ['hangScroll', 1440, 1], ['inkFolk', 1640, 1],
   ['lampNiche', 1800, 1], ['lampNiche', 1960, 1.1], ['lampNiche', 2240, 1.15], ['scrollJar', 2400, 0.95], ['lampNiche', 2560, 1.15], ['lampNiche', 2780, 1.1], ['lampNiche', 2960, 1],
   ['candleTall', 3130, 1], ['redGate', 3390, 1.1], ['candleTall', 3620, 1.05], ['redGate', 3830, 1.2], ['candleTall', 4040, 1.05, true], ['redGate', 4270, 1.1], ['candleTall', 4480, 1],
   ['pigmentRack', 4640, 1.05], ['draftLine', 4870, 1.05], ['paintTable', 5120, 1.1], ['draftLine', 5330, 1.15, true], ['pigmentRack', 5560, 1.15], ['paintTable', 5790, 1.05, true], ['draftLine', 6010, 1],
   ['candleTall', 6250, 1.15], ['paintTable', 6420, 1], ['candleTall', 6660, 1.3], ['candleTall', 7180, 1.3, true], ['pigmentRack', 7420, 1.05], ['candleTall', 7580, 1.15],
 ]
+
+/** 第三关：一面越走颜色越全的画壁 */
+export const mural: Scenery = {
+  backdrop({ stage, sky, sheet, strip }) {
+    const painting = new Mural(stage, sheet, strip, VIEW_W, VIEW_H)
+    const lamps = sheet()
+    return {
+      draw({ cameraX, time }) {
+        painting.draw(sky, cameraX)
+        drawStrayLamps(lamps, cameraX, time, VIEW_W)
+      },
+    }
+  },
+  ground: drawCorridor,
+  platform: drawScaffold,
+  props(scene, layer, stage) {
+    const { left, right } = stage.sections.at(-1)!
+    const draft = scene.add.graphics()
+    drawDraftDragon(draft, (left + right) / 2 - 400, -176)
+    layer.add(draft)
+    // 画壁前面是亮的，压暗反而脏，改成淡一点退到墙上去
+    plant(scene, layer, friezeProps, 0xf2e6d6, 0.8)
+  },
+}

@@ -324,7 +324,7 @@
 
 ## 场景和五段流程
 
-已经做好：关卡在 [stage.ts](../src/core/stage.ts) 的 `lanternMural`，画面在 [frieze.ts](../src/render/frieze.ts)。墨线只勾一次，颜色每帧按脚下走到哪一段重上，所以一屏里不会几段的颜色混在一起。
+已经做好：关卡在 [stage.ts](../src/core/stage.ts) 的 `lanternMural`，画面在 [scenery/mural.ts](../src/render/scenery/mural.ts)。墨线只勾一次，颜色每帧按脚下走到哪一段重上，所以一屏里不会几段的颜色混在一起。
 
 `mural` 宽 7700，起点 160，没有石碑。沿用前两关的节奏：前四段各教一样，再和学过的混编；第五段打 Boss。
 

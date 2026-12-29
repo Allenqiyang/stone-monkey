@@ -183,9 +183,9 @@ BALANCE=1 npx vitest run tests/loot.test.ts tests/home.test.ts --reporter=verbos
 
 **改哪里**：
 
-- 敌人：[enemies.ts](../src/core/enemies.ts)、[attacks.ts](../src/core/attacks.ts)、[brains.ts](../src/core/brains.ts)、[render/enemy.ts](../src/render/enemy.ts)、[looks.ts](../src/render/looks.ts)、[art.ts](../src/render/art.ts)。漏了必填的几处，类型检查会报错
+- 敌人：[enemies.ts](../src/core/enemies.ts)、[attacks.ts](../src/core/attacks.ts)、[brains.ts](../src/core/brains.ts)、[render/enemy.ts](../src/render/enemy.ts)、[looks.ts](../src/render/looks.ts)、零件画在 [parts](../src/render/parts/) 里新建一个文件，再加进 [art.ts](../src/render/art.ts) 的 `shelves`。漏了必填的几处，类型检查会报错
 - 套装：[gear.ts](../src/core/gear.ts) 的 `setPower` 和 `themeDefs`、[gear-art.ts](../src/render/gear-art.ts)
-- 关卡：[stage.ts](../src/core/stage.ts) 的 `stages` 和 `journey`、[StageScreens.tsx](../src/ui/StageScreens.tsx) 的 `tales`、[background.ts](../src/render/background.ts)
+- 关卡：[stage.ts](../src/core/stage.ts) 的 `stages` 和 `journey`、[StageScreens.tsx](../src/ui/StageScreens.tsx) 的 `tales`、场景在 [scenery](../src/render/scenery/) 里新建一个文件，再加进 [background.ts](../src/render/background.ts) 的 `sceneries`
 - 无底洞 Boss：[abyss.ts](../src/core/abyss.ts) 的 `keepers`
 - 音乐：[tunes.ts](../src/render/tunes.ts)、[score.ts](../src/render/score.ts) 的 `Part`、[music.ts](../src/render/music.ts)
 - 主页客人：[home.ts](../src/render/home.ts)、[plates.ts](../src/render/plates.ts)

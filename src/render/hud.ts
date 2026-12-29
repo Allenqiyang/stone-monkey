@@ -9,7 +9,7 @@ import { inkMood, PARCH_WAIT } from '../core/brush'
 import { enemyDefs } from '../core/enemies'
 import type { DenyReason, World } from '../core/world'
 import { makePart, PART_SCALE } from './art'
-import { VIEW_H, VIEW_W } from './background'
+import { VIEW_H, VIEW_W } from './scenery/kit'
 import type { G } from './draw'
 
 export const FONT = '"Kaiti SC", STKaiti, KaiTi, "Songti SC", SimSun, serif'

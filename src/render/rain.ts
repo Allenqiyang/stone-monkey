@@ -1,4 +1,4 @@
-import { VIEW_H, VIEW_W } from './background'
+import { VIEW_H, VIEW_W } from './scenery/kit'
 import type { G } from './draw'
 
 const DROPS = 120

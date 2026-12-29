@@ -1,8 +1,9 @@
 import type Phaser from 'phaser'
-import { BOSS_EVERY, dice } from '../core/abyss'
-import type { Platform, StageDef } from '../core/stage'
-import { makePart } from './art'
-import { poly, type G, type V } from './draw'
+import { BOSS_EVERY, dice } from '../../core/abyss'
+import type { Platform, StageDef } from '../../core/stage'
+import { makePart } from '../art'
+import { poly, type G, type V } from '../draw'
+import { VIEW_H, VIEW_W, type Scenery } from './kit'
 
 /** 无底洞每五层换一副模样 */
 export interface Mood {
@@ -47,7 +48,7 @@ function teeth(g: G, width: number, step: number, color: number, seed: number, h
 }
 
 /** 静态远景，由近到远三层石牙。layer 返回一层会随镜头移动的画布 */
-export function buildCavern(stage: StageDef, sky: G, layer: (factor: number) => { g: G; width: number }, w: number, h: number) {
+function buildCavern(stage: StageDef, sky: G, layer: (factor: number) => { g: G; width: number }, w: number, h: number) {
   const mood = moodAt(stage.depth!)
   const seed = stage.depth! * 97 + stage.width
   sky.fillGradientStyle(mood.top, mood.top, mood.low, mood.low, 1).fillRect(-20, -20, w + 40, h + 40)
@@ -70,7 +71,7 @@ export function buildCavern(stage: StageDef, sky: G, layer: (factor: number) => 
 const rugged = [[0, 34], [-60, 46], [-130, 16], [-214, 40], [-300, 8], [-400, 30], [-640, 18]]
 
 /** 石室地面和两头的岩壁 */
-export function drawCavernFloor(g: G, stage: StageDef) {
+function drawCavernFloor(g: G, stage: StageDef) {
   const { width } = stage
   const mood = moodAt(stage.depth!)
   const roll = dice(stage.depth!, width, 7)
@@ -114,7 +115,7 @@ export function drawCavernFloor(g: G, stage: StageDef) {
 }
 
 /** 石台：上面平整，底下是犬牙交错的岩根 */
-export function drawRockLedge(g: G, { x, y, w }: Platform, stage: StageDef) {
+function drawRockLedge(g: G, { x, y, w }: Platform, stage: StageDef) {
   const mood = moodAt(stage.depth!)
   const roll = dice(stage.depth!, x, w)
   const under = (grow: number, color: number) => {
@@ -147,7 +148,7 @@ const sets: [key: string, glow: boolean][][] = [
   [['crystals', true], ['ribs', false], ['stalagmite', false], ['moonGate', false]],
 ]
 
-export function buildCavernProps(scene: Phaser.Scene, layer: Phaser.GameObjects.Container, stage: StageDef) {
+function buildCavernProps(scene: Phaser.Scene, layer: Phaser.GameObjects.Container, stage: StageDef) {
   const band = Math.min(sets.length - 1, Math.floor((stage.depth! - 1) / BOSS_EVERY))
   const mood = moods[band]
   const roll = dice(stage.depth!, stage.width, 11)
@@ -174,7 +175,7 @@ const mix = (a: number, b: number, t: number) => {
 }
 
 /** 空中缓缓浮动的荧光尘 */
-export function drawMotes(g: G, stage: StageDef, cameraX: number, time: number, w: number) {
+function drawMotes(g: G, stage: StageDef, cameraX: number, time: number, w: number) {
   const { glow } = moodAt(stage.depth!)
   g.clear()
   for (let i = 0; i < 34; i++) {
@@ -186,4 +187,15 @@ export function drawMotes(g: G, stage: StageDef, cameraX: number, time: number, 
     const r = near ? 2.3 : 1.4
     g.fillStyle(glow, a * 0.2).fillCircle(x, y, r * 3.4).fillStyle(glow, a).fillCircle(x, y, r)
   }
+}
+
+export const abyss: Scenery = {
+  backdrop({ stage, sky, sheet, strip }) {
+    buildCavern(stage, sky, strip, VIEW_W, VIEW_H)
+    const motes = sheet()
+    return { draw: ({ cameraX, time }) => drawMotes(motes, stage, cameraX, time, VIEW_W) }
+  },
+  ground: drawCavernFloor,
+  platform: drawRockLedge,
+  props: buildCavernProps,
 }
