@@ -1444,7 +1444,7 @@ describe('第三关套装', () => {
     const w = new World(undefined, undefined, spawns)
     w.aggro = false
     const bag = newBag()
-    slots.slice(0, pieces).forEach((slot, i) => (bag.worn[slot] = forge(i + 1, theme, 0, 1, () => 0.5, slot)))
+    slots.slice(0, pieces).forEach((slot, i) => (bag.worn[slot] = forge(i + 1, theme, 0, () => 0.5, slot)))
     w.useBag(bag)
     Object.assign(w.stats, { crit: 0, attack: 0 })
     w.player.hp = w.maxHp
@@ -1580,8 +1580,8 @@ describe('第三关套装', () => {
 
   it('画龙两件：会心多一成', () => {
     expect(dress('brush', 2).sets.brush).toBe(2)
-    const crit = (pieces: number) => totalStats(Object.fromEntries(slots.slice(0, pieces).map((slot, i) => [slot, forge(i + 1, 'brush', 0, 1, () => 0.5, slot)]))).crit
-    expect(crit(2) - crit(1)).toBeCloseTo(forge(2, 'brush', 0, 1, () => 0.5, 'crown').main + setPower.brush.crit)
+    const crit = (pieces: number) => totalStats(Object.fromEntries(slots.slice(0, pieces).map((slot, i) => [slot, forge(i + 1, 'brush', 0, () => 0.5, slot)])), 1).crit
+    expect(crit(2) - crit(1)).toBeCloseTo(forge(2, 'brush', 0, () => 0.5, 'crown').main + setPower.brush.crit)
   })
 
   it('画龙四件：连击满三十下腾起墨龙，扫遍左右；它自己的命中不会接着触发', () => {

@@ -158,7 +158,7 @@ describe('闯关流程', () => {
 
   it('重来时地上没捡的装备自动收进行囊；Boss 倒下后不能再重来', () => {
     const { w } = startSection(0)
-    const item = forge(1, 'shroom', 1, 1, () => 0.5)
+    const item = forge(1, 'shroom', 1, () => 0.5)
     w.loot.push({ id: 1, item, x: 900, y: 0, vx: 0, vy: 0, age: 0 })
     w.retry()
     expect(w.bag.items).toEqual([item])

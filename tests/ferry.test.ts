@@ -453,7 +453,7 @@ describe('第二关套装', () => {
     const w = new World(undefined, undefined, spawns)
     w.aggro = false
     const bag = newBag()
-    slots.slice(0, pieces).forEach((slot, i) => (bag.worn[slot] = forge(i + 1, theme, 0, 1, () => 0.5, slot)))
+    slots.slice(0, pieces).forEach((slot, i) => (bag.worn[slot] = forge(i + 1, theme, 0, () => 0.5, slot)))
     w.useBag(bag)
     w.stats.crit = 0
     w.stats.attack = 0
@@ -602,7 +602,9 @@ describe('第二关整关模拟', () => {
   })
 
   it('乱按要付出代价，而装备能明显减轻', () => {
-    for (const r of mash) expect(r.deaths).toBeGreaterThan(0)
+    // 装备跟着人物等级涨，运气好的一局能一次不倒，但也打得很难看
+    for (const r of mash) expect(r.grade).toBe('丙')
+    expect(mash.filter((r) => r.deaths === 0).length).toBeLessThanOrEqual(1)
     expect(mash.some((r) => r.phase === 'won')).toBe(true)
     expect(bare.phase).not.toBe('won')
   })

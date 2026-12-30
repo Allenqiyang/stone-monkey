@@ -4,6 +4,7 @@ import type { MoveId } from '../core/moves'
 import type { World } from '../core/world'
 import { credit } from '../core/feats'
 import { innerIds, MAX_INNER } from '../core/inner'
+import { refit } from '../core/equipment'
 import { MAX_RANK, newHero, skillIds } from '../core/skills'
 import type { ViewOptions } from '../render/scene'
 import { resetFeel, saveFeel, saveHero, type Feel } from './storage'
@@ -41,7 +42,8 @@ export function createPanel(container: HTMLElement, world: World, view: ViewOpti
     world.hero = newHero()
     // 战绩还在，换来的技能点照给
     credit(world)
-    world.player.hp = Math.min(world.player.hp, world.maxHp)
+    // 装备的数值跟着等级走，顺带把超出上限的体力压回来
+    refit(world)
     saveHero(world.hero)
     onHeroChange()
   })

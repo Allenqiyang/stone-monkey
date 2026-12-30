@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { boonDefs } from '../src/core/boons'
-import { BAG_SIZE, enhanceCost, forge, itemStats, mainValue, newBag, plusCap, readBag, rollRarity, sandValue, slots, themeDefs, totalStats, type Item, type Rarity, type Theme } from '../src/core/gear'
-import { freeRank, maxHp, skillIds, skills } from '../src/core/skills'
+import { BAG_SIZE, enhanceCost, forge, itemStats, mainValue, newBag, plusCap, readBag, rarityNames, rollRarity, sandValue, slots, themeDefs, totalStats, type Item, type Rarity, type Theme } from '../src/core/gear'
+import { gainXp } from '../src/core/rewards'
+import { freeRank, maxHp, skillIds, skills, xpToNext } from '../src/core/skills'
 import { count, numeral, percent, seconds, share, tenths } from '../src/core/words'
 import { SHOT_REFLECT_DAMAGE, World, type GameEvent } from '../src/core/world'
 import { frame } from './bots'
 
 /** 固定随机数为中间值，得到可预期的装备 */
-const make = (id: number, theme: Theme, slot: Item['slot'], rarity: Rarity = 0) => forge(id, theme, rarity, 1, () => 0.5, slot)
+const make = (id: number, theme: Theme, slot: Item['slot'], rarity: Rarity = 0) => forge(id, theme, rarity, () => 0.5, slot)
 
 function dress(theme: Theme, count: number, spawns = [{ kind: 'dummy' as const, x: 1000 }]) {
   const w = new World(undefined, undefined, spawns)
@@ -41,7 +42,7 @@ describe('装备生成', () => {
     const items = ([0, 1, 2, 3] as Rarity[]).map((r) => make(1, 'bell', 'weapon', r))
     items.forEach((item, r) => {
       expect(item.extra).toHaveLength(r)
-      expect(new Set(itemStats(item).map(([s]) => s)).size).toBe(r + 1)
+      expect(new Set(itemStats(item, 1).map(([s]) => s)).size).toBe(r + 1)
       if (r > 0) expect(item.main).toBeGreaterThan(items[r - 1].main)
     })
   })
@@ -54,12 +55,39 @@ describe('装备生成', () => {
   })
 })
 
+describe('装备跟着人物等级走', () => {
+  it('哪一级都是品质高的强，早拿到的仙品不会被后来的灵品比下去', () => {
+    for (const level of [1, 7, 28, 60]) {
+      for (const slot of slots) {
+        // 手气最差的高一档，也不输手气平平的低一档
+        for (const rarity of [1, 2, 3] as Rarity[]) {
+          const [better, worse] = [forge(1, 'bell', rarity, () => 0, slot), make(2, 'catfish', slot, (rarity - 1) as Rarity)]
+          expect(mainValue(better, level), `${level} 级 ${slot} ${rarityNames[rarity]}`).toBeGreaterThan(mainValue(worse, level))
+        }
+      }
+    }
+  })
+
+  it('升一级，身上的主、副属性立刻跟着涨，体力回满到新的上限', () => {
+    const w = dress('jar', 0)
+    w.bag.items = [make(1, 'jar', 'armor', 3)]
+    w.equip(1)
+    const before = { ...w.stats }
+    w.player.hp = 1
+    gainXp(w, xpToNext(1))
+    expect(w.hero.level).toBe(2)
+    for (const [stat, value] of itemStats(w.bag.worn.armor!, 1)) expect(w.stats[stat] / before[stat], `${stat} ${value}`).toBeCloseTo(1.07, 6)
+    expect(w.maxHp).toBe(Math.round(maxHp(2) + mainValue(w.bag.worn.armor!, 2)))
+    expect(w.player.hp).toBe(w.maxHp)
+  })
+})
+
 describe('行囊', () => {
   it('穿上后属性生效，换下的装备回到行囊', () => {
     const w = dress('jar', 0)
     w.bag.items = [make(1, 'jar', 'armor'), make(2, 'vine', 'armor', 2)]
     expect(w.equip(1)).toBe(true)
-    expect(w.maxHp).toBe(Math.round(maxHp(1) + mainValue(w.bag.worn.armor!)))
+    expect(w.maxHp).toBe(Math.round(maxHp(1) + mainValue(w.bag.worn.armor!, 1)))
     w.equip(2)
     expect(w.bag.items.map((i) => i.id)).toEqual([1])
     expect(w.unequip('armor')).toBe(true)
@@ -121,6 +149,24 @@ describe('存档', () => {
     const broken = readBag({ items: [{ slot: 'wings' }, null, 5], worn: { weapon: bag.items[0] }, sand: 'x' })
     expect(broken).toEqual(newBag())
     expect(readBag('oops')).toEqual(newBag())
+  })
+
+  it('旧存档里带等级的装备折算一次：在掉落时的等级上数值不变，往后跟着人物涨', () => {
+    // 7 级掉的仙品和 28 级掉的灵品，照以前的存法
+    const old = {
+      items: [{ id: 2, slot: 'armor', theme: 'catfish', rarity: 2, level: 28, plus: 0, main: 92, extra: [['guard', 0.124], ['leech', 0.024]] }],
+      worn: { armor: { id: 1, slot: 'armor', theme: 'bell', rarity: 3, level: 7, plus: 2, main: 54, extra: [['speed', 0.048], ['leech', 0.017], ['haste', 0.095]] } },
+      sand: 63, nextId: 3,
+    }
+    const bag = readBag(old)
+    const [bell, anchor] = [bag.worn.armor!, bag.items[0]]
+    const values = (item: Item, level: number) => itemStats(item, level).map(([, v]) => v)
+    values(bell, 7).forEach((v, i) => expect(v).toBeCloseTo([54 * 1.24, 0.048, 0.017, 0.095][i], 6))
+    values(anchor, 28).forEach((v, i) => expect(v).toBeCloseTo([92, 0.124, 0.024][i], 6))
+    expect(mainValue(bell, 28)).toBeGreaterThan(mainValue(anchor, 28))
+    expect(bell).not.toHaveProperty('level')
+    // 存了再读，不会又折一遍
+    expect(readBag(JSON.parse(JSON.stringify(bag)))).toEqual(bag)
   })
 })
 
@@ -198,7 +244,7 @@ describe('套装效果', () => {
 
   it('属性有上限，堆不出无敌', () => {
     const worn = Object.fromEntries(slots.map((slot, i) => [slot, { ...make(i, 'brute', slot), extra: [['guard', 0.5], ['speed', 0.5]] as Item['extra'] }]))
-    const stats = totalStats(worn)
+    const stats = totalStats(worn, 1)
     expect(stats.guard).toBeLessThanOrEqual(0.45)
     expect(stats.speed).toBeLessThanOrEqual(0.25)
   })

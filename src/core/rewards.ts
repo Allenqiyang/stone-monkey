@@ -1,5 +1,6 @@
 import { boonPower } from './boons'
 import { enemyDefs, type Affix, type Enemy, type EnemyKind } from './enemies'
+import { refit } from './equipment'
 import { BAG_SIZE, blessed, forge, rollRarity, sandValue } from './gear'
 import { clamp } from './geometry'
 import { innerPower } from './inner'
@@ -50,7 +51,7 @@ export function dropLoot(w: World, e: Enemy) {
   if (!e.elite && w.lucky() > odds.chance) return
   for (let i = 0; i < rule.count; i++) {
     const rarity = rollRarity(odds.weights, w.lucky())
-    const item = forge(w.bag.nextId++, rule.theme, rarity, w.hero.level, () => w.lucky())
+    const item = forge(w.bag.nextId++, rule.theme, rarity, () => w.lucky())
     w.loot.push({ id: item.id, item, x: e.x, y: e.y - 40, vx: (i - (rule.count - 1) / 2) * 3 + (w.lucky() - 0.5) * 2, vy: -7 - w.lucky() * 2, age: 0 })
     w.emit({ type: 'drop', x: e.x, y: e.y - 40, item })
   }
@@ -99,6 +100,8 @@ export function gainXp(w: World, xp: number) {
     h.xp -= xpToNext(h.level)
     h.level++
     h.points++
+    // 装备的数值跟着等级涨，先算好再回满体力
+    refit(w)
     h.mp = w.maxMp
     if (w.dive) mend(w, w.maxHp * LEVEL_HEAL)
     else w.player.hp = w.maxHp

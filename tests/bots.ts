@@ -35,7 +35,11 @@ export const stroll: Bot = (w, t) => {
   const p = w.player
   const need = [...(p.hp < w.maxHp ? w.peaches : []), ...(w.hero.mp < w.maxMp ? w.dews : [])]
   const near = need.filter((n) => n.x > w.minX && n.x < w.maxX).sort((a, b) => Math.abs(a.x - p.x) - Math.abs(b.x - p.x))[0]
-  if (near && Math.abs(near.x - p.x) < 1200) return Math.abs(near.x - p.x) < 12 ? frame() : frame([], [near.x > p.x ? 'right' : 'left'])
+  if (near && Math.abs(near.x - p.x) < 1200) {
+    if (Math.abs(near.x - p.x) >= 12) return frame([], [near.x > p.x ? 'right' : 'left'])
+    // 站在台子上，东西在正下方：落下去捡，不然会一直干等
+    return p.grounded && near.y > p.y + 60 ? frame(['jump'], ['down', 'jump']) : frame()
+  }
   return frame(t % 90 === 0 ? ['jump'] : [], ['right', 'jump'])
 }
 
@@ -45,7 +49,7 @@ export function veteran(level: number, rarity: Rarity = 1, plus = 3) {
   Object.assign(w.hero, { level, points: level - 1 })
   train(w)
   const bag = newBag()
-  slots.forEach((slot, i) => (bag.worn[slot] = { ...forge(i + 1, 'heron', rarity, level, () => 0.5, slot), plus }))
+  slots.forEach((slot, i) => (bag.worn[slot] = { ...forge(i + 1, 'heron', rarity, () => 0.5, slot), plus }))
   w.useBag(bag)
   return w
 }

@@ -1,8 +1,9 @@
 import { ascendCost, ascended, BAG_SIZE, canAscend, enhanceCost, plusCap, refineCost, refineRoll, sandValue, setCounts, totalStats, type Item, type Slot } from './gear'
 import type { World } from './world'
 
+/** 换装、锻打或升级之后，重算身上的属性 */
 export function refit(w: World) {
-  w.stats = totalStats(w.bag.worn)
+  w.stats = totalStats(w.bag.worn, w.hero.level)
   w.sets = setCounts(w.bag.worn)
   w.player.hp = Math.min(w.player.hp, w.maxHp)
   w.hero.mp = Math.min(w.hero.mp, w.maxMp)
@@ -94,7 +95,7 @@ export function settle(w: World, accept: boolean): boolean {
 export function ascend(w: World, id: number): boolean {
   const item = itemOf(w, id)
   if (!item || !canAscend(item) || !pay(w, ascendCost(item))) return false
-  Object.assign(item, ascended(item, w.hero.level, () => w.lucky()))
+  Object.assign(item, ascended(item, () => w.lucky()))
   if (w.trial?.id === id) w.trial = null
   refit(w)
   return true

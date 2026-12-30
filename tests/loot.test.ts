@@ -108,7 +108,7 @@ describe('掉落产出', () => {
 describe('升品和熔炼', () => {
   it('升品的花费盖得过熔炼多出来的灵砂，每一档都刷不出来', () => {
     for (const rarity of [0, 1, 2] as Rarity[]) {
-      const item = { ...forge(1, 'heron', rarity, 5, () => 0.5), plus: plusCaps[rarity] }
+      const item = { ...forge(1, 'heron', rarity, () => 0.5), plus: plusCaps[rarity] }
       expect(sandValue({ ...item, rarity: (rarity + 1) as Rarity }) - sandValue(item), rarityNames[rarity]).toBeLessThan(ascendCost(item))
     }
   })

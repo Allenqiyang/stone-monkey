@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import {
-  ascendCost, ascended, BAG_SIZE, canAscend, enhanceCost, EXTRA_EVERY, EXTRA_STEP, extraBoost, formatStat, itemName, itemStats, plusCap, plusCaps, rarityNames, REFUND, refineCost, sandValue, slotNames, slots, statNames,
+  ascendCost, ascended, BAG_SIZE, canAscend, enhanceCost, EXTRA_EVERY, EXTRA_STEP, extraBoost, formatStat, itemName, itemStats, levelPower, plusCap, plusCaps, rarityNames, REFUND, refineCost, sandValue, slotNames, slots, statNames,
   type Item, type StatId,
 } from '../core/gear'
 import { count, tenths } from '../core/words'
@@ -204,8 +204,8 @@ export function ForgePanel({ world, store, onChange }: Props) {
           ) : item ? (
             <article className="item" style={gradeStyle(item.rarity)}>
               <h3 key={`${item.id}-${item.plus}-${item.rarity}`} className={show ? 'forged' : ''}>{itemName(item)}{item.plus > 0 && ` +${item.plus}`}</h3>
-              <p className="item-kind">{rarityNames[item.rarity]}　{slotNames[item.slot]}　{item.level} 级</p>
-              {craft === 'enhance' && <Enhance item={item} sand={bag.sand} onGo={enhance} onAscend={() => turnTo('ascend')} onSmelt={() => turnTo('smelt')} />}
+              <p className="item-kind">{rarityNames[item.rarity]}　{slotNames[item.slot]}</p>
+              {craft === 'enhance' && <Enhance item={item} level={world.hero.level} sand={bag.sand} onGo={enhance} onAscend={() => turnTo('ascend')} onSmelt={() => turnTo('smelt')} />}
               {craft === 'refine' && <Refine item={item} world={world} line={line} onLine={setLine} onGo={refine} onSettle={settle} onAscend={() => turnTo('ascend')} onSmelt={() => turnTo('smelt')} />}
               {craft === 'ascend' && <Ascend item={item} world={world} onGo={ascend} onEnhance={() => turnTo('enhance')} onSmelt={() => turnTo('smelt')} />}
             </article>
@@ -252,10 +252,10 @@ function Pips({ plus, cap }: { plus: number; cap: number }) {
   )
 }
 
-function Enhance({ item, sand, onGo, onAscend, onSmelt }: { item: Item; sand: number; onGo: () => void; onAscend: () => void; onSmelt: () => void }) {
+function Enhance({ item, level, sand, onGo, onAscend, onSmelt }: { item: Item; level: number; sand: number; onGo: () => void; onAscend: () => void; onSmelt: () => void }) {
   const full = item.plus >= plusCap(item)
-  const now = itemStats(item)
-  const next = full ? now : itemStats({ ...item, plus: item.plus + 1 })
+  const now = itemStats(item, level)
+  const next = full ? now : itemStats({ ...item, plus: item.plus + 1 }, level)
   const left = EXTRA_EVERY - (item.plus % EXTRA_EVERY)
   return (
     <>
@@ -294,7 +294,7 @@ function Refine({ item, world, line, onLine, onGo, onSettle, onAscend, onSmelt }
       </>
     )
   }
-  const boost = extraBoost(item.plus)
+  const boost = extraBoost(item.plus) * levelPower(world.hero.level)
   const trial = world.trial?.id === item.id ? world.trial : null
   const show = ([stat, value]: [StatId, number]) => `${statNames[stat]} ${formatStat(stat, value * boost)}`
   return (
@@ -327,19 +327,20 @@ function Refine({ item, world, line, onLine, onGo, onSettle, onAscend, onSmelt }
 }
 
 function Ascend({ item, world, onGo, onEnhance, onSmelt }: { item: Item; world: World; onGo: () => void; onEnhance: () => void; onSmelt: () => void }) {
+  const { level } = world.hero
   if (item.rarity === 3) {
     const full = item.plus >= plusCap(item)
     return (
       <>
         <p>仙品已是顶上一档{full ? '，锻打也到了头。' : `，还能锻到 +${plusCap(item)}。`}</p>
-        <ul>{itemStats(item).map(([stat, value], i) => <Change key={stat} stat={stat} from={value} to={value} main={i === 0} />)}</ul>
+        <ul>{itemStats(item, level).map(([stat, value], i) => <Change key={stat} stat={stat} from={value} to={value} main={i === 0} />)}</ul>
         {!full && <div className="item-foot"><button type="button" className="seal-btn" onClick={onEnhance}>去锻打</button></div>}
       </>
     )
   }
   // 预览用固定随机数，新添的那条不显示具体内容
-  const next = ascended(item, world.hero.level, () => 0.5)
-  const [now, after] = [itemStats(item), itemStats(next)]
+  const next = ascended(item, () => 0.5)
+  const [now, after] = [itemStats(item, level), itemStats(next, level)]
   return (
     <>
       <p className="grades"><b style={gradeStyle(item.rarity)}>{rarityNames[item.rarity]}</b>→<b style={gradeStyle(next.rarity)}>{rarityNames[next.rarity]}</b></p>
@@ -347,7 +348,6 @@ function Ascend({ item, world, onGo, onEnhance, onSmelt }: { item: Item; world: 
         {now.map(([stat, value], i) => <Change key={stat} stat={stat} from={value} to={after[i][1]} main={i === 0} />)}
         <li className="up">另添一条副属性</li>
         <li>锻打上限 +{plusCaps[item.rarity]}<em className="up">→ +{plusCaps[next.rarity]}</em></li>
-        {next.level > item.level && <li>等级 {item.level}<em className="up">→ {next.level}</em></li>}
       </ul>
       <div className="item-foot">
         {canAscend(item) ? <Pay label="升品" cost={ascendCost(item)} sand={world.bag.sand} onGo={onGo} onSmelt={onSmelt} /> : (

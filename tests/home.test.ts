@@ -8,7 +8,7 @@ import { defaultTuning } from '../src/core/tuning'
 import { World, type GameEvent } from '../src/core/world'
 import { careful, frame, masher, skilled, stroll, train, type Bot } from './bots'
 
-const make = (id: number, rarity: Rarity, slot: Item['slot'] = 'weapon', level = 5) => forge(id, 'heron', rarity, level, () => 0.5, slot)
+const make = (id: number, rarity: Rarity, slot: Item['slot'] = 'weapon') => forge(id, 'heron', rarity, () => 0.5, slot)
 
 function smithy(items: Item[], sand = 9999) {
   const w = new World(undefined, undefined, [])
@@ -32,13 +32,13 @@ describe('锻打', () => {
   it('每次提升主属性，每满三次副属性涨一成', () => {
     const w = smithy([make(1, 2)])
     const item = w.itemOf(1)!
-    const [main, extra] = itemStats(item).map(([, v]) => v)
+    const [main, extra] = itemStats(item, 1).map(([, v]) => v)
     w.enhance(1)
-    expect(itemStats(item)[0][1]).toBeGreaterThan(main)
-    expect(itemStats(item)[1][1]).toBeCloseTo(extra)
+    expect(itemStats(item, 1)[0][1]).toBeGreaterThan(main)
+    expect(itemStats(item, 1)[1][1]).toBeCloseTo(extra)
     w.enhance(1)
     w.enhance(1)
-    expect(itemStats(item)[1][1]).toBeCloseTo(extra * 1.1)
+    expect(itemStats(item, 1)[1][1]).toBeCloseTo(extra * 1.1)
     expect(extraBoost(9)).toBeCloseTo(1.3)
   })
 
@@ -94,7 +94,7 @@ describe('升品', () => {
     const item = w.itemOf(1)!
     expect(w.ascend(1)).toBe(false)
     while (w.enhance(1));
-    const before = itemStats(item)[0][1]
+    const before = itemStats(item, 1)[0][1]
     const { sand } = w.bag
     expect(canAscend(item)).toBe(true)
     const cost = ascendCost(item)
@@ -102,15 +102,18 @@ describe('升品', () => {
     expect(w.bag.sand).toBe(sand - cost)
     expect(item).toMatchObject({ rarity: 1, plus: plusCaps[0] })
     expect(item.extra).toHaveLength(1)
-    expect(itemStats(item)[0][1]).toBeGreaterThan(before)
+    expect(itemStats(item, 1)[0][1]).toBeGreaterThan(before)
     expect(item.plus).toBeLessThan(plusCap(item))
   })
 
-  it('旧装备升品时顺带提到当前等级', () => {
-    const w = smithy([{ ...make(1, 1, 'weapon', 2), plus: 5 }])
-    w.hero.level = 11
-    w.ascend(1)
-    expect(w.itemOf(1)!.level).toBe(11)
+  it('升品只看品质，和人物几级时升的没关系', () => {
+    const [low, high] = [2, 11].map((level) => {
+      const w = smithy([{ ...make(1, 1), plus: 5 }])
+      w.hero.level = level
+      w.ascend(1)
+      return w.itemOf(1)!
+    })
+    expect(low).toEqual(high)
   })
 
   it('仙品到顶为止', () => {
@@ -221,7 +224,7 @@ describe('灵砂收支', () => {
   const spend = (w: World) => {
     // 先换上更好的，其余全熔，再把灵砂平均花在身上。品质高的潜力大，哪怕眼下弱一点也换上
     for (const slot of slots) {
-      const power = (i: Item) => i.rarity * 1000 + itemStats(i)[0][1]
+      const power = (i: Item) => i.rarity * 1000 + itemStats(i, 1)[0][1]
       const best = w.bag.items.filter((i) => i.slot === slot).sort((a, b) => power(b) - power(a))[0]
       if (best && (!w.bag.worn[slot] || power(best) > power(w.bag.worn[slot]!))) w.equip(best.id)
     }

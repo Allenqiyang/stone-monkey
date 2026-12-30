@@ -92,15 +92,16 @@ function ItemPage({ item, wearing, world, children }: { item: Item; wearing: boo
   const def = themeDefs[item.theme]
   const count = world.sets[item.theme]
   const rival = wearing ? undefined : world.bag.worn[item.slot]
-  const mine = itemStats(item)
+  const { level } = world.hero
+  const mine = itemStats(item, level)
   // 与身上同部位的装备逐项比较
-  const other = new Map<StatId, number>(rival ? itemStats(rival) : [])
+  const other = new Map<StatId, number>(rival ? itemStats(rival, level) : [])
   const lost = [...other].filter(([stat]) => !mine.some(([s]) => s === stat))
 
   return (
     <article className="item" style={gradeStyle(item.rarity)}>
       <h3>{itemName(item)}{item.plus > 0 && ` +${item.plus}`}</h3>
-      <p className="item-kind">{rarityNames[item.rarity]}　{slotNames[item.slot]}　{item.level} 级{wearing && '　佩戴中'}</p>
+      <p className="item-kind">{rarityNames[item.rarity]}　{slotNames[item.slot]}{wearing && '　佩戴中'}</p>
       <ul>
         {mine.map(([stat, value], i) => {
           const gap = value - (other.get(stat) ?? 0)

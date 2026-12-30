@@ -120,9 +120,9 @@ export interface Item {
   slot: Slot
   theme: Theme
   rarity: Rarity
-  level: number
   /** 锻打次数。每次提升主属性，每满三次副属性也跟着涨一截 */
   plus: number
+  /** 主、副属性都存 1 级时的数，用的时候再按人物等级放大。装备自己没有等级，免得早拿到的好装备越放越没用 */
   main: number
   extra: [StatId, number][]
   /** 上了锁的不会被熔掉 */
@@ -156,34 +156,35 @@ const rarityPower = [1, 1.25, 1.6, 2.05]
 
 const caps: Partial<Stats> = { crit: 0.6, guard: 0.45, speed: 0.25, haste: 0.4, leech: 0.05 }
 
-export const mainValue = (item: Item) => item.main * (1 + item.plus * 0.12)
+/** 装备的数值跟着人物等级涨，每级多 7% */
+export const levelPower = (level: number) => 1 + (level - 1) * 0.07
+
+export const mainValue = (item: Item, level: number) => item.main * levelPower(level) * (1 + item.plus * 0.12)
 /** 锻打次数对副属性的加成：每满几次，涨多少 */
 export const EXTRA_EVERY = 3
 export const EXTRA_STEP = 0.1
 export const extraBoost = (plus: number) => 1 + Math.floor(plus / EXTRA_EVERY) * EXTRA_STEP
 
-export function itemStats(item: Item): [StatId, number][] {
-  const boost = extraBoost(item.plus)
-  return [[mainStat[item.slot][0], mainValue(item)], ...item.extra.map(([stat, value]): [StatId, number] => [stat, value * boost])]
+/** 装备在 level 级的人物身上有多少属性 */
+export function itemStats(item: Item, level: number): [StatId, number][] {
+  const boost = extraBoost(item.plus) * levelPower(level)
+  return [[mainStat[item.slot][0], mainValue(item, level)], ...item.extra.map(([stat, value]): [StatId, number] => [stat, value * boost])]
 }
 
-/** 数值随等级和品质成长 */
-const growthOf = (level: number, rarity: Rarity) => (1 + (level - 1) * 0.07) * rarityPower[rarity]
-
 /** 抽一条副属性，避开已经有的 */
-function rollExtra(level: number, rarity: Rarity, taken: StatId[], roll: () => number): [StatId, number] {
+function rollExtra(rarity: Rarity, taken: StatId[], roll: () => number): [StatId, number] {
   const pool = (Object.keys(extras) as StatId[]).filter((s) => !taken.includes(s))
   const stat = pool[Math.min(pool.length - 1, Math.floor(roll() * pool.length))]
-  return [stat, extras[stat] * growthOf(level, rarity) * (0.8 + roll() * 0.4)]
+  return [stat, extras[stat] * rarityPower[rarity] * (0.8 + roll() * 0.4)]
 }
 
 /** 生成一件装备。roll 返回 0 到 1 的随机数，便于测试复现 */
-export function forge(id: number, theme: Theme, rarity: Rarity, level: number, roll: () => number, slot?: Slot): Item {
+export function forge(id: number, theme: Theme, rarity: Rarity, roll: () => number, slot?: Slot): Item {
   const at = slot ?? slots[Math.min(slots.length - 1, Math.floor(roll() * slots.length))]
   const [mainId, base] = mainStat[at]
   const extra: [StatId, number][] = []
-  for (let i = 0; i < rarity; i++) extra.push(rollExtra(level, rarity, [mainId, ...extra.map(([s]) => s)], roll))
-  return { id, slot: at, theme, rarity, level, plus: 0, main: base * growthOf(level, rarity) * (0.9 + roll() * 0.2), extra }
+  for (let i = 0; i < rarity; i++) extra.push(rollExtra(rarity, [mainId, ...extra.map(([s]) => s)], roll))
+  return { id, slot: at, theme, rarity, plus: 0, main: base * rarityPower[rarity] * (0.9 + roll() * 0.2), extra }
 }
 
 /** 掉落规则。各种敌人掉什么写在 enemyDefs 里 */
@@ -226,17 +227,16 @@ export const canAscend = (item: Item) => item.rarity < 3 && item.plus >= plusCap
 /** 淬炼：重抽第 index 条副属性，得到的结果由玩家决定换不换 */
 export function refineRoll(item: Item, index: number, roll: () => number): [StatId, number] {
   const taken = [mainStat[item.slot][0], ...item.extra.filter((_, i) => i !== index).map(([s]) => s)]
-  return rollExtra(item.level, item.rarity, taken, roll)
+  return rollExtra(item.rarity, taken, roll)
 }
 
-/** 升品：各项数值按新品质重算，补一条副属性；旧装备还会顺带提到当前等级 */
-export function ascended(item: Item, heroLevel: number, roll: () => number): Item {
+/** 升品：各项数值按新品质重算，补一条副属性 */
+export function ascended(item: Item, roll: () => number): Item {
   const rarity = Math.min(3, item.rarity + 1) as Rarity
-  const level = Math.max(item.level, heroLevel)
-  const ratio = growthOf(level, rarity) / growthOf(item.level, item.rarity)
+  const ratio = rarityPower[rarity] / rarityPower[item.rarity]
   const extra = item.extra.map(([stat, value]): [StatId, number] => [stat, value * ratio])
-  extra.push(rollExtra(level, rarity, [mainStat[item.slot][0], ...extra.map(([s]) => s)], roll))
-  return { ...item, rarity, level, main: item.main * ratio, extra }
+  extra.push(rollExtra(rarity, [mainStat[item.slot][0], ...extra.map(([s]) => s)], roll))
+  return { ...item, rarity, main: item.main * ratio, extra }
 }
 
 export const noStats = (): Stats => ({
@@ -251,12 +251,12 @@ export function setCounts(worn: Bag['worn']): SetCounts {
   return out
 }
 
-/** 汇总身上装备的属性，并计入两件套里的固定加成 */
-export function totalStats(worn: Bag['worn']): Stats {
+/** 汇总 level 级的人物身上装备的属性，并计入两件套里的固定加成 */
+export function totalStats(worn: Bag['worn'], level: number): Stats {
   const out = noStats()
   for (const item of Object.values(worn)) {
     if (!item) continue
-    for (const [stat, value] of itemStats(item)) out[stat] += value
+    for (const [stat, value] of itemStats(item, level)) out[stat] += value
   }
   const sets = setCounts(worn)
   if (sets.brute >= 2) out.guard += S.brute.guard
@@ -274,11 +274,13 @@ const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.is
 /** 校验存档里的装备，损坏或看不懂的直接丢弃 */
 export function readItem(raw: unknown): Item | null {
   if (typeof raw !== 'object' || raw === null) return null
-  const r = raw as Record<string, unknown>
+  const { level, ...r } = raw as Record<string, unknown>
   if (!slots.includes(r.slot as Slot) || !themes.includes(r.theme as Theme)) return null
-  if (![0, 1, 2, 3].includes(r.rarity as number) || ![r.id, r.level, r.plus, r.main].every(isNumber) || !Array.isArray(r.extra)) return null
-  const extra = r.extra.filter((e): e is [StatId, number] => Array.isArray(e) && e[0] in statNames && isNumber(e[1]))
-  return { ...(r as unknown as Item), plus: Math.max(0, Math.min(plusCaps[3], r.plus as number)), extra, ...(r.locked !== undefined && { locked: r.locked === true }) }
+  if (![0, 1, 2, 3].includes(r.rarity as number) || ![r.id, r.plus, r.main].every(isNumber) || !Array.isArray(r.extra)) return null
+  // 早先的装备带着掉落时的等级，数值也按那个等级存。折回 1 级，等级不再留着，下次读档就不会再折一遍
+  const grown = isNumber(level) ? levelPower(Math.max(1, level)) : 1
+  const extra = r.extra.filter((e): e is [StatId, number] => Array.isArray(e) && e[0] in statNames && isNumber(e[1])).map(([stat, value]): [StatId, number] => [stat, value / grown])
+  return { ...(r as unknown as Item), main: (r.main as number) / grown, plus: Math.max(0, Math.min(plusCaps[3], r.plus as number)), extra, ...(r.locked !== undefined && { locked: r.locked === true }) }
 }
 
 export function readBag(raw: unknown): Bag {

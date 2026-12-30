@@ -255,7 +255,7 @@ describe('一趟无底洞', () => {
   it('打到一半溜走也只剩一半；捡到的装备一直都在', () => {
     const { w } = dive()
     w.dive!.haul = 40
-    w.loot.push({ id: 1, item: forge(1, 'jar', 1, 3, () => 0.5), x: w.player.x, y: -20, vx: 0, vy: 0, age: 40 })
+    w.loot.push({ id: 1, item: forge(1, 'jar', 1, () => 0.5), x: w.player.x, y: -20, vx: 0, vy: 0, age: 40 })
     run(w, 30)
     expect(w.bag.items).toHaveLength(1)
     expect(w.takeHome).toBe(20)
@@ -269,8 +269,8 @@ describe('一趟无底洞', () => {
 
   it('行囊满了，熔出来的灵砂也算此行所得', () => {
     const { w } = dive()
-    w.useBag({ ...newBag(), items: Array.from({ length: BAG_SIZE }, (_, i) => forge(i + 1, 'jar', 0, 1, () => 0.5)), nextId: 99 })
-    w.loot.push({ id: 90, item: forge(90, 'jar', 2, 3, () => 0.5), x: w.player.x, y: -20, vx: 0, vy: 0, age: 40 })
+    w.useBag({ ...newBag(), items: Array.from({ length: BAG_SIZE }, (_, i) => forge(i + 1, 'jar', 0, () => 0.5)), nextId: 99 })
+    w.loot.push({ id: 90, item: forge(90, 'jar', 2, () => 0.5), x: w.player.x, y: -20, vx: 0, vy: 0, age: 40 })
     run(w, 30)
     expect(w.bag.sand).toBe(0)
     expect(w.dive!.haul).toBeGreaterThan(0)
