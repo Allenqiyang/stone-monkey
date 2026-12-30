@@ -29,8 +29,8 @@ export const defaultTuning = {
     comboWindow: 100, // 多久没打中就断连击
   },
   skill: {
-    mpRegen: 0.12,
-    mpOnHit: 2.5,
+    mpRegen: 0, // 闯关时每帧自己回多少灵力。默认不回，靠捡玉露；主页和练武场另算
+    mpOnHit: 0, // 普攻每打中一下回多少灵力
     furyOnHit: 4,
     boundBonus: 1.5, // 对被定身目标的伤害倍率
     costScale: 1,

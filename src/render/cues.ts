@@ -84,6 +84,17 @@ export function playCue(s: Stagehands, e: GameEvent) {
       sfx.slam()
       fx.shock(e.x, true, e.y)
       break
+    case 'crater':
+      sfx.slam()
+      fx.crater(e.x, e.y)
+      break
+    case 'cleave':
+      sfx.pillar()
+      fx.cleave(e.x, e.y, e.dir)
+      break
+    case 'fumble':
+      hud.say('蓄力被打断，灵力退回来了', '#ffd0b0')
+      break
     case 'enemyLand':
       sfx.land(e.speed)
       fx.dust(e.x, e.y, 8, 3)
@@ -91,6 +102,7 @@ export function playCue(s: Stagehands, e: GameEvent) {
     case 'cast':
       sfx.cast(e.skill)
       if (e.skill === 'pillar') fx.burst(e.x, e.y - 90, 0xffc04d, 1.3)
+      if (e.skill === 'chase') fx.puff(e.x, e.y)
       break
     case 'cloneSpawn':
       sfx.pop()
@@ -219,6 +231,16 @@ export function playCue(s: Stagehands, e: GameEvent) {
     case 'sectionClear':
       sfx.levelUp()
       hud.say('此路已清，继续前进')
+      break
+    case 'dew':
+      sfx.dew()
+      fx.dew(e.x, e.y, e.amount)
+      break
+    case 'feat':
+      sfx.insight(false)
+      fx.levelUp(world.player.x, world.player.y)
+      hud.proclaim(`${e.why}，得 ${e.points} 点技能点`)
+      s.hooks.heroChanged()
       break
     case 'heal':
       sfx.heal()

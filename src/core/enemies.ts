@@ -148,6 +148,8 @@ export interface Enemy {
   hitstop: number
   juggle: number
   bounced: boolean
+  /** 正被赶月的最后一棍往下砸 */
+  plunge: boolean
   hp: number
   /** 体力上限，受关卡强度影响 */
   maxHp: number
@@ -248,7 +250,7 @@ export function spawnEnemy(id: number, s: Spawn, tough = 1): Enemy {
   const hp = Math.round(def.hp * tough * (leader ? ELITE_HP : 1))
   return {
     id, kind: s.kind, home: s.x, x: s.x, y: s.y ?? -(def.hover ?? 0), vx: 0, vy: 0, walk: 0, facing: -1, grounded: !def.hover,
-    state: 'idle', stun: 0, hitstop: 0, juggle: 0, bounced: false,
+    state: 'idle', stun: 0, hitstop: 0, juggle: 0, bounced: false, plunge: false,
     hp, maxHp: hp, dying: false, deadTimer: 0, bound: 0, storedX: 0, storedY: 0,
     alert: false, act: null, actFrame: 0, windup: 0, cooldown: 0, count: 0, struck: false, trampled: [],
     aimX: s.x, turning: 0, poise: def.poise, calm: 0, dizzy: 0, safe: 0,

@@ -2,8 +2,9 @@ import { stepDive } from './dive'
 import type { Spawn } from './enemies'
 import { addEnemy } from './foes'
 import { clamp } from './geometry'
-import { gainSand } from './rewards'
-import { gradeRun } from './stage'
+import { conquer } from './feats'
+import { dropDew, dropPeach, gainSand } from './rewards'
+import { gradeRun, journey, type LevelId } from './stage'
 import { EDGE, RESPAWN_FRAMES } from './state'
 import type { World } from './world'
 
@@ -27,8 +28,10 @@ export function stepRun(w: World) {
     if (--run.timer > 0) return
     run.phase = 'won'
     // 评价越高，灵砂越多
-    run.reward = w.stage.reward?.[gradeRun(run, w.stage.par)] ?? 0
+    const grade = gradeRun(run, w.stage.par)
+    run.reward = w.stage.reward?.[grade] ?? 0
     gainSand(w, run.reward, p.x, p.y - 60)
+    if ((journey as readonly string[]).includes(w.stage.id)) conquer(w, w.stage.id as LevelId, grade)
     w.emit({ type: 'won' })
     return
   }
@@ -62,7 +65,9 @@ export function stepRun(w: World) {
   run.phase = 'travel'
   run.tally = {}
   run.paid = {}
-  w.peaches.push({ id: w.nextId++, x: clamp(p.x + p.facing * 90, section.left + EDGE, section.right - EDGE), y: -150, vy: -3, age: 0 })
+  const near = (gap: number) => clamp(p.x + p.facing * gap, section.left + EDGE, section.right - EDGE)
+  dropPeach(w, near(90))
+  dropDew(w, near(150), -150)
 }
 
 export function spawnWave(w: World, wave: Spawn[], boss: boolean) {

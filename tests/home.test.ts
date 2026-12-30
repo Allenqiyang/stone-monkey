@@ -3,11 +3,10 @@ import { enemyDefs } from '../src/core/enemies'
 import {
   ascendCost, canAscend, enhanceCost, extraBoost, forge, itemStats, mainStat, newBag, plusCap, plusCaps, readBag, refineCost, sandValue, slots, type Item, type Rarity,
 } from '../src/core/gear'
-import { skillIds, upgradeBlock } from '../src/core/skills'
 import { cloudTerrace, gradeRun, home, STATION_REACH, stages, lanternMural, sunkenFerry, type Grade, type StageDef } from '../src/core/stage'
 import { defaultTuning } from '../src/core/tuning'
 import { World, type GameEvent } from '../src/core/world'
-import { careful, frame, masher, skilled, type Bot } from './bots'
+import { careful, frame, masher, skilled, stroll, train, type Bot } from './bots'
 
 const make = (id: number, rarity: Rarity, slot: Item['slot'] = 'weapon', level = 5) => forge(id, 'heron', rarity, level, () => 0.5, slot)
 
@@ -152,8 +151,8 @@ describe('熔炼与上锁', () => {
 function play(w: World, bot: Bot, limit = 60 * 900) {
   const events: GameEvent[] = []
   for (let t = 0; t < limit && w.run!.phase !== 'won'; t++) {
-    w.step(w.enemies.some((e) => e.state !== 'dead') ? bot(w, t) : frame(t % 90 === 0 ? ['jump'] : [], ['right', 'jump']))
-    for (const id of skillIds) if (!upgradeBlock(w.hero, id)) w.upgradeSkill(id)
+    w.step(w.enemies.some((e) => e.state !== 'dead') ? bot(w, t) : stroll(w, t))
+    train(w)
     events.push(...w.events.filter((e) => e.type === 'sand'))
   }
   return events

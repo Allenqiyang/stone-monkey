@@ -5,20 +5,45 @@ import { LEAP_FRAMES } from '../src/core/copying'
 import type { Enemy } from '../src/core/enemies'
 import { fallenMate, mateOf } from '../src/core/guards'
 import { forge, newBag, slots, type Rarity } from '../src/core/gear'
+import { innerBlock, innerIds } from '../src/core/inner'
 import type { Button, InputFrame } from '../src/core/input'
 import { inkAt, SPLASH_REACH } from '../src/core/puddles'
 import { skillIds, upgradeBlock } from '../src/core/skills'
+import { canChase } from '../src/core/stunts'
 import { isBrewing, isFlat, World } from '../src/core/world'
 import { DOT_HEIGHT, isRinged, PASS_WARN, WYRM_SPEED } from '../src/core/wyrm'
 
 export const frame = (pressed: Button[] = [], held: Button[] = pressed): InputFrame => ({ pressed, held: new Set(held) })
 export type Bot = (w: World, t: number) => InputFrame
 
+/** 花技能点：本事和内功轮着来，先补重数最低的。钱不够就攒着，不跳过去买便宜的 */
+export function train(w: World) {
+  for (;;) {
+    const { ranks, inner } = w.hero
+    const wanted = [
+      ...skillIds.map((id) => ({ rank: ranks[id], block: upgradeBlock(w.hero, id), learn: () => w.upgradeSkill(id) })),
+      ...innerIds.map((id) => ({ rank: inner[id], block: innerBlock(w.hero, id), learn: () => w.upgradeInner(id) })),
+    ].filter((n) => n.block !== 'max' && n.block !== 'level')
+    const next = wanted.sort((a, b) => a.rank - b.rank)[0]
+    if (!next || next.block) return
+    next.learn()
+  }
+}
+
+/** 没有妖怪的时候：缺血缺灵力就去捡地上的，捡完继续往前走 */
+export const stroll: Bot = (w, t) => {
+  const p = w.player
+  const need = [...(p.hp < w.maxHp ? w.peaches : []), ...(w.hero.mp < w.maxMp ? w.dews : [])]
+  const near = need.filter((n) => n.x > w.minX && n.x < w.maxX).sort((a, b) => Math.abs(a.x - p.x) - Math.abs(b.x - p.x))[0]
+  if (near && Math.abs(near.x - p.x) < 1200) return Math.abs(near.x - p.x) < 12 ? frame() : frame([], [near.x > p.x ? 'right' : 'left'])
+  return frame(t % 90 === 0 ? ['jump'] : [], ['right', 'jump'])
+}
+
 /** 练到第 level 级、技能点花完、一身同品质装备的老手。plus 是锻过几次 */
 export function veteran(level: number, rarity: Rarity = 1, plus = 3) {
   const w = new World(undefined, undefined, [])
   Object.assign(w.hero, { level, points: level - 1 })
-  while (skillIds.some((id) => !upgradeBlock(w.hero, id))) for (const id of skillIds) w.upgradeSkill(id)
+  train(w)
   const bag = newBag()
   slots.forEach((slot, i) => (bag.worn[slot] = { ...forge(i + 1, 'heron', rarity, level, () => 0.5, slot), plus }))
   w.useBag(bag)
@@ -219,7 +244,10 @@ export const skilled =
   (w, t) => {
     const input = base(w, t)
     const e = nearest(w)
+    // 灵力见底，身边又暂时没有妖怪，就顺手去捡玉露
+    const dew = w.hero.mp < 40 && input.pressed.every((b) => b === 'attack') ? w.dews.find((n) => Math.abs(n.x - w.player.x) < 260) : undefined
+    if (dew && w.player.grounded && !w.player.move && (!e || Math.abs(e.x - w.player.x) > 120)) return frame([], [dew.x > w.player.x ? 'right' : 'left'])
     if (!e || input.pressed.some((b) => b !== 'attack') || Math.abs(e.x - w.player.x) > 130 || isShut(e) || t % 11) return input
-    const ready = [...skillIds].reverse().find((id) => id !== 'cloud' && w.castBlock(id) === null)
+    const ready = [...skillIds].reverse().find((id) => id !== 'cloud' && w.castBlock(id) === null && (id !== 'chase' || canChase(w)))
     return ready ? frame([ready], [...input.held]) : input
   }

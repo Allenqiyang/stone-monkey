@@ -211,6 +211,7 @@ export function DiveResult({ world, store, newRecord, onAgain, onHome }: DiveRes
           {!dive.safe && <div><dt>倒在</dt><dd>第 {dive.floor.depth} 层，{omenDefs[dive.floor.omen].name}{dive.floor.affix && `「${affixDefs[dive.floor.affix].glyph}」`}</dd></div>}
           <div><dt>用时</dt><dd>{Math.floor(seconds / 60)} 分 {String(seconds % 60).padStart(2, '0')} 秒</dd></div>
           <div><dt>收服妖怪</dt><dd>{run.kills}<small>最高 {run.maxCombo} 连击</small></dd></div>
+          {run.insight > 0 && <div><dt>立功</dt><dd className="sand">技能点 +{run.insight}</dd></div>}
           <div><dt>带回灵砂</dt><dd className="sand">{dive.kept}{!dive.safe && dive.haul > 0 && <small>攒了 {dive.haul}，撒掉{share(LOSS)}</small>}</dd></div>
         </dl>
         <BoonChips boons={dive.boons} />

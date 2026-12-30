@@ -1,6 +1,7 @@
 import Phaser from 'phaser'
 import { anchorAt } from '../core/ai'
 import type { Item } from '../core/gear'
+import type { Treat } from '../core/state'
 import { PILLAR_FALL, type World } from '../core/world'
 import { gearKey, makePart } from './art'
 import { clamp01, lerp, type G } from './draw'
@@ -34,6 +35,7 @@ export class Floaters {
   private roots: { image: Img; age: number }[] = []
   private waves: Img[] = []
   private peaches: Img[] = []
+  private dews: Img[] = []
   private loot: { beam: Img; icon: Img }[] = []
   /** 抛出去的铁锚 */
   private anchors: Img[] = []
@@ -69,7 +71,8 @@ export class Floaters {
     this.drawAnchors(now)
     this.drawShots(now)
     this.drawWaves(now)
-    this.drawPeaches(now)
+    this.drawTreats(now, 'peach', this.peaches, this.world.peaches)
+    this.drawTreats(now, 'dew', this.dews, this.world.dews)
     this.drawLoot(now)
     this.drawRoots(now)
     this.drawPillars(now)
@@ -143,14 +146,14 @@ export class Floaters {
     })
   }
 
-  private drawPeaches({ time }: Frame) {
-    const list = this.world.peaches
-    while (this.peaches.length < list.length) {
-      const image = makePart(this.scene, 'peach')
-      this.peaches.push(image)
+  /** 仙桃和玉露 */
+  private drawTreats({ time }: Frame, key: 'peach' | 'dew', images: Img[], list: Treat[]) {
+    while (images.length < list.length) {
+      const image = makePart(this.scene, key)
+      images.push(image)
       this.air.add(image)
     }
-    this.peaches.forEach((image, i) => {
+    images.forEach((image, i) => {
       const n = list[i]
       image.setVisible(!!n)
       if (n) image.setPosition(n.x, n.y - 22 + Math.sin(time * 0.08) * 4).setScale((1 / 5) * (1.3 + Math.sin(time * 0.1) * 0.06))

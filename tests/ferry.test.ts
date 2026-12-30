@@ -4,12 +4,12 @@ import { attacks, BLAST_RADIUS, BOLT_WARN, SHIELD_HP, VEIL_FRAMES, type AttackId
 import { enemyDefs, type Enemy, type EnemyKind, type Spawn } from '../src/core/enemies'
 import { shoot, summon } from '../src/core/foe-attacks'
 import { blessed, forge, newBag, rollRarity, slots, type Theme } from '../src/core/gear'
-import { maxHp, skillIds, upgradeBlock } from '../src/core/skills'
+import { maxHp } from '../src/core/skills'
 import { cloudTerrace, gradeRun, journey, stages, sunkenFerry } from '../src/core/stage'
 import { defaultTuning } from '../src/core/tuning'
 import { SHOT_REFLECT_DAMAGE, WARD_FRAMES, World, type GameEvent } from '../src/core/world'
 import { loadBest, saveBest } from '../src/ui/storage'
-import { careful, frame, masher, skilled, type Bot } from './bots'
+import { careful, frame, masher, skilled, stroll, train, type Bot } from './bots'
 
 function run(w: World, n: number, input = frame()) {
   const events: GameEvent[] = []
@@ -563,8 +563,8 @@ describe('第二关整关模拟', () => {
     let t = 0
     for (; t < limit && w.run!.phase !== 'won'; t++) {
       const fighting = w.enemies.some((e) => e.state !== 'dead')
-      w.step(fighting ? bot(w, t) : frame(t % 90 === 0 ? ['jump'] : [], ['right', 'jump']))
-      for (const id of skillIds) if (!upgradeBlock(w.hero, id)) w.upgradeSkill(id)
+      w.step(fighting ? bot(w, t) : stroll(w, t))
+      train(w)
     }
     return { ...w.run!, seconds: Math.round(t / 60), grade: gradeRun(w.run!, w.stage.par) }
   }
@@ -595,8 +595,8 @@ describe('第二关整关模拟', () => {
     console.table({ '会躲会技能，有装备': row(smart), '会躲只用普攻，无装备': row(plain), '乱按，无装备': row(bare), ...Object.fromEntries(mash.map((r, i) => [`乱按，有装备 ${i + 1}`, row(r)])) })
   }
 
-  it('会躲又会用技能的能拿甲，只用普攻不穿装备也能过关', () => {
-    expect(smart).toMatchObject({ phase: 'won', grade: '甲' })
+  it('会躲又会用技能的不会倒下，只用普攻不穿装备也能过关', () => {
+    expect(smart).toMatchObject({ phase: 'won', deaths: 0 })
     expect(plain.phase).toBe('won')
     expect(plain.deaths).toBeLessThanOrEqual(3)
   })

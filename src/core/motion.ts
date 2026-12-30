@@ -8,6 +8,7 @@ import { INK_WALK, mired, pound, SLAM_REACH, SWAT_REACH } from './puddles'
 import { stomp } from './shapeshift'
 import { perkPower, skills } from './skills'
 import { GROUND_Y, hurtbox, untouchable } from './state'
+import { moveChase } from './stunts'
 import { jumpPhysics } from './tuning'
 import type { World } from './world'
 
@@ -51,6 +52,10 @@ export function applyMovement(w: World, input: InputFrame, dir: number) {
   }
   const { move, jump } = w.tuning
   const def = p.move ? w.moves[p.move] : null
+  if (p.move === 'chase' && p.moveFrame <= def!.startup + def!.active && !p.grounded) {
+    moveChase(w)
+    return
+  }
   const dashing = p.move === 'cloud' && p.moveFrame <= def!.startup + def!.active
   const whirling = p.move === 'whirl' && p.moveFrame <= def!.startup + def!.active
 

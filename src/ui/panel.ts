@@ -2,6 +2,8 @@ import type { FolderApi } from '@tweakpane/core'
 import { Pane } from 'tweakpane'
 import type { MoveId } from '../core/moves'
 import type { World } from '../core/world'
+import { credit } from '../core/feats'
+import { innerIds, MAX_INNER } from '../core/inner'
 import { MAX_RANK, newHero, skillIds } from '../core/skills'
 import type { ViewOptions } from '../render/scene'
 import { resetFeel, saveFeel, saveHero, type Feel } from './storage'
@@ -29,13 +31,17 @@ export function createPanel(container: HTMLElement, world: World, view: ViewOpti
   practice.addBinding(world, 'aggro', { label: '小怪会还击' })
   practice.addBinding(world, 'immortal', { label: '不掉体力' })
   practice.addBinding(world, 'freeCast', { label: '技能无消耗' })
-  practice.addButton({ title: '技能全满' }).on('click', () => {
+  practice.addButton({ title: '本事内功全满' }).on('click', () => {
     for (const id of skillIds) world.hero.ranks[id] = MAX_RANK
+    for (const id of innerIds) world.hero.inner[id] = MAX_INNER
     saveHero(world.hero)
     onHeroChange()
   })
   practice.addButton({ title: '重置等级和技能' }).on('click', () => {
     world.hero = newHero()
+    // 战绩还在，换来的技能点照给
+    credit(world)
+    world.player.hp = Math.min(world.player.hp, world.maxHp)
     saveHero(world.hero)
     onHeroChange()
   })

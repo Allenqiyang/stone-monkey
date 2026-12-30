@@ -34,7 +34,7 @@ const base: Pose = {
   spin: 0, turn: 0, free: 0, handX: 24, handY: -50,
 }
 
-const pose = (p: Partial<Pose>): Pose => ({ ...base, ...p })
+export const pose = (p: Partial<Pose>): Pose => ({ ...base, ...p })
 
 export function mix(a: Pose, b: Pose, t: number): Pose {
   const out = {} as Pose
@@ -173,6 +173,34 @@ const keys: Record<HeroMove, Key[]> = {
     [0.7, pose({ hipX: -4, hipY: -18, lean: 0.68, staffX: 4, staffY: -20, staffA: 2.4, footFx: 22, footBx: -20 })],
     [1.8, pose({ hipX: 6, hipY: -48, lean: -0.22, staffX: 20, staffY: -92, staffA: -1.35, staffLen: 108, footFx: 14, footFy: -12, footBx: -8, footBy: -2 })],
     [2.3, pose({ hipX: 5, hipY: -42, lean: -0.2, staffX: 18, staffY: -88, staffA: -1.5, footFx: 14, footFy: -4, footBx: -10 })],
+    [3, base, easeInOut],
+  ],
+  chase: [
+    // 五棍左右开弓，最后抡圆了往下砸。命中会定格在前一帧，所以每一棍都比判定早一帧到位
+    [0.86, pose({ hipY: -38, lean: 0.2, staffX: -6, staffY: -62, staffA: -2.9, ...tucked })],
+    [1, pose({ hipX: 4, hipY: -36, lean: 0.5, staffX: 42, staffY: -46, staffA: 0.24, footFx: 8, footFy: -14, footBx: -22, footBy: -12 })],
+    [1.08, pose({ hipY: -36, lean: 0.36, staffX: 8, staffY: -28, staffA: 2.2, ...tucked })],
+    [1.15, pose({ hipX: 2, hipY: -40, lean: 0.02, staffX: 38, staffY: -68, staffA: -0.72, footFx: 14, footFy: -20, footBx: -18, footBy: -10 })],
+    [1.23, pose({ hipY: -36, lean: 0.24, staffX: 4, staffY: -58, staffA: -3, ...tucked })],
+    [1.3, pose({ hipX: 6, hipY: -34, lean: 0.6, staffX: 52, staffY: -50, staffA: 0.02, staffLen: 108, footFx: 10, footFy: -12, footBx: -26, footBy: -10 })],
+    [1.38, pose({ hipY: -36, lean: 0.36, staffX: 8, staffY: -28, staffA: 2.4, ...tucked })],
+    [1.45, pose({ hipX: 2, hipY: -40, lean: 0, staffX: 36, staffY: -70, staffA: -0.8, footFx: 14, footFy: -20, footBx: -18, footBy: -10 })],
+    [1.53, pose({ hipY: -36, lean: 0.24, staffX: 2, staffY: -62, staffA: -2.9, ...tucked })],
+    [1.6, pose({ hipX: 6, hipY: -34, lean: 0.6, staffX: 46, staffY: -44, staffA: 0.3, footFx: 10, footFy: -12, footBx: -26, footBy: -10 })],
+    [1.79, pose({ hipX: -4, hipY: -44, lean: -0.42, staffX: -8, staffY: -116, staffA: -2.4, staffLen: 132, footFx: 16, footFy: -30, footBx: -12, footBy: -20 })],
+    [1.875, pose({ hipX: 8, hipY: -34, lean: 0.95, staffX: 46, staffY: -14, staffA: 1.05, staffLen: 146, footFx: 4, footFy: -10, footBx: -26, footBy: -22 }), linear],
+    [2.45, pose({ hipX: 8, hipY: -34, lean: 0.9, staffX: 44, staffY: -14, staffA: 1.12, staffLen: 140, footFx: 4, footFy: -10, footBx: -26, footBy: -22 })],
+    [3, pose({ ...tucked }), easeInOut],
+  ],
+  cleave: [
+    // 沉腰把棍子抡到身后，再一寸寸举过头顶绷住；棍子越举越长
+    [0.2, pose({ hipX: -4, hipY: -20, lean: 0.42, staffX: -10, staffY: -32, staffA: 2.7, footFx: 20, footBx: -20 })],
+    [0.45, pose({ hipX: -4, hipY: -34, lean: -0.24, staffX: -4, staffY: -106, staffA: -1.9, staffLen: 116, footFx: 20, footBx: -20 })],
+    [0.86, pose({ hipX: -8, hipY: -30, lean: -0.42, staffX: -12, staffY: -108, staffA: -2.3, staffLen: 156, footFx: 24, footBx: -22 })],
+    // 命中会定格在前一帧，所以蓄力的最后一帧棍子就得砸到地上
+    [0.94, pose({ hipX: 4, hipY: -36, lean: 0.2, staffX: 34, staffY: -104, staffA: -1, staffLen: 190, footFx: 34, footFy: -8, footBx: -24 }), linear],
+    [1, pose({ hipX: 16, hipY: -17, lean: 0.96, staffX: 92, staffY: -14, staffA: 0.12, staffLen: 212, footFx: 42, footBx: -28 }), linear],
+    [2.6, pose({ hipX: 15, hipY: -17, lean: 0.9, staffX: 90, staffY: -13, staffA: 0.12, staffLen: 204, footFx: 42, footBx: -28 })],
     [3, base, easeInOut],
   ],
   whirl: [

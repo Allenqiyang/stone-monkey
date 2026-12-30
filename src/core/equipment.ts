@@ -5,6 +5,7 @@ export function refit(w: World) {
   w.stats = totalStats(w.bag.worn)
   w.sets = setCounts(w.bag.worn)
   w.player.hp = Math.min(w.player.hp, w.maxHp)
+  w.hero.mp = Math.min(w.hero.mp, w.maxMp)
 }
 
 export function equip(w: World, id: number): boolean {

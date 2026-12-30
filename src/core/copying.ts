@@ -38,7 +38,7 @@ export const copies: Record<CopyId, CopyDef> = {
 /** 玩家的每一招抄下来写成哪个字 */
 export const copyOf: Partial<Record<MoveId, CopyId>> = {
   light1: 'chain', light2: 'chain', light3: 'chain', light4: 'chain', air1: 'chain', air2: 'chain', air3: 'chain',
-  light5: 'smash', thrust: 'stab', slam: 'plunge', launcher: 'lift', whirl: 'spin', cloud: 'cloud',
+  chase: 'chain', light5: 'smash', cleave: 'smash', thrust: 'stab', slam: 'plunge', launcher: 'lift', whirl: 'spin', cloud: 'cloud',
 }
 /** 太难了，看一眼就傻 */
 const baffling: ReadonlySet<MoveId> = new Set(['clones', 'bind', 'pillar'])

@@ -383,7 +383,7 @@
 ## 数值和养成
 
 ```ts
-advice: 12, power: { hp: 2, damage: 1.8 }, fortune: 0.25,
+advice: 12, power: { hp: 2, damage: 2.07 }, fortune: 0.25, // 2026-12-30 起伤害从 1.8 加了 15%
 par: { hurt: [240, 580], frames: 60 * 480 },
 reward: { 甲: 100, 乙: 65, 丙: 45 },
 ```

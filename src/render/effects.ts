@@ -415,6 +415,16 @@ export class Effects {
     this.numbers.push({ x, y: y - 90, vx: 0, vy: -1.8, life: 54, text: `+${amount}`, size: 26, color: '#9dffb0' })
   }
 
+  /** 捡到玉露：水珠往身上聚，数字用灵力条的蓝 */
+  dew(x: number, y: number, amount: number) {
+    for (let i = 0; i < 14; i++) {
+      const [dx, dy] = [rand(-60, 60), rand(-70, 20)]
+      this.add({ tex: 'star_04', x: x + dx, y: y - 44 + dy, vx: -dx / 18, vy: -dy / 18, from: rand(20, 36), to: 6, life: 20, delay: i, tint: 0x8fdcff })
+    }
+    this.add({ tex: 'circle_02', x, y: y - 44, from: 30, to: 150, life: 16, tint: 0x6fc4ff, alpha: 0.6 })
+    this.numbers.push({ x, y: y - 90, vx: 0, vy: -1.8, life: 54, text: `+${amount}`, size: 26, color: '#8fdcff' })
+  }
+
   /** 钟浪与钟声：从钟口荡开的声纹 */
   bellRing(x: number, y: number, size: number, tint = 0x9fe8d0) {
     for (let i = 0; i < 3; i++) this.add({ tex: 'circle_02', x, y, from: 60, to: size * (0.6 + i * 0.25), life: 22, delay: i * 5, tint, alpha: 0.6 })
@@ -925,6 +935,43 @@ export class Effects {
     this.add({ tex: 'spark_01', x, y: y - 40, from: 60, to: 210 * k, life: 12, rot: rand(0, 6), tint: 0xffe9a0 })
     this.shatter(x, y - 40, 0, 10, [0xffe27a, 0xffc83d, 0xfff6d0], 8)
     if (power > 4) this.shake(5)
+  }
+
+  /** 赶月每出一棍，棍梢带起一弯月牙。step 是第几棍，左右换着来 */
+  moonArc(x: number, y: number, dir: number, step: number) {
+    this.add({ tex: `arc1_${1 + (step % 6)}`, x: x + dir * 46, y: y - 54, from: 150, to: 190, sx: dir, sy: step % 2 ? 0.8 : -0.8, life: 7, tint: 0xbfe6ff, alpha: 0.9 })
+    this.add({ tex: 'spark_01', x: x + dir * 74, y: y - 50, from: 30, to: 90, life: 7, rot: rand(0, 6), tint: 0xffffff, alpha: 0.7 })
+  }
+
+  /** 被砸到地上的坑 */
+  crater(x: number, y: number) {
+    this.shock(x, true, y)
+    this.add({ tex: 'light_03', x, y: y - 90, from: 260, to: 380, sx: 0.3, life: 10, alpha: 0.55, tint: 0x9fd8ff })
+  }
+
+  /** 撼岳蓄力：四周的光点往棍梢聚，k 是蓄了几成 */
+  gather(x: number, y: number, k: number) {
+    const a = rand(0, Math.PI * 2)
+    const r = rand(60, 110) * (1.15 - k * 0.4)
+    this.add({ tex: 'spark_01', x: x + Math.cos(a) * r, y: y + Math.sin(a) * r, vx: -Math.cos(a) * r * 0.075, vy: -Math.sin(a) * r * 0.075, from: 26, to: 8, life: 13, tint: pick([0xffd27a, 0xff9a3c]) })
+    this.add({ tex: 'light_03', x, y, from: 40 + k * 90, to: 30 + k * 60, life: 4, alpha: 0.3 + k * 0.4, tint: 0xffb347 })
+  }
+
+  /** 撼岳砸落：一线地裂往前窜，碎石和火光一起掀起来 */
+  cleave(x: number, y: number, dir: number) {
+    this.add({ tex: 'circle_02', x, y: y - 6, from: 60, to: 460, sy: 0.22, life: 20, tint: 0xffe2a8 })
+    this.add({ tex: 'spark_05', x, y: y - 26, from: 110, to: 340, life: 13, tint: 0xffa23a })
+    for (let i = 0; i < 9; i++) {
+      this.add({
+        tex: 'flame_04', x: x + dir * (i * 26 - 60), y: y - 10, vx: dir * rand(0.4, 2), vy: rand(-8, -3.4), drag: 0.94,
+        from: rand(50, 92), to: 16, life: Math.round(rand(14, 24)) + i, tint: pick([0xff8a3c, 0xffd27a]),
+      })
+    }
+    this.shatter(x, y - 10, dir * 2, 20, [0x8d8590, 0x5f5868, 0xffd27a], 12)
+    this.flash = 0.34
+    this.flashColor = 0xfff2d0
+    this.punch = 0.07
+    this.shake(14)
   }
 
   pillarHit(x: number, scale: number) {
