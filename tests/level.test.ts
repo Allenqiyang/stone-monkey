@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { kill } from '../src/core/combat'
 import { enemyDefs } from '../src/core/enemies'
 import { summon } from '../src/core/foe-attacks'
 import { forge } from '../src/core/gear'
-import { maxHp, skillIds, upgradeBlock } from '../src/core/skills'
+import { MAX_MP, maxHp, skillIds, upgradeBlock, xpToNext } from '../src/core/skills'
 import { cloudTerrace, gradeRun } from '../src/core/stage'
 import { cloneTuning, defaultTuning } from '../src/core/tuning'
 import { World, type GameEvent } from '../src/core/world'
@@ -88,6 +89,21 @@ describe('闯关流程', () => {
     const events = run(w, 60)
     expect(events.some((e) => e.type === 'heal' && e.amount === 10)).toBe(true)
     expect(w.player.hp).toBe(maxHp(1))
+  })
+
+  it('收服小怪不回体力，升级才回满', () => {
+    const { w } = startSection(0)
+    w.player.hp = 20
+    w.hero.xp = 0
+    const [first, second] = w.enemies
+    kill(w, first, 1)
+    expect(w.hero.level).toBe(1)
+    expect(w.player.hp).toBe(20)
+    w.hero.xp = xpToNext(1) - 1
+    kill(w, second, 1)
+    expect(w.hero.level).toBe(2)
+    expect(w.player.hp).toBe(maxHp(2))
+    expect(w.hero.mp).toBe(MAX_MP)
   })
 
   it('倒下后从当前段落重来，不用从头打', () => {

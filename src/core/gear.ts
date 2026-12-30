@@ -85,7 +85,7 @@ export const themeDefs: Record<Theme, ThemeDef> = {
     items: { weapon: '铁锚棍', crown: '船钉冠', armor: '锚链重甲', wrist: '缆绳护腕', boots: '压舱履', charm: '锈锚坠' },
   },
   lotus: {
-    name: '莲灯', two: `山桃和收服小怪回复的体力提高${tenths(S.lotus.mend)}`, four: `每隔${seconds(S.lotus.ward)}撑起一层灯罩，挡下一次伤害`,
+    name: '莲灯', two: `山桃和无底洞里回复的体力提高${tenths(S.lotus.mend)}`, four: `每隔${seconds(S.lotus.ward)}撑起一层灯罩，挡下一次伤害`,
     items: { weapon: '莲茎棍', crown: '并蒂冠', armor: '荷叶轻甲', wrist: '藕丝护腕', boots: '踏莲履', charm: '莲心坠' },
   },
   clam: {

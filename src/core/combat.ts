@@ -16,9 +16,8 @@ import { hurtbox, isDead, isFlat, RESPAWN_FRAMES, untouchable } from './state'
 import type { World } from './world'
 import { isRinged, spoil } from './wyrm'
 
-/** 洞里小怪多：经验减半，收服和升级时回复的体力也少 */
+/** 洞里小怪多，经验减半 */
 const DEEP_XP = 0.5
-const KILL_HEAL = 0.02
 /** 灼烧的总帧数和每跳间隔 */
 const BURN_FRAMES = 150
 /** 蓑衣鹭架不住的重招 */
@@ -267,8 +266,6 @@ export function kill(w: World, e: Enemy, dir: Facing) {
   if (flat) w.emit({ type: 'vanish', kind: e.kind, x: e.x, y: e.y })
   if (e.loot) refund(w, e)
   if (w.run) w.run.kills++
-  // 收服一只小怪回一点体力。无底洞里小怪多，每只回得少些
-  w.player.hp = Math.min(w.maxHp, w.player.hp + Math.round(w.maxHp * (w.dive ? KILL_HEAL : 0.07) * w.mending))
   if (w.sets.rat >= 2) w.hero.mp = Math.min(MAX_MP, w.hero.mp + setPower.rat.mp)
   gainXp(w, w.dive ? xp * DEEP_XP : xp)
   if (claim(w, e.kind)) {
