@@ -34,7 +34,7 @@ export interface Easel {
   /** 挡在角色前面的一层，factor 大于 1 才像离得近。只能占画面的上下边，不能遮住打斗 */
   near(factor: number): Shelf
   /** 事后再往某一层后面塞一样东西 */
-  slip(thing: Phaser.GameObjects.Container, behind: G, factor: number): void
+  slip(thing: Phaser.GameObjects.Container, behind: G | Phaser.GameObjects.Container, factor: number): void
 }
 
 export interface Frame {

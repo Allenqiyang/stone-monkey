@@ -6,11 +6,12 @@ import type { World } from '../core/world'
 import { gearKey, makePart, PART_SCALE } from './art'
 import type { Effects } from './effects'
 import { clamp01, easeOut, lerp, type G } from './draw'
+import { Curtain, HomeLife } from './home-life'
 import { FONT } from './hud'
 import { Plates } from './plates'
 
 /** 每处地方的名牌挂多高 */
-const plateY: Partial<Record<StationId, number>> = { cave: -196, chest: -200, stone: -232, forge: -234, bell: -238, pond: -118, easel: -232, gate: -238 }
+const plateY: Partial<Record<StationId, number>> = { cave: -196, chest: -266, stone: -262, forge: -240, bell: -284, pond: -128, easel: -232, gate: -304 }
 const WENG_X = 1228
 const ANVIL_X = 1312
 /** 瓮爷一轮锤打的帧数，以及锤头落下的那一帧 */
@@ -18,7 +19,6 @@ const SWING = 104
 const STRIKE = 62
 const PETALS = 26
 /** 画案和站在案后的秃笔翁。求一幅字：先写多久、举起来多久、一共多久收走 */
-const EASEL_X = 2090
 const SAGE_X = 2140
 const SAGE_SIZE = 0.66
 const WRITING = 54
@@ -27,13 +27,22 @@ const SHOWN = 300
 /** 斗方上写什么 */
 const scrawls = ['见好就收', '墨还没干', '今日宜打妖', '此猴最俊', '再来一趟', '龙眼是意外', '少挨几下', '灵砂管够', '写歪了别看', '笔秃心不秃', '借灯一用', '下回还点歪']
 
-type Prop = [key: string, x: number, scale: number, tint?: number, flip?: boolean]
+type Prop = [key: string, x: number, scale: number, flip?: boolean, y?: number]
 const CAVE_X = 132
+/** 从后往前摆。桃树的树干和树冠分开，中间夹着秋千，树冠会随风摇 */
 const props: Prop[] = [
-  ['caveMouth', CAVE_X, 1],
-  ['peachTree', 500, 1.02, 0xe4d6e6], ['peachTree', 1130, 0.86, 0xd6c8dc, true], ['stoneLamp', 846, 0.9], ['gearRack', 700, 0.95],
-  ['spiritStone', 960, 0.92], ['smithy', 1386, 0.98], ['stoneLamp', 1536, 0.9], ['bellFrame', 1650, 0.92], ['pondBasin', 1870, 0.95],
-  ['peachTree', 2230, 1.06, 0xe4d6e6, true], ['moonGate', 2350, 1], ['signpost', 2230, 0.92],
+  ['bambooFence', 300, 1], ['bambooFence', 905, 1], ['bambooFence', 1110, 1, true], ['bambooFence', 1600, 1], ['bambooFence', 2130, 1, true],
+  ['bambooClump', 330, 0.92], ['bananaPlant', 866, 1.06], ['bambooClump', 1500, 0.8, true], ['bambooClump', 2050, 0.94],
+  ['havenCave', CAVE_X, 1], ['monkeyHut', 716, 1],
+]
+const trees: [x: number, scale: number, flip: boolean][] = [[500, 1.02, false], [1130, 0.88, true], [2224, 1.08, true]]
+/** 画案要等秃笔翁坐下了再摆，挡在他前面 */
+const DESK: Prop = ['scholarDesk', 2072, 0.96]
+const stands: Prop[] = [
+  ['treeDeck', 470, 1, false, -104], ['gearRack', 700, 0.95], ['peachBasket', 588, 0.9],
+  ['spiritStone', 960, 0.92], ['smithy', 1376, 0.92], ['bellFrame', 1650, 1], ['pondBasin', 1870, 0.82],
+  ['scholarWall', 2072, 0.96], ['havenGate', 2350, 1], ['signpost', 2242, 0.88],
+  ['flowerBush', 408, 0.8], ['flowerBush', 1116, 0.9, true], ['flowerBush', 1522, 0.72], ['flowerBush', 2470, 0.86],
 ]
 
 export interface HomeCues {
@@ -58,8 +67,10 @@ export class Homestead {
   private scrawl = -1
   private inkAge = SHOWN
   private plates: Plates
-  /** 遮住洞口的水帘，每帧重画 */
-  private curtain: G
+  /** 遮住洞口的水帘 */
+  private curtain: Curtain
+  /** 炊烟、秋千、锦鲤和蝴蝶 */
+  private life: HomeLife
   private speech: Phaser.GameObjects.Text
   private words = ''
   /** 整句话排好版之后的大小，逐字显示时气泡不会跟着变 */
@@ -80,12 +91,20 @@ export class Homestead {
     private cues: HomeCues,
     resolution: number,
   ) {
-    for (const [key, x, scale, tint = 0xffffff, flip] of props) {
+    const place = ([key, x, scale, flip, y = 5]: Prop) => {
       const image = makePart(scene, key)
-      back.add(image.setPosition(x, 5).setScale(image.scaleX * scale * (flip ? -1 : 1), image.scaleY * scale).setTint(tint))
+      back.add(image.setPosition(x, y).setScale(image.scaleX * scale * (flip ? -1 : 1), image.scaleY * scale))
+      return image
     }
-    this.curtain = scene.add.graphics()
-    back.add(this.curtain)
+    this.life = new HomeLife(scene, world)
+    for (const prop of props) place(prop)
+    for (const [x, scale, flip] of trees) place(['peachTrunk', x, scale, flip])
+    back.add(this.life.swing)
+    // 树冠的原点在树干分叉处，绕着那里摇
+    this.life.crowns = trees.map(([x, scale, flip]) => place(['peachCrown', x, scale, flip, 5 - 150 * scale]))
+    for (const prop of stands) place(prop)
+    this.curtain = new Curtain(scene, back, CAVE_X)
+    this.life.settle(back)
     this.armor = makePart(scene, gearKey('armor', 'shroom')).setPosition(700 + 65, -98).setScale(PART_SCALE * 1.55).setVisible(false)
     back.add(this.armor)
 
@@ -110,9 +129,7 @@ export class Homestead {
     }
 
     if (cues.cleared('mural')) back.add(this.seatSage(scene, resolution))
-    const table = makePart(scene, 'paintTable')
-    back.add(table.setPosition(EASEL_X - 34, 5).setScale(table.scaleX * 0.66, table.scaleY * 0.62))
-
+    place(DESK)
     this.plates = new Plates(scene, front, (world.stage.stations ?? []).map((station) => ({ station, y: plateY[station.id]!, vacant: !!station.needs && !cues.cleared(station.needs) })), resolution)
     this.speech = scene.add
       .text(WENG_X, 0, '', { fontFamily: FONT, fontSize: '15px', color: '#2b2018', lineSpacing: 3, wordWrap: { width: 236, useAdvancedWrap: true } })
@@ -214,6 +231,7 @@ export class Homestead {
 
   tick() {
     this.time++
+    this.life.tick(this.time)
     const { player: p } = this.world
     const near = Math.abs(p.x - ANVIL_X) < 150
     const beat = this.time % SWING
@@ -265,34 +283,11 @@ export class Homestead {
     }
 
     this.drawSage()
-    this.drawCurtain()
+    this.curtain.draw(time, this.world.player.x)
+    this.life.draw(time)
     this.plates.draw(g, left, (station) => this.badge(station.id))
     this.drawSpeech(g)
     this.drawPetals(g)
-  }
-
-  /** 瀑布的一支从洞口上方落下来，人站到跟前就往两边分开 */
-  private drawCurtain() {
-    const g = this.curtain
-    const { time } = this
-    g.clear()
-    const part = clamp01(1 - (Math.abs(this.world.player.x - CAVE_X) - 30) / 90)
-    for (let i = 0; i < 22; i++) {
-      const u = (i / 21) * 2 - 1
-      // 每道水线往外让，中间露出黑洞洞的洞口
-      const x = CAVE_X + u * 58 + Math.sign(u) * part * (1 - Math.abs(u)) * 46
-      const top = -146 + u * u * 30
-      const speed = 4.4 + (i % 4) * 0.9
-      g.fillStyle(0x9fd6ea, 0.3).fillRect(x - 2.6, top, 5.2, -top)
-      for (let k = 0; k < 2; k++) {
-        const t = ((i * 53.7 + time * speed + k * 70) % 150) / 150
-        g.fillStyle(i % 3 ? 0xffffff : 0xd4f2fb, 0.72).fillRect(x - 1.2, top + t * -top * 0.86, 2 + (i % 2), Math.min(24, -top * (1 - t)))
-      }
-    }
-    for (let i = 0; i < 8; i++) {
-      const puff = Math.sin(time * 0.07 + i * 2.1)
-      g.fillStyle(0xeefaff, 0.4).fillEllipse(CAVE_X + (i - 3.5) * 19, 2 - Math.abs(puff) * 4, 30 + puff * 8, 11)
-    }
   }
 
   private drawSpeech(g: G) {

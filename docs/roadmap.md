@@ -15,7 +15,7 @@
 | 5 | [更多变身](#5-更多变身) | 长期 | 一次加一种，慢慢来 |
 | 6 | [备选](#6-备选) | 未排期 | 想到了先记着 |
 | 7 | [被动技能](#7-被动技能) | 进行中 | 12 门内功、玉露、功果和两门新本事都做进游戏了，等用户试玩 |
-| 8 | [场景精修](#8-场景精修) | 进行中 | 夜渡云台和练武场画完了，剩沉灯古渡和千灯画壁 |
+| 8 | [场景精修](#8-场景精修) | 进行中 | 夜渡云台、练武场和听瀑崖画完了，剩沉灯古渡和千灯画壁 |
 
 状态只用这几种：未开始、进行中、完成、长期、未排期。
 
@@ -377,7 +377,9 @@ BALANCE=1 npx vitest run tests/loot.test.ts tests/home.test.ts --reporter=verbos
 - [x] 样板：夜渡云台的远景、石道、石台，以及第一段「菇林小径」的布景
 - [x] 用户看过样板，认可这个精细度
 - [x] 夜渡云台其余四段的布景，练武场的地面和器械
-- [ ] 用户试玩夜渡云台和练武场
+- [x] 用户试玩夜渡云台和练武场，觉得不错
+- [x] 听瀑崖：用户说这里待得最久，要比关卡更精细。远景、草坡、八处陈设全部重画，加了茅屋、秋千、锦鲤和炊烟
+- [ ] 用户试玩听瀑崖
 - [ ] 沉灯古渡：调明暗和层次
 - [ ] 千灯画壁：小修
 
@@ -387,6 +389,7 @@ BALANCE=1 npx vitest run tests/loot.test.ts tests/home.test.ts --reporter=verbos
 - 石道和石台：[stonework.ts](../src/render/scenery/stonework.ts)；天空和远山：[vista.ts](../src/render/scenery/vista.ts)，练武场也用它
 - 每一段的样子：[cloud.ts](../src/render/scenery/cloud.ts) 的 `acts`，布景摆哪、雾里的剪影、草苔颜色、飘着的东西都在里面
 - 布景零件：共用画法在 [scenic.ts](../src/render/parts/scenic.ts)，菇林 [grove.ts](../src/render/parts/grove.ts)、废窑 [kilns.ts](../src/render/parts/kilns.ts)、缠藤谷 [vinewood.ts](../src/render/parts/vinewood.ts)、断碑坡 [tablets.ts](../src/render/parts/tablets.ts)、观星台和练武场 [observatory.ts](../src/render/parts/observatory.ts)
+- 听瀑崖：远景和瀑布在 [scenery/home.ts](../src/render/scenery/home.ts)，草坡和池子剖面在 [meadow.ts](../src/render/scenery/meadow.ts)，房子和陈设在 [haven.ts](../src/render/parts/haven.ts)，摆放位置是 [render/home.ts](../src/render/home.ts) 的 `props`、`trees`、`stands`，水帘、秋千、锦鲤、炊烟和蝴蝶在 [home-life.ts](../src/render/home-life.ts)
 - 贴图精度：零件的 `detail`，布景用 3，角色默认 5
 - 比角色更近的一层：`Easel` 的 `near`，只能占画面的上下边
 
@@ -429,3 +432,4 @@ BALANCE=1 npx vitest run tests/loot.test.ts tests/home.test.ts --reporter=verbos
 | 2026-12-30 | 用户试玩后加强特效：赶月起手升起一轮明月，五棍是五道月牙刀光，配宫商角徵羽五声，最后一棍把月亮劈成两半，敌人拖着流星尾巴砸进地里，地面裂开、碎石飞起、定格几帧；挑山加青色旋风，风火棍补成一圈火轮，撼岳和擎天柱砸完地面留裂纹。挑山从约 150 挑到约 215 高。分享版重新打包 |
 | 2026-12-30 | 第 8 项开始：夜渡云台换上石峰、祥云、落日的远景和条石路，「菇林小径」整段重画作样板，等用户看 |
 | 2026-12-30 | 第 8 项：夜渡云台其余四段和练武场画完，废窑有窑火和红枫，缠藤谷有老榕和灯笼果，断碑坡有龟驮碑和芒草，观星台有浑天仪和月洞门；挡妖怪的真碑也重画了 |
+| 2026-12-30 | 第 8 项：听瀑崖重画。瀑布真的在流，石猴有了自己的茅屋，桃树上搭了木台、挂了秋千，跑过去会带得荡起来，栈桥底下能看见锦鲤 |

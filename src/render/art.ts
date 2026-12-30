@@ -16,6 +16,7 @@ import { dojo } from './parts/dojo'
 import { ferry } from './parts/ferry'
 import { grove } from './parts/grove'
 import { guard } from './parts/guard'
+import { haven } from './parts/haven'
 import { heron } from './parts/heron'
 import { home } from './parts/home'
 import { icons, innerIcons } from './parts/icons'
@@ -46,7 +47,7 @@ const ART_SCALE = 5
 export const shelves: Record<string, Part>[] = [
   monkey,
   shroom, jar, brute, vine, bell, heron, puffer, tadpole, rat, guard, copycat, brush, wyrm, catfish, lotus, clam, shots,
-  cloud, grove, kilns, vinewood, tablets, observatory, ferry, mural, home, abyss, common, dojo,
+  cloud, grove, kilns, vinewood, tablets, observatory, ferry, mural, home, haven, abyss, common, dojo,
 ]
 const parts: Record<string, Part> = Object.assign({}, ...shelves)
 

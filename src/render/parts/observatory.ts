@@ -23,7 +23,7 @@ const ring = (x: number, y: number, rx: number, ry: number, turn: number, width:
 const brassDef = `<linearGradient id="obBrass" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${brass[0]}"/><stop offset=".45" stop-color="${brass[1]}"/><stop offset="1" stop-color="${brass[2]}"/></linearGradient>`
 
 /** 圆瓦屋顶的一面，檐角翘起来 */
-function roof(x: number, y: number, half: number, high: number, fill: string) {
+export function roof(x: number, y: number, half: number, high: number, fill: string) {
   const eave = `M${q(x - half, y - 8)}C${q(x - half * 0.84, y - 3)} ${q(x - half * 0.7, y - high * 0.34)} ${q(x - half * 0.58, y - high)}L${q(x + half * 0.58, y - high)}C${q(x + half * 0.7, y - high * 0.34)} ${q(x + half * 0.84, y - 3)} ${q(x + half, y - 8)}Q${q(x, y + 10)} ${q(x - half, y - 8)}Z`
   const count = Math.round(half / 6)
   const ribs = Array.from({ length: count + 1 }, (_, i) => {
@@ -39,7 +39,7 @@ function roof(x: number, y: number, half: number, high: number, fill: string) {
     + slab(`M${q(x - half * 0.64, y - high + 2)}L${q(x - half * 0.68, y - high - 9)}C${q(x - half * 0.62, y - high - 15)} ${q(x - half * 0.56, y - high - 9)} ${q(x - half * 0.54, y - high - 7)}L${q(x + half * 0.54, y - high - 7)}C${q(x + half * 0.56, y - high - 9)} ${q(x + half * 0.62, y - high - 15)} ${q(x + half * 0.68, y - high - 9)}L${q(x + half * 0.64, y - high + 2)}Z`, fill, 1.7)
     + ink(`M${q(x - half * 0.52, y - high - 6)}L${q(x + half * 0.52, y - high - 6)}`, SUN, 1.8, 0.8)
 }
-const tileDef = hueDown('obTile', ['#a3a6d2', '#525a94', '#2a2d5c'])
+export const tileDef = hueDown('obTile', ['#a3a6d2', '#525a94', '#2a2d5c'])
 
 /** 匾上的「观星台」，一笔一笔写出来，不靠字体 */
 const plaque = [

@@ -86,7 +86,7 @@ function carving(c: C, x: number, y: number, size: number, flip: number) {
 }
 
 /** 从石沿上垂下来的一片苔 */
-function moss(c: C, x: number, w: number, drop: number, [lit, mid, dark]: Turf['moss'], seed: number) {
+export function moss(c: C, x: number, w: number, drop: number, [lit, mid, dark]: Turf['moss'], seed: number) {
   const roll = dice(seed)
   const lobes = Math.max(2, Math.round(w / 11))
   const shape = () => {

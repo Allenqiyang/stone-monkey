@@ -124,7 +124,7 @@ export interface Range {
 }
 
 /** 一座石峰：右边受着落日的光，左边背阴，石皴顺着山势往下走 */
-function peak(c: C, x: number, h: number, w: number, r: Range, seed: number, temple: boolean) {
+export function peak(c: C, x: number, h: number, w: number, r: Range, seed: number, temple: boolean) {
   const roll = dice(seed)
   const { base } = r
   const lean = roll(-0.14, 0.14) * w
@@ -198,6 +198,67 @@ export function peaks(c: C, width: number, r: Range) {
     for (const shift of [-width, 0, width]) {
       if (q.x + shift + q.w > 0 && q.x + shift - q.w < width) peak(c, q.x + shift, q.h, q.w, r, q.seed, q.temple)
     }
+  }
+}
+
+/** 一面崖壁：照着轮廓填色，再往里刻石皴。右边迎光 */
+export function crag(c: C, outline: V[], tone: { top: number; foot: number; lit: number; shade: number }, seed: number) {
+  const roll = dice(seed)
+  const [left, right] = [Math.min(...outline.map((q) => q.x)), Math.max(...outline.map((q) => q.x))]
+  const [top, bottom] = [Math.min(...outline.map((q) => q.y)), Math.max(...outline.map((q) => q.y))]
+  c.save()
+  trace(c, outline)
+  c.fillStyle = down(c, top, bottom, [0, css(tone.top)], [1, css(tone.foot)])
+  c.fill()
+  c.clip()
+  // 大块的明暗面
+  for (let x = left - 20; x < right; x += roll(46, 84)) {
+    const w = roll(24, 52)
+    const y = top + roll(-20, (bottom - top) * 0.5)
+    const h = roll(90, 210)
+    trace(c, [{ x, y }, { x: x + w, y: y + roll(6, 30) }, { x: x + w * roll(0.7, 1.2), y: y + h }, { x: x - w * roll(0, 0.5), y: y + h * roll(0.7, 1) }])
+    c.fillStyle = roll() > 0.46 ? css(tone.lit, roll(0.12, 0.26)) : css(tone.shade, roll(0.14, 0.3))
+    c.fill()
+  }
+  // 一道暗缝挨着一道亮棱
+  for (let i = 0; i < ((right - left) * (bottom - top)) / 1500; i++) {
+    const [x, y, len, fat] = [roll(left, right), roll(top, bottom), roll(24, 74), roll(3, 9)]
+    const slant = roll(-9, 9)
+    trace(c, [{ x, y }, { x: x + fat, y: y + len * 0.5 }, { x: x + slant, y: y + len }, { x: x - fat * 0.4, y: y + len * 0.5 }])
+    c.fillStyle = css(tone.shade, 0.34)
+    c.fill()
+    trace(c, [{ x, y }, { x: x + fat, y: y + len * 0.5 }, { x: x + slant, y: y + len }, { x: x + fat * 1.8, y: y + len * 0.46 }])
+    c.fillStyle = css(tone.lit, 0.32)
+    c.fill()
+  }
+  trace(c, outline)
+  c.strokeStyle = css(tone.lit, 0.55)
+  c.lineWidth = 4
+  c.stroke()
+  c.restore()
+}
+
+/** 岩台上铺着的草，下沿垂着几绺 */
+export function ledge(c: C, x: number, y: number, w: number, seed: number, lit = 0xb4dc84, mid = 0x5c9a5c, dark = 0x2f6456) {
+  const roll = dice(seed)
+  const lobes = Math.max(3, Math.round(w / 12))
+  c.beginPath()
+  c.moveTo(x - w / 2, y + 2)
+  for (let i = 0; i < lobes; i++) {
+    const [a, b] = [x - w / 2 + (w * i) / lobes, x - w / 2 + (w * (i + 1)) / lobes]
+    const deep = roll(5, 17) * Math.sin(((i + 0.5) / lobes) * Math.PI) ** 0.4
+    c.bezierCurveTo(a, y + 4 + deep * 1.2, b, y + 4 + deep * 1.2, b, y + 4)
+  }
+  c.bezierCurveTo(x + w * 0.5, y - 8, x + w * 0.2, y - 9, x, y - 8)
+  c.bezierCurveTo(x - w * 0.2, y - 9, x - w * 0.5, y - 7, x - w / 2, y + 2)
+  c.closePath()
+  c.fillStyle = down(c, y - 9, y + 18, [0, css(lit)], [0.4, css(mid)], [1, css(dark)])
+  c.fill()
+  for (let i = 0; i < w / 7; i++) {
+    c.fillStyle = css(roll() > 0.4 ? lit : dark, 0.5)
+    c.beginPath()
+    c.ellipse(x + roll(-0.45, 0.45) * w, y + roll(-6, 4), roll(1.6, 4), roll(1, 2), 0, 0, Math.PI * 2)
+    c.fill()
   }
 }
 

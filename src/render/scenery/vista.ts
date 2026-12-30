@@ -34,7 +34,7 @@ function drawSky(g: G, { progress, time }: Frame) {
 }
 
 /** 太阳和月亮：一圈往外淡开的光，中间是圆盘 */
-function orb({ scene }: Easel, { layer }: Shelf, key: string, r: number, color: number, core: number) {
+export function orb({ scene }: Easel, { layer }: Shelf, key: string, r: number, color: number, core: number) {
   const size = r * 9
   const image = canvasImage(scene, key, size, size, 1.5, (c) => {
     const m = size / 2
@@ -68,10 +68,10 @@ function streaks(c: C) {
 }
 
 /** 贴图一张有多宽，左右接得上，往后重复着铺 */
-const TILE = 1400
-const TALL = 460
+export const TILE = 1400
+export const TALL = 460
 
-function tile({ scene }: Easel, { layer, width }: Shelf, key: string, detail: number, draw: (c: C) => void) {
+export function tile({ scene }: Easel, { layer, width }: Shelf, key: string, detail: number, draw: (c: C) => void) {
   for (let x = 0; x < width; x += TILE) layer.add(canvasImage(scene, key, TILE, TALL, detail, draw).setX(x))
   return layer
 }

@@ -1,9 +1,9 @@
 import type Phaser from 'phaser'
 import type { StageDef } from '../../core/stage'
-import { makePart } from '../art'
 import { clamp01, type G } from '../draw'
 import { plant, VIEW_W, type Easel, type Prop, type Scenery } from './kit'
 import { canvasImage, css, dice, down, hash, trace, type C } from './paint'
+import { feather, shadowRow } from './rows'
 import { DEEP, layPath, terrace, type Turf } from './stonework'
 import { vista } from './vista'
 
@@ -141,20 +141,6 @@ const acts: Act[] = [
 ]
 
 const actAt = (x: number) => acts.find((act) => x < act.to) ?? acts[acts.length - 1]
-/** 左右两头渐渐隐去 */
-function feather(c: C, width: number, height: number, left: number, right: number) {
-  c.globalCompositeOperation = 'destination-out'
-  for (const [from, to] of [[left, 0], [width - right, width]]) {
-    if (from === to) continue
-    const g = c.createLinearGradient(from, 0, to, 0)
-    g.addColorStop(0, css(0, 0))
-    g.addColorStop(1, css(0, 1))
-    c.fillStyle = g
-    c.fillRect(Math.min(from, to), 0, Math.abs(to - from), height)
-  }
-  c.globalCompositeOperation = 'source-over'
-}
-
 /** 中景：雾里一排剪影，朝着天光的一边有道亮边。比远山走得快，比布景走得慢 */
 function silhouettes({ scene, shelf }: Easel) {
   const factor = 0.62
@@ -164,40 +150,8 @@ function silhouettes({ scene, shelf }: Easel) {
     // 一段比一段叠进去一点，隐去的地方正好接上
     const over = 130
     const [left, right] = [place(from) - over, place(to) + over]
-    const width = right - left
-    layer.add(canvasImage(scene, `cloud-row-${id}`, width, 320, 1.6, (c) => {
-      c.imageSmoothingQuality = 'high'
-      const stamp = (dx: number) => {
-        for (const [key, x, scale, flip] of far.list) {
-          const part = makePart(scene, key)
-          c.save()
-          c.translate(x + over * 0.4 + dx, 316)
-          c.scale(flip ? -scale : scale, scale)
-          c.drawImage(part.texture.getSourceImage() as HTMLCanvasElement, -part.displayOriginX * part.scaleX, -part.displayOriginY * part.scaleY, part.displayWidth, part.displayHeight)
-          c.restore()
-          part.destroy()
-        }
-      }
-      const dye = (fill: string | CanvasGradient) => {
-        c.globalCompositeOperation = 'source-atop'
-        c.fillStyle = fill
-        c.fillRect(0, 0, width, 320)
-        c.globalCompositeOperation = 'source-over'
-      }
-      // 先画亮边，再错开一点盖上影子
-      stamp(1.6)
-      dye(css(far.edge))
-      const edge = document.createElement('canvas')
-      edge.width = c.canvas.width
-      edge.height = c.canvas.height
-      edge.getContext('2d')!.drawImage(c.canvas, 0, 0)
-      c.clearRect(0, 0, width, 320)
-      stamp(0)
-      dye(down(c, 40, 316, [0.2, css(far.top)], [1, css(far.foot)]))
-      c.globalCompositeOperation = 'destination-over'
-      c.drawImage(edge, 0, 0, width, 320)
-      feather(c, width, 320, over * 1.4, over * 1.4)
-    }).setPosition(left, 116))
+    const list = far.list.map(([key, x, scale, flip]): Prop => [key, x + over * 0.4, scale, flip])
+    layer.add(shadowRow(scene, `cloud-row-${id}`, right - left, list, far, over * 1.4).setPosition(left, 116))
   }
 }
 
