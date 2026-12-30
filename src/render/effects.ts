@@ -3,6 +3,7 @@ import type { BoonId } from '../core/boons'
 import type { EnemyKind } from '../core/enemies'
 import { easeOut, lerp, poly, type G } from './draw'
 import { enemyLooks } from './looks'
+import { FIRE, MOON, Spectacle, WIND, type Blade } from './spectacle'
 
 // 贴图来自 CC0 素材：Kenney 粒子包、Cethiel 挥砍动画、Sinestesia 打击动画
 const files = import.meta.glob<string>('../assets/fx/*.png', { eager: true, query: '?url', import: 'default' })
@@ -116,6 +117,18 @@ const rand = (a: number, b: number) => a + Math.random() * (b - a)
 const pick = <T>(list: readonly T[]) => list[Math.floor(Math.random() * list.length)]
 const range = (n: number) => Array.from({ length: n }, (_, i) => i)
 
+/** 角度都按面朝右写，朝左时左右翻过来 */
+const aim = (dir: number, b: Blade): Blade => (dir > 0 ? b : { ...b, from: Math.PI - b.from, to: Math.PI - b.to, tilt: -(b.tilt ?? 0) })
+
+/** 赶月那五棍各从哪扫到哪 */
+const MOON_BLADES: Pick<Blade, 'r' | 'from' | 'to' | 'flat' | 'tilt'>[] = [
+  { r: 116, from: -2.5, to: 1, tilt: 0.1 },
+  { r: 122, from: 2.4, to: -1.3 },
+  { r: 134, from: 3.3, to: -0.5, flat: 0.4, tilt: -0.24 },
+  { r: 124, from: 2.6, to: -1.4, tilt: -0.2 },
+  { r: 138, from: -3.4, to: 0.5, flat: 0.46, tilt: 0.34 },
+]
+
 export class Effects {
   numbers: DamageNumber[] = []
   /** 全屏闪光强度，以及镜头瞬间推近的幅度 */
@@ -127,6 +140,10 @@ export class Effects {
   private pool: Phaser.GameObjects.Image[] = []
   private shards: Shard[] = []
   private lances: Lance[] = []
+  /** 明月、刀光、地裂这些大块的画 */
+  readonly show = new Spectacle()
+  /** 离上一次砸坑过了多少帧 */
+  private sinceCrater = 99
 
   constructor(
     private scene: Phaser.Scene,
@@ -837,6 +854,8 @@ export class Effects {
   // ---------- 技能 ----------
 
   whirlTick(x: number, y: number, frame: number) {
+    // 一截接一截的火弧，连成一圈转着的火轮
+    if (frame % 3 === 0) this.show.blade({ x, y: y - 44, r: 122, from: frame * 0.72, to: frame * 0.72 + 2.9, wide: 30, flat: 0.32, tilt: Math.sin(frame * 0.3) * 0.08, life: 10, tones: FIRE })
     this.add({ tex: 'twirl_02', x, y: y - 44, from: 210, to: 240, sy: 0.32, life: 7, rot: frame * 0.7, tint: 0xff8a3c, alpha: 0.5 })
     if (frame % 3 === 0) {
       const side = frame % 2 ? 1 : -1
@@ -847,6 +866,17 @@ export class Effects {
       this.add({ tex: `arc1_${1 + (frame % 6)}`, x, y: y - 46, from: 190, sy: 0.4, sx: side, life: 6, tint: 0xffc890, alpha: 0.8 })
     }
     if (frame % 6 === 0) this.dust(x, 0, 2, 5)
+  }
+
+  /** 风火棍最后一击：火轮猛地涨开 */
+  whirlEnd(x: number, y: number) {
+    for (const [r, from, delay] of [[168, 0, 0], [168, Math.PI, 0], [204, 1.2, 3], [204, 1.2 + Math.PI, 3]]) this.show.blade({ x, y: y - 44, r, from, to: from + 3.3, wide: 46, flat: 0.34, life: 17, delay, tones: FIRE })
+    this.add({ tex: 'circle_02', x, y: y - 10, from: 80, to: 460, sy: 0.24, life: 18, tint: 0xffb35c })
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2
+      this.add({ tex: 'flame_04', x: x + Math.cos(a) * 90, y: y - 40 + Math.sin(a) * 26, vx: Math.cos(a) * rand(3, 7), vy: rand(-4.4, -1), drag: 0.93, from: rand(50, 90), to: 14, life: Math.round(rand(16, 28)), tint: pick([0xff7a2c, 0xffc04d]) })
+    }
+    this.shake(6)
   }
 
   /**
@@ -937,16 +967,96 @@ export class Effects {
     if (power > 4) this.shake(5)
   }
 
-  /** 赶月每出一棍，棍梢带起一弯月牙。step 是第几棍，左右换着来 */
-  moonArc(x: number, y: number, dir: number, step: number) {
-    this.add({ tex: `arc1_${1 + (step % 6)}`, x: x + dir * 46, y: y - 54, from: 150, to: 190, sx: dir, sy: step % 2 ? 0.8 : -0.8, life: 7, tint: 0xbfe6ff, alpha: 0.9 })
-    this.add({ tex: 'spark_01', x: x + dir * 74, y: y - 50, from: 30, to: 90, life: 7, rot: rand(0, 6), tint: 0xffffff, alpha: 0.7 })
+  /** 挑山出手：一弯青色刀光从脚下撩到头顶，旋风托着人往上走 */
+  launch(x: number, y: number, dir: number) {
+    this.show.blade(aim(dir, { x: x + dir * 26, y: y - 66, r: 126, from: 2.1, to: -1.8, wide: 54, life: 17, tones: WIND }))
+    this.show.blade(aim(dir, { x: x + dir * 40, y: y - 84, r: 146, from: 1.5, to: -1.5, wide: 16, life: 15, delay: 3, tones: WIND }))
+    for (let i = 0; i < 4; i++) {
+      this.add({ tex: 'twirl_02', x: x + dir * 62, y: y - 14 - i * 26, vy: -5 - i * 1.6, drag: 0.95, from: 70 + i * 16, to: 170 + i * 26, sy: 0.3, life: 18 + i * 2, delay: i * 2, rot: i, tint: 0x8ff5e2, alpha: 0.8 })
+    }
+    this.add({ tex: 'light_03', x: x + dir * 62, y: y - 120, from: 200, to: 380, sx: 0.26, life: 15, tint: 0x6fe8d8, alpha: 0.6 })
+    for (let i = 0; i < 9; i++) this.add({ tex: 'trace_01', x: x + dir * 62 + rand(-46, 46), y: y - rand(0, 60), vy: rand(-22, -12), drag: 0.9, from: rand(60, 120), to: 16, sx: 0.4, life: Math.round(rand(14, 22)), delay: i % 4, tint: pick([0xffffff, 0x9ff5e6, 0x5fd8e8]) })
+    this.dust(x + dir * 50, y, 10, 5)
+    this.shake(5)
   }
 
-  /** 被砸到地上的坑 */
+  /** 被挑飞的敌人身下，一缕旋风托着它往上走 */
+  updraft(x: number, y: number) {
+    this.add({ tex: 'trace_01', x: x + rand(-22, 22), y: y + rand(0, 30), vy: rand(-5, -2), from: rand(70, 130), to: 24, sx: 0.4, life: 13, tint: pick([0xd8fff6, 0x7ff0dc]), alpha: 0.8 })
+    this.add({ tex: 'twirl_02', x, y: y + 6, from: 60, to: 130, sy: 0.3, life: 13, rot: rand(0, 6), tint: 0x8ff5e2, alpha: 0.45 })
+  }
+
+  /** 赶月起手：明月升起，脚下荡开一圈气浪，人顺着一道光窜上半空 */
+  chaseRise(x: number, y: number, dir: number) {
+    this.show.moonrise(x + dir * 44, Math.min(y - 62, -196))
+    this.add({ tex: 'circle_05', x, y: y - 4, from: 40, to: 330, sy: 0.24, life: 17, tint: 0x9fd8ff })
+    this.add({ tex: 'light_03', x, y: y - 110, from: 260, to: 460, sx: 0.24, life: 16, tint: 0x8ec6ff, alpha: 0.75 })
+    for (let i = 0; i < 10; i++) this.add({ tex: 'trace_01', x: x + rand(-40, 40), y: y - rand(0, 50), vy: rand(-24, -12), drag: 0.9, from: rand(80, 150), to: 16, sx: 0.4, life: Math.round(rand(14, 22)), tint: pick([0xffffff, 0xbfe6ff, 0x7fb8ff]) })
+    this.dust(x, y, 10, 5)
+    this.shake(4)
+  }
+
+  /** 赶月的五棍：五道月牙刀光，方向一棍一变。step 从 0 数起 */
+  chaseHit(x: number, y: number, dir: number, step: number) {
+    this.show.blade(aim(dir, { x: x + dir * 40, y: y - 54, wide: 44, life: 15, tones: MOON, ...MOON_BLADES[step % MOON_BLADES.length] }))
+    this.show.cut(x + dir * 58, y - 50, dir * [0.5, -0.7, 0.08, -1.1, 0.8][step % 5], 124, MOON)
+    this.add({ tex: 'star_06', x: x + dir * 58, y: y - 50, from: 60, to: 190, life: 9, rot: rand(0, 3), tint: 0xbfe0ff })
+    this.add({ tex: 'spark_05', x: x + dir * 58, y: y - 50, from: 50, to: 170, life: 9, rot: rand(0, 6), tint: 0x7fb8ff, alpha: 0.8 })
+    for (let i = 0; i < 3; i++) this.add({ tex: 'star_04', x: x + dir * 58 + rand(-30, 30), y: y - 50 + rand(-30, 30), vx: rand(-3, 3), vy: rand(-3, 2), from: rand(24, 44), to: 6, life: Math.round(rand(18, 30)), tint: pick([0xffffff, 0xbfe6ff]) })
+    this.shake(3)
+  }
+
+  /** 赶月抡圆了的那一顿：月光往棍梢收 */
+  chaseCharge(x: number, y: number) {
+    this.add({ tex: 'circle_02', x, y, from: 190, to: 20, life: 8, tint: 0xbfe6ff })
+    this.add({ tex: 'star_06', x, y, from: 30, to: 130, life: 8, tint: 0xffffff })
+  }
+
+  /** 赶月最后一棍：一整轮大刀光劈下来，身后的明月也跟着裂成两半 */
+  chaseFinish(x: number, y: number, dir: number) {
+    this.show.blade(aim(dir, { x: x + dir * 14, y: y - 62, r: 196, from: -2.7, to: 1.35, wide: 92, life: 21, tones: MOON }))
+    this.show.blade(aim(dir, { x: x + dir * 14, y: y - 62, r: 226, from: -2.3, to: 1.2, wide: 20, life: 19, delay: 3, tones: MOON }))
+    this.show.moonSplit(dir * 1.02)
+    this.show.cut(x + dir * 44, y - 62, dir * 1.02, 330, MOON)
+    this.add({ tex: 'spark_05', x: x + dir * 62, y: y - 30, from: 90, to: 330, life: 12, rot: rand(0, 6), tint: 0x8ec6ff })
+    for (let i = 0; i < 12; i++) this.add({ tex: 'star_04', x: x + dir * 44 + rand(-90, 90), y: y - 62 + rand(-90, 90), vx: rand(-4, 4), vy: rand(-4, 2), drag: 0.96, from: rand(26, 56), to: 6, life: Math.round(rand(24, 44)), tint: pick([0xffffff, 0xbfe6ff, 0x8ec6ff]) })
+    this.flash = 0.34
+    this.flashColor = 0xcfe6ff
+    this.punch = 0.07
+    this.shake(9)
+  }
+
+  /** 敌人从半空被砸到地上：月光炸开，地面裂出一片坑，土石往两边掀 */
   crater(x: number, y: number) {
+    // 小平台站不下那么大一片裂纹
+    this.show.crack(x, y, y < -4 ? 90 : 210, MOON)
+    // 一连砸下好几个的时候，后面几个只裂地、荡一圈，不然糊成一片
+    const crowded = this.sinceCrater < 14
+    this.sinceCrater = 0
+    this.show.throwRocks(x, y, crowded ? 4 : 12)
+    if (crowded) {
+      this.add({ tex: 'circle_02', x, y: y - 6, from: 50, to: 430, sy: 0.23, life: 20, tint: 0xbfe6ff })
+      this.dust(x, y, 8, 6)
+      this.shake(10)
+      return
+    }
     this.shock(x, true, y)
-    this.add({ tex: 'light_03', x, y: y - 90, from: 260, to: 380, sx: 0.3, life: 10, alpha: 0.55, tint: 0x9fd8ff })
+    this.add({ tex: 'light_03', x, y: y - 170, from: 420, to: 620, sx: 0.3, life: 18, tint: 0x9fd8ff, alpha: 0.95 })
+    this.add({ tex: 'light_01', x, y: y - 20, from: 380, to: 120, life: 11, tint: 0xdfeeff })
+    for (const [size, delay] of [[430, 0], [620, 4]]) this.add({ tex: 'circle_02', x, y: y - 6, from: 50, to: size, sy: 0.23, life: 20, delay, tint: 0xbfe6ff })
+    this.add({ tex: 'spark_05', x, y: y - 28, from: 120, to: 380, life: 13, rot: rand(0, 6), tint: 0x8ec6ff })
+    for (let i = 0; i < 14; i++) {
+      const side = i % 2 ? 1 : -1
+      this.add({
+        tex: pick(['smoke_04', 'smoke_07']), x: x + side * rand(10, 50), y: y - rand(4, 26), vx: side * rand(5, 13), vy: rand(-2.6, -0.2), drag: 0.9, add: false,
+        from: 44, to: rand(90, 150), life: Math.round(rand(26, 44)), rot: rand(0, 6), vr: rand(-0.03, 0.03), alpha: 0.7, tint: 0xd8d6e8,
+      })
+    }
+    for (let i = 0; i < 12; i++) this.add({ tex: 'trace_01', x: x + rand(-70, 70), y: y - 10, vx: rand(-3, 3), vy: rand(-24, -11), drag: 0.91, aim: true, from: rand(70, 140), to: 14, sx: 0.42, life: Math.round(rand(14, 24)), tint: pick([0xffffff, 0xbfe6ff, 0x7fb8ff]) })
+    this.flash = 0.42
+    this.flashColor = 0xdcecff
+    this.punch = 0.09
+    this.shake(16)
   }
 
   /** 撼岳蓄力：四周的光点往棍梢聚，k 是蓄了几成 */
@@ -959,6 +1069,9 @@ export class Effects {
 
   /** 撼岳砸落：一线地裂往前窜，碎石和火光一起掀起来 */
   cleave(x: number, y: number, dir: number) {
+    this.show.blade(aim(dir, { x: x - dir * 110, y: y - 62, r: 208, from: -2.7, to: 0.42, wide: 96, life: 20, tones: FIRE }))
+    this.show.crack(x + dir * 30, y, y < -4 ? 110 : 270, FIRE)
+    this.show.throwRocks(x + dir * 20, y, 11, dir)
     this.add({ tex: 'circle_02', x, y: y - 6, from: 60, to: 460, sy: 0.22, life: 20, tint: 0xffe2a8 })
     this.add({ tex: 'spark_05', x, y: y - 26, from: 110, to: 340, life: 13, tint: 0xffa23a })
     for (let i = 0; i < 9; i++) {
@@ -976,6 +1089,8 @@ export class Effects {
 
   pillarHit(x: number, scale: number) {
     this.shock(x, true)
+    this.show.crack(x, 0, 250 * scale, FIRE)
+    this.show.throwRocks(x, 0, 12)
     this.add({ tex: 'light_03', x, y: -160, from: 520, to: 700, sx: 0.4 * scale, life: 14, alpha: 0.5, tint: 0xffb95e, back: true })
     this.add({ tex: 'circle_02', x, y: -6, from: 60, to: 620 * scale, sy: 0.22, life: 24, tint: 0xfff0c0 })
     this.add({ tex: 'spark_05', x, y: -30, from: 120, to: 420 * scale, life: 14, tint: 0xffb347 })
@@ -1020,6 +1135,8 @@ export class Effects {
   // ---------- 更新 ----------
 
   tick() {
+    this.show.tick()
+    this.sinceCrater++
     this.shakePower = this.shakePower < 0.2 ? 0 : this.shakePower * 0.85
     this.flash = this.flash < 0.02 ? 0 : this.flash * 0.8
     this.punch = this.punch < 0.002 ? 0 : this.punch * 0.82
@@ -1075,7 +1192,13 @@ export class Effects {
     return { x: rand(-1, 1) * this.shakePower, y: rand(-1, 1) * this.shakePower }
   }
 
+  /** 画在角色身后的那些：明月、夜色、地裂 */
+  drawBack(g: G) {
+    this.show.drawBack(g)
+  }
+
   draw(g: G) {
+    this.show.drawFront(g)
     for (const n of this.lances) this.drawLance(g, n)
     for (const f of this.list) {
       const { img } = f

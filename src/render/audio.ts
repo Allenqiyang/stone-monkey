@@ -106,7 +106,12 @@ export class Sfx {
 
   cast(skill: SkillId) {
     if (skill === 'cloud') this.burst(400, 3200, 0.32, 0.6)
-    else if (skill === 'chase') this.burst(300, 2600, 0.22, 0.5)
+    // 赶月：一声往上窜的风，跟着一声清亮的磬
+    else if (skill === 'chase') {
+      this.burst(300, 3400, 0.34, 0.65)
+      this.tone(196, 784, 0.3, 0.16, 'triangle')
+      this.tone(1568, 1560, 0.9, 0.09, 'triangle', 0.1)
+    }
     // 蓄力：低低的嗡声一路往上爬
     else if (skill === 'cleave') {
       this.tone(58, 210, 0.74, 0.4, 'sawtooth')
@@ -115,6 +120,30 @@ export class Sfx {
     else if (skill === 'clones') [520, 660, 880].forEach((f, i) => this.tone(f, f * 1.5, 0.12, 0.2, 'triangle', i * 0.05))
     else if (skill === 'bind') [392, 587, 784].forEach((f) => this.tone(f, f * 0.995, 0.9, 0.18))
     else if (skill === 'pillar') this.tone(70, 260, 0.35, 0.6, 'sawtooth')
+  }
+
+  /** 赶月的五棍，正好走一遍宫商角徵羽 */
+  moonHit(step: number) {
+    const note = [523, 587, 659, 784, 880][step % 5]
+    this.burst(1100, 4200, 0.13, 0.5)
+    this.tone(note, note * 0.995, 0.42, 0.24, 'triangle')
+    this.tone(note * 2, note * 1.99, 0.22, 0.08)
+  }
+
+  /** 赶月最后一棍：劈开月亮的一声长鸣 */
+  moonCut() {
+    this.burst(380, 4600, 0.34, 0.95)
+    this.tone(240, 60, 0.34, 0.6, 'sawtooth')
+    ;[1047, 1568, 2093].forEach((f, i) => this.tone(f, f * 0.98, 0.7, 0.14, 'triangle', i * 0.02))
+  }
+
+  /** 砸进地里：先一声闷雷似的塌，碎石再哗啦啦落下 */
+  crater() {
+    this.slam()
+    this.tone(96, 26, 0.6, 1)
+    this.burst(1300, 80, 0.55, 0.95, 'lowpass')
+    ;[0.12, 0.2, 0.27, 0.36].forEach((t) => this.burst(1900, 700, 0.07, 0.2, 'bandpass', 1.2, t))
+    ;[1568, 2093].forEach((f, i) => this.tone(f, f * 0.99, 0.8, 0.07, 'triangle', 0.05 + i * 0.05))
   }
 
   // ---- 第二关 ----

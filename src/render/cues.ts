@@ -27,6 +27,14 @@ export function playCue(s: Stagehands, e: GameEvent) {
       s.rigs.get(e.enemy)?.hit(e.final, e.armored)
       fx.hit({ ...e, power: e.armored ? Math.min(2, e.shake) : e.shake })
       if (!e.foe) hud.hit()
+      // 赶月最后一棍打在站着的敌人身上，它没处可落，当场就砸出坑来
+      if (e.move === 'chase' && e.final && !e.foe) {
+        const target = world.enemies.find((n) => n.id === e.enemy)
+        if (target?.grounded) {
+          sfx.crater()
+          fx.crater(target.x, target.y)
+        }
+      }
       if (e.ambush) fx.shout(e.x, e.y - 96, '偷袭', '#ffe14d')
       break
     case 'jump':
@@ -85,7 +93,7 @@ export function playCue(s: Stagehands, e: GameEvent) {
       fx.shock(e.x, true, e.y)
       break
     case 'crater':
-      sfx.slam()
+      sfx.crater()
       fx.crater(e.x, e.y)
       break
     case 'cleave':
@@ -102,7 +110,7 @@ export function playCue(s: Stagehands, e: GameEvent) {
     case 'cast':
       sfx.cast(e.skill)
       if (e.skill === 'pillar') fx.burst(e.x, e.y - 90, 0xffc04d, 1.3)
-      if (e.skill === 'chase') fx.puff(e.x, e.y)
+      if (e.skill === 'chase') fx.chaseRise(e.x, e.y, world.player.facing)
       break
     case 'cloneSpawn':
       sfx.pop()

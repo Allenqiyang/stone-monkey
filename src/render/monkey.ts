@@ -426,7 +426,7 @@ export class GhostTrail {
   private ghosts: { puppet: MonkeyPuppet; life: number }[] = []
   private next = 0
 
-  constructor(scene: Phaser.Scene, layer: Phaser.GameObjects.Container, count = 5) {
+  constructor(scene: Phaser.Scene, layer: Phaser.GameObjects.Container, count = 8) {
     for (let i = 0; i < count; i++) {
       const puppet = new MonkeyPuppet(scene)
       puppet.tint(0x6fb8ff)

@@ -22,6 +22,8 @@ const CHASE_GAP = 56
 const CHASE_HEIGHT = 150
 /** 第 5 重一起卷上来的范围 */
 const LIFT_REACH = 170
+/** 砸到地上时定格几帧 */
+const CRATER_STOP = 7
 
 const aloft = (e: Enemy) => !e.grounded && !untouchable(e) && !isDead(e) && !e.dying
 
@@ -94,6 +96,10 @@ export function liftNearby(w: World) {
 /** 被砸下来的敌人着地：砸出一个坑，第 3 重起震开旁边的 */
 export function crater(w: World, e: Enemy) {
   e.plunge = false
+  // 砸实的那一下，人和妖怪都顿一顿
+  const stop = Math.round(CRATER_STOP * w.tuning.combat.hitstopScale)
+  e.hitstop = Math.max(e.hitstop, stop)
+  w.player.hitstop = Math.max(w.player.hitstop, stop)
   w.emit({ type: 'crater', x: e.x, y: e.y })
   if (w.hero.ranks.chase < 3) return
   const { reach, damage } = perkPower.chase

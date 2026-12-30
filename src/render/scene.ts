@@ -18,6 +18,7 @@ import { playCue } from './cues'
 import { clamp01, lerp, type G } from './draw'
 import { GoldenDragon, InkDragon } from './dragon'
 import { Effects, preloadEffects, prepareEffects } from './effects'
+import { MOON } from './spectacle'
 import { EnemyRig, type Guise } from './enemy'
 import { Floaters } from './floaters'
 import { Homestead } from './home'
@@ -136,6 +137,8 @@ export class GameScene extends Phaser.Scene {
   private stage!: Phaser.GameObjects.Container
   private enemyLayer!: Phaser.GameObjects.Container
   private shadows!: G
+  /** 垫在角色身后的大块特效：明月、夜色、地裂 */
+  private backdrop!: G
   private trailG!: G
   private overlay!: G
   private screen!: G
@@ -169,6 +172,7 @@ export class GameScene extends Phaser.Scene {
     const layer = () => this.add.container(0, 0)
     this.ground = graphics()
     this.shadows = graphics()
+    this.backdrop = graphics()
     this.enemyLayer = layer()
     this.trailG = graphics().setBlendMode(Phaser.BlendModes.ADD)
     this.overlay = graphics()
@@ -190,7 +194,7 @@ export class GameScene extends Phaser.Scene {
     this.golden = new GoldenDragon(this, front)
     this.rideCloud = makePart(this, 'cloud').setVisible(false)
     this.stage.add([
-      props, this.ground, back, wall, this.shadows, pillarLayer, this.enemyLayer, cloneLayer, ghostLayer, scarfG, this.monkey.puppet.root, this.skinLayer,
+      props, this.ground, back, this.backdrop, wall, this.shadows, pillarLayer, this.enemyLayer, cloneLayer, ghostLayer, scarfG, this.monkey.puppet.root, this.skinLayer,
       this.floaters.shackle, rootLayer, this.rideCloud, this.shade, this.ward, this.orbLayer, this.trailG, front, this.overlay,
     ])
     this.effects = new Effects(this, front, back)
@@ -547,6 +551,8 @@ export class GameScene extends Phaser.Scene {
         if (this.time0 % 11 === 0) this.sfx.gurgle(close)
         if (this.time0 % (isBrewing(e) ? 2 : 5) === 0) this.effects.bubble(e.x, isBrewing(e))
       }
+      // 挑山挑起来的，往上飞的那一段有旋风托着
+      if (p.move === 'launcher' && e.state === 'stun' && !e.grounded && e.vy < -4 && e.hitstop === 0 && this.time0 % 2 === 0) this.effects.updraft(e.x, e.y)
       if (e.loot && e.hitstop === 0 && this.time0 % 3 === 0) this.effects.lampTrail(e.x + e.facing * 20, e.y - 38)
       if (e.act === 'burrow' && this.time0 % 4 === 0) this.effects.dig(e.x + e.facing * 16, !!e.hole)
     }
@@ -557,19 +563,36 @@ export class GameScene extends Phaser.Scene {
       this.effects.glint(tip.x, tip.y)
     }
     if (p.running && p.grounded && !p.move && this.world.frame % 9 === 0) this.effects.dust(p.x - p.facing * 14, p.y, 2, 1)
+    // 被砸下来的敌人拖着流星尾巴
+    for (const e of this.world.enemies) if (e.plunge && !e.grounded && e.hitstop === 0) this.effects.show.comet(e.id, e.x, e.y - 32, MOON)
+    if (p.move === 'chase') this.effects.show.moonFollow(p.x + p.facing * 44, p.y - 66)
+    else this.effects.show.moonset()
     if (!p.move || p.hitstop > 0) return
     const def = this.world.moves[p.move]
     const active = p.moveFrame > def.startup && p.moveFrame <= def.startup + def.active
     const first = p.moveFrame === def.startup + 1
+    // 打中会定格，刀光要早一帧出手，定格的时候才正好扫过去
+    const beat = p.moveFrame - def.startup
     if (p.move === 'whirl' && active) {
       this.effects.whirlTick(p.x, p.y, p.moveFrame)
       if (p.moveFrame % 7 === 0) this.sfx.whirl()
-    } else if (p.move === 'chase' && active) {
-      const f = p.moveFrame - def.startup - 1
-      const last = p.moveFrame === def.finishAt
-      if (last || (p.moveFrame < def.finishAt - def.hitGap && f % def.hitGap === 0)) {
-        this.effects.moonArc(p.x, p.y, p.facing, last ? 3 : f / def.hitGap)
-        this.sfx.swing(last ? 'light5' : 'light1')
+      if (beat === (def.hits - 1) * def.hitGap) this.effects.whirlEnd(p.x, p.y)
+    } else if (p.move === 'launcher') {
+      if (beat === 0) this.effects.launch(p.x, p.y, p.facing)
+    } else if (p.move === 'chase') {
+      if (this.time0 % 3 === 0) this.ghosts.drop(this.monkey, p.x, p.y, p.facing)
+      if (p.moveFrame === def.finishAt - 1) {
+        this.effects.chaseFinish(p.x, p.y, p.facing)
+        this.sfx.moonCut()
+      } else if (beat >= 0 && beat < (def.hits - 1) * def.hitGap && beat % def.hitGap === 0) {
+        const step = beat / def.hitGap
+        this.effects.chaseHit(p.x, p.y, p.facing, step)
+        this.sfx.moonHit(step)
+        // 对面也闪出一个影子，像是前后夹着打
+        this.ghosts.drop(this.monkey, p.x + p.facing * 124, p.y, -p.facing)
+      } else if (p.moveFrame === def.finishAt - 5) {
+        const tip = this.monkey.staffTip(p.x, p.y, p.facing)
+        this.effects.chaseCharge(tip.x, tip.y)
       }
     } else if (p.move === 'cleave' && !active && p.moveFrame <= def.startup) {
       const tip = this.monkey.staffTip(p.x, p.y, p.facing)
@@ -655,6 +678,8 @@ export class GameScene extends Phaser.Scene {
     this.trailG.clear()
     this.monkey.drawTrail(this.trailG)
     this.pit?.drawRocks(this.shadows)
+    this.backdrop.clear()
+    effects.drawBack(this.backdrop)
     effects.draw(this.overlay)
     if (this.view.showBoxes) this.drawBoxes()
     this.drawNumbers()

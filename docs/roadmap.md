@@ -345,7 +345,9 @@ BALANCE=1 npx vitest run tests/loot.test.ts tests/home.test.ts --reporter=verbos
 - [x] 三关的敌人伤害加 15%，重测难度
 - [x] 赶月、撼岳两门新本事
 - [x] 本事页、内功页、功果页重画
-- [ ] 用户试玩
+- [x] 用户试玩：整体可以，但赶月像普攻，特效不够；挑山挑得再高些
+- [x] 赶月、挑山、风火棍、撼岳、擎天柱的特效加强，挑山从约 150 挑到约 215 高
+- [ ] 用户再看一遍特效
 
 **改哪里**：
 
@@ -353,6 +355,7 @@ BALANCE=1 npx vitest run tests/loot.test.ts tests/home.test.ts --reporter=verbos
 - 战绩换点和图谱：[feats.ts](../src/core/feats.ts)、[FeatPage.tsx](../src/ui/FeatPage.tsx)、[pictures.ts](../src/render/pictures.ts)
 - 赶月和撼岳的规则：[stunts.ts](../src/core/stunts.ts)；各门本事的数值和说明在 [skills.ts](../src/core/skills.ts)，出招的快慢和范围在 [moves.ts](../src/core/moves.ts)
 - 本事页：[ArtsPage.tsx](../src/ui/ArtsPage.tsx) 的 `artPoints` 管八门的位置；底图是 [summit.ts](../src/render/summit.ts)；招式图是 [plates-of-moves.ts](../src/render/plates-of-moves.ts)，架势直接取游戏里出招的那一帧，改了动作图也跟着变
+- 本事的特效：明月、刀光、流星、地裂画在 [spectacle.ts](../src/render/spectacle.ts)，粒子和冲击波在 [effects.ts](../src/render/effects.ts)，什么时候放在 [scene.ts](../src/render/scene.ts) 的 `emitMoveEffects`
 - 玉露和仙桃：[rewards.ts](../src/core/rewards.ts) 的 `dewPower`、`PEACH_HEAL`
 - 生效的地方：[combat.ts](../src/core/combat.ts) 的 `applyHit`、[casting.ts](../src/core/casting.ts) 的 `stepResources`、[player.ts](../src/core/player.ts) 的 `hurtPlayer`、[world.ts](../src/core/world.ts) 的 `maxHp` 和 `maxMp`
 - 敌人伤害：[stage.ts](../src/core/stage.ts) 各关的 `power`
@@ -396,3 +399,4 @@ BALANCE=1 npx vitest run tests/loot.test.ts tests/home.test.ts --reporter=verbos
 | 2026-12-30 | 第 7 项做进游戏：内功、玉露、功果三页界面和旧存档补点都有了，三关敌人伤害加 15%；分享版重新打包，等用户试玩 |
 | 2026-12-30 | 内功页和功果页重画：内功页照道家《内经图》的意思，把打坐的石猴画成一座青绿山水，每门内功一枚图标，坐在五瓣莲台上，详情换成五片竹简；功果页是三关三幅长卷，没收服过的妖怪只有墨影，右边一口竖井看无底洞的深度；页签换成木牌。分享版重新打包 |
 | 2026-12-30 | 加两门新本事：赶月（空中连打，最后砸回地面）和撼岳（举棍蓄力重击），本事凑成八门。本事页跟着重画：石猴手搭凉棚站在水帘洞顶上，八门本事绕着八卦日轮排，练成一重炉里点一簇火；右边换成招式图谱，一门一幅架势图。分享版重新打包，等用户试玩 |
+| 2026-12-30 | 用户试玩后加强特效：赶月起手升起一轮明月，五棍是五道月牙刀光，配宫商角徵羽五声，最后一棍把月亮劈成两半，敌人拖着流星尾巴砸进地里，地面裂开、碎石飞起、定格几帧；挑山加青色旋风，风火棍补成一圈火轮，撼岳和擎天柱砸完地面留裂纹。挑山从约 150 挑到约 215 高。分享版重新打包 |

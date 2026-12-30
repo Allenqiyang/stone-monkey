@@ -56,6 +56,17 @@ describe('赶月', () => {
     expect(e.grounded).toBe(true)
   })
 
+  it('砸到地上的那一下，人和妖怪一起定格几帧', () => {
+    const w = ready([{ kind: 'shroom', x: 960 }])
+    const e = w.enemies[0]
+    e.hp = e.maxHp = 5000
+    chaseAfterLaunch(w)
+    for (let i = 0; i < 90 && !w.events.some((ev) => ev.type === 'crater'); i++) run(w, 1)
+    expect(w.events.some((ev) => ev.type === 'crater')).toBe(true)
+    expect(e.hitstop).toBeGreaterThan(3)
+    expect(w.player.hitstop).toBeGreaterThan(3)
+  })
+
   it('没有敌人在半空时，站在地上放不出来，也不扣灵力；自己跳起来就能打', () => {
     const w = ready([{ kind: 'dummy', x: 970 }])
     const events = run(w, 1, frame(['chase']))
@@ -118,6 +129,22 @@ describe('赶月', () => {
     }
     expect(lifted(4).jar).toBe(false)
     expect(lifted(5)).toEqual({ jar: true, brute: false })
+  })
+})
+
+describe('挑山', () => {
+  it('把敌人挑到两百来高，比石猴一跳高出不少，但不会飞出画面', () => {
+    const w = ready([{ kind: 'shroom', x: 960 }])
+    const e = w.enemies[0]
+    e.hp = e.maxHp = 5000
+    run(w, 1, frame(['launcher']))
+    let top = 0
+    for (let i = 0; i < 90; i++) {
+      run(w, 1)
+      top = Math.min(top, e.y)
+    }
+    expect(-top).toBeGreaterThan(w.tuning.jump.height + 50)
+    expect(-top).toBeLessThan(260)
   })
 })
 

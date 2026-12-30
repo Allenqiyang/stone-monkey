@@ -119,8 +119,9 @@ export const defaultMoves: Record<MoveId, MoveDef> = {
   }),
   launcher: move('技能 · 挑山', {
     startup: 7, active: 4, recovery: 19, cancelFrom: 16, damage: 20,
-    lungeAt: 5, lunge: 3, hitstop: 8, hitstun: 48, shake: 5,
-    knockX: 1.2, knockY: -12.6, airKnockX: 1.2, airKnockY: -9.5,
+    // 挑到两百多高，够跳上去接一套，也够赶月追着打
+    lungeAt: 5, lunge: 3, hitstop: 8, hitstun: 56, shake: 5,
+    knockX: 1.2, knockY: -15, airKnockX: 1.2, airKnockY: -11.5,
     hitbox: { x: -4, y: -140, w: 92, h: 138 },
   }),
   chase: move('技能 · 赶月', {
