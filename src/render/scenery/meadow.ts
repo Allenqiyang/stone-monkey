@@ -1,5 +1,5 @@
 import type Phaser from 'phaser'
-import { canvasImage, crag, css, dice, down, halo, hash, ledge, trace, type C } from './paint'
+import { canvasImage, crag, css, dice, down, halo, hash, ledge, scatter, trace, type C } from './paint'
 import { moss, tuft } from './stonework'
 
 /** 崖顶的草坡：上面是草和石板小径，下面剖开看得见土层、石头和树根 */
@@ -127,9 +127,7 @@ function boards(c: C) {
 }
 
 function drawMeadow(c: C, from: number, to: number) {
-  const each = (step: number, reach: number, salt: number, draw: (x: number, seed: number, roll: number) => void) => {
-    for (let i = Math.floor((from - reach) / step); i * step < to + reach; i++) draw(i * step + hash(i * 1.7 + salt) * step * 0.6, i * 7 + salt, hash(i * 3.1 + salt * 2))
-  }
+  const each = (step: number, reach: number, salt: number, draw: Parameters<typeof scatter>[5]) => scatter(from, to, step, reach, salt, draw)
   // 土层：越往下越深，夹着几道颜色不同的土
   c.fillStyle = down(c, 0, BELOW, [0, css(0x8a6a5c)], [0.34, css(0x6a4d50)], [1, css(SOIL)])
   c.fillRect(from, 0, to - from, BELOW)

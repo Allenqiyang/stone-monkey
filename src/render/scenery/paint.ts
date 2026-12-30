@@ -21,6 +21,11 @@ export function dice(seed: number) {
   return (low = 0, high = 1) => low + hash(++n) * (high - low)
 }
 
+/** 沿着地面疏疏落落地撒东西。按世界坐标定位置，左右两张贴图自然接得上 */
+export function scatter(from: number, to: number, step: number, reach: number, salt: number, draw: (x: number, seed: number, roll: number) => void) {
+  for (let i = Math.floor((from - reach) / step); i * step < to + reach; i++) draw(i * step + hash(i * 1.7 + salt) * step * 0.6, i * 7 + salt, hash(i * 3.1 + salt * 2))
+}
+
 /** 从上到下的渐变 */
 export function down(c: C, top: number, bottom: number, ...stops: [number, string][]) {
   const g = c.createLinearGradient(0, top, 0, bottom)
