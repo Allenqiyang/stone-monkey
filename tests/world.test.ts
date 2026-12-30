@@ -108,6 +108,45 @@ describe('连招', () => {
     expect(hits).toHaveLength(8)
   })
 
+  it('五段全中，如意砸落下时小怪还在身前', () => {
+    for (const kind of ['tadpole', 'shroom', 'rat', 'jar', 'vine', 'lotus', 'guard', 'copycat'] as const) {
+      for (const side of [1, -1] as const) for (const start of [45, 70, 110]) {
+        const w = new World(undefined, undefined, [{ kind, x: 1500 }])
+        const [e] = w.enemies
+        // 只看走位：打不死，也还不了手
+        e.hp = e.maxHp = 1e9
+        w.aggro = false
+        w.player.x = e.x - start * side
+        w.player.facing = side
+        const hits: string[] = []
+        for (let i = 0; i < 200 && !hits.includes('light5'); i++) {
+          for (const ev of run(w, 1, frame(i % 5 ? [] : ['attack']))) if (ev.type === 'hit') hits.push(ev.move)
+        }
+        expect(hits, `${kind} 从 ${start} 起手`).toHaveLength(8)
+        expect((e.x - w.player.x) * side, `${kind} 从 ${start} 起手`).toBeGreaterThan(0)
+      }
+    }
+  })
+
+  it('打不退的霸体怪，如意砸也不会一步穿到它身后；没人挡着就照常冲出去', () => {
+    const smash = (w: World) => {
+      const from = w.player.x
+      Object.assign(w.player, { move: 'light5', moveFrame: 1 })
+      until(w, () => w.player.moveFrame > w.moves.light5.startup)
+      return w.player.x - from
+    }
+    expect(smash(alone())).toBeGreaterThan(35)
+    const w = new World(undefined, undefined, [{ kind: 'brute', x: 1500 }])
+    w.aggro = false
+    w.player.x = 1500 - 75
+    expect(smash(w)).toBeLessThan(10)
+    // 踩在头顶够不着的不挡路
+    const high = new World(undefined, undefined, [{ kind: 'dummy', x: 1500 }])
+    high.player.x = 1500 - 75
+    Object.assign(high.enemies[0], { y: -400, vy: 0, grounded: false })
+    expect(smash(high)).toBeGreaterThan(35)
+  })
+
   it('后摇里提前输入，会在取消帧准时接上下一招', () => {
     const w = alone()
     w.step(frame(['attack']))

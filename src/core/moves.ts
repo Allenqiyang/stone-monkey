@@ -61,23 +61,24 @@ const move = (name: string, d: Partial<MoveDef> & Pick<MoveDef, 'startup' | 'act
 
 export const defaultMoves: Record<MoveId, MoveDef> = {
   light1: move('普攻一 · 劈山', {
-    startup: 5, active: 3, recovery: 13, cancelFrom: 10, damage: 12,
-    lungeAt: 3, lunge: 3.4, airKnockY: -4.6,
+    startup: 5, active: 3, recovery: 13, cancelFrom: 13, damage: 12,
+    lungeAt: 3, lunge: 3.4, knockX: 2.9, airKnockY: -4.6,
     hitbox: { x: 4, y: -92, w: 92, h: 88 },
   }),
   light2: move('普攻二 · 撩月', {
-    startup: 4, active: 3, recovery: 14, cancelFrom: 10, damage: 13,
-    lungeAt: 2, lunge: 3.8, shake: 2.5,
+    startup: 4, active: 3, recovery: 14, cancelFrom: 13, damage: 15,
+    lungeAt: 2, lunge: 3.8, knockX: 3.1, shake: 2.5,
     hitbox: { x: 2, y: -104, w: 94, h: 98 },
   }),
   light3: move('普攻三 · 回身扫', {
-    startup: 6, active: 6, recovery: 14, cancelFrom: 15, damage: 12, hits: 2, hitGap: 3, tickDamage: 7, tickStop: 3,
-    lungeAt: 4, lunge: 4.6, hitstop: 5, hitstun: 24, shake: 3,
+    startup: 6, active: 6, recovery: 14, cancelFrom: 18, damage: 14, hits: 2, hitGap: 3, tickDamage: 8, tickStop: 3,
+    lungeAt: 4, lunge: 4.6, hitstop: 5, hitstun: 24, knockX: 3.6, shake: 3,
     hitbox: { x: -58, y: -78, w: 158, h: 64 },
   }),
   light4: move('普攻四 · 连环戳', {
-    startup: 5, active: 12, recovery: 13, cancelFrom: 20, damage: 12, hits: 3, hitGap: 4, tickDamage: 6, tickStop: 2,
-    lungeAt: 4, lunge: 3.2, hitstop: 5, hitstun: 26, knockX: 2, shake: 2.5,
+    // 最后一戳推得远些，给如意砸的大步前冲留出地方；硬直也要撑到砸下来
+    startup: 5, active: 12, recovery: 13, cancelFrom: 23, damage: 14, hits: 3, hitGap: 4, tickDamage: 7, tickStop: 2,
+    lungeAt: 4, lunge: 3.2, hitstop: 5, hitstun: 30, knockX: 4.5, shake: 2.5,
     hitbox: { x: 8, y: -74, w: 126, h: 46 },
   }),
   light5: move('普攻五 · 如意砸', {
@@ -180,6 +181,8 @@ export const defaultMoves: Record<MoveId, MoveDef> = {
 
 export const cloneMoves = (): Record<MoveId, MoveDef> => structuredClone(defaultMoves)
 
+/** 如意砸前冲时，离敌人的身子多近就停下 */
+export const SMASH_GAP = 26
 /** 突刺每帧保留多少速度，越大滑得越远 */
 export const THRUST_DRAG = 0.88
 /** 筋斗云每帧冲多远 */

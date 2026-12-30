@@ -1,13 +1,13 @@
 import { ember, shock } from './casting'
-import { approach, clamp, type Facing } from './geometry'
+import { approach, clamp, placeBox, type Facing } from './geometry'
 import { gild } from './heirlooms'
 import type { InputFrame } from './input'
-import { CLOUD_SPEED, THRUST_DRAG } from './moves'
+import { CLOUD_SPEED, SMASH_GAP, THRUST_DRAG, type MoveDef } from './moves'
 import { endMove } from './player'
 import { INK_WALK, mired, pound, SLAM_REACH, SWAT_REACH } from './puddles'
 import { stomp } from './shapeshift'
 import { perkPower, skills } from './skills'
-import { GROUND_Y } from './state'
+import { GROUND_Y, hurtbox, untouchable } from './state'
 import { jumpPhysics } from './tuning'
 import type { World } from './world'
 
@@ -23,6 +23,22 @@ export function coast(w: World, brake = true) {
   p.y += p.vy + g / 2
   p.vy = Math.min(p.vy + g, jump.maxFall)
   tryLand(w, from)
+}
+
+/** 如意砸往前冲时还能走多远。贴到最近的敌人身前就停，不然一步穿过去，棍子砸在对方身后的空地上 */
+function roomAhead(w: World, def: MoveDef) {
+  const p = w.player
+  const box = placeBox(def.hitbox, p.x, p.y, p.facing)
+  let room = Infinity
+  for (const e of w.enemies) {
+    if (untouchable(e) || e.dying) continue
+    const body = hurtbox(e)
+    // 已经在身后的，还有高处低处打不着的，都不挡路
+    if ((p.facing === 1 ? body.x + body.w - p.x : p.x - body.x) <= 0) continue
+    if (body.y >= box.y + box.h || body.y + body.h <= box.y) continue
+    room = Math.min(room, (p.facing === 1 ? body.x - p.x : p.x - body.x - body.w) - SMASH_GAP)
+  }
+  return Math.max(0, room)
 }
 
 export function applyMovement(w: World, input: InputFrame, dir: number) {
@@ -50,6 +66,7 @@ export function applyMovement(w: World, input: InputFrame, dir: number) {
   } else if (def && p.grounded) {
     if (def.lunge && p.moveFrame === def.lungeAt) p.vx = def.lunge * p.facing
     else p.vx = approach(p.vx, 0, p.move === 'cloud' ? 2.6 : move.groundFriction * 0.5)
+    if (p.move === 'light5' && p.vx * p.facing > 0) p.vx = p.facing * Math.min(Math.abs(p.vx), roomAhead(w, def))
   } else if (p.move === 'slam' || p.move === 'cloud') {
     p.vx = approach(p.vx, 0, p.move === 'slam' ? 0.2 : 2)
   } else if (dir !== 0) {
