@@ -15,7 +15,7 @@
 | 5 | [更多变身](#5-更多变身) | 长期 | 一次加一种，慢慢来 |
 | 6 | [备选](#6-备选) | 未排期 | 想到了先记着 |
 | 7 | [被动技能](#7-被动技能) | 进行中 | 12 门内功、玉露、功果和两门新本事都做进游戏了，等用户试玩 |
-| 8 | [场景精修](#8-场景精修) | 进行中 | 夜渡云台、练武场和听瀑崖画完了，剩沉灯古渡和千灯画壁 |
+| 8 | [场景精修](#8-场景精修) | 进行中 | 夜渡云台、练武场、听瀑崖和沉灯古渡画完了，剩千灯画壁 |
 
 状态只用这几种：未开始、进行中、完成、长期、未排期。
 
@@ -370,7 +370,7 @@ BALANCE=1 npx vitest run tests/loot.test.ts tests/home.test.ts --reporter=verbos
 
 **目标**：背景和石猴一样精细。先把老关卡的画面提上来，第四关再照新标准做。
 
-**定下的做法**：仍然用代码和 SVG 画，不引入图片素材。背景比角色和预警柔和，不能抢眼；布景的颜色和外形不能像同一段里的妖怪：菇伞童是青色的，矮菇就不用青色；瓮妖是陶土罐，窑边就摆白瓷青瓷；苔石魈一身苔石，碑上就少长苔；哑钟是青铜钟，观星台就不放钟鼎。
+**定下的做法**：仍然用代码和 SVG 画，不引入图片素材。背景比角色和预警柔和，不能抢眼；布景的颜色和外形不能像同一段里的妖怪：菇伞童是青色的，矮菇就不用青色；瓮妖是陶土罐，窑边就摆白瓷青瓷；苔石魈一身苔石，碑上就少长苔；哑钟是青铜钟，观星台就不放钟鼎。沉灯古渡也一样：灯鲀是橙色圆灯笼，河湾只挂米白的方灯；铁锚鲶抡船锚，沉船滩不摆锚；莲灯婆是粉莲，池里开青白莲；老蜃是紫壳，蜃楼用淡金、青白。
 
 **步骤**：
 
@@ -380,7 +380,8 @@ BALANCE=1 npx vitest run tests/loot.test.ts tests/home.test.ts --reporter=verbos
 - [x] 用户试玩夜渡云台和练武场，觉得不错
 - [x] 听瀑崖：用户说这里待得最久，要比关卡更精细。远景、草坡、八处陈设全部重画，加了茅屋、秋千、锦鲤和炊烟
 - [ ] 用户试玩听瀑崖
-- [ ] 沉灯古渡：调明暗和层次
+- [x] 沉灯古渡：原本只打算调明暗，实际五段全部重画。每段换了自己的布景、地面和天色，加了会跳的灯火、檐水、水光和转动的水车
+- [ ] 用户试玩沉灯古渡
 - [ ] 千灯画壁：小修
 
 **改哪里**：
@@ -390,6 +391,9 @@ BALANCE=1 npx vitest run tests/loot.test.ts tests/home.test.ts --reporter=verbos
 - 每一段的样子：[cloud.ts](../src/render/scenery/cloud.ts) 的 `acts`，布景摆哪、雾里的剪影、草苔颜色、飘着的东西都在里面
 - 布景零件：共用画法在 [scenic.ts](../src/render/parts/scenic.ts)，菇林 [grove.ts](../src/render/parts/grove.ts)、废窑 [kilns.ts](../src/render/parts/kilns.ts)、缠藤谷 [vinewood.ts](../src/render/parts/vinewood.ts)、断碑坡 [tablets.ts](../src/render/parts/tablets.ts)、观星台和练武场 [observatory.ts](../src/render/parts/observatory.ts)
 - 听瀑崖：远景和瀑布在 [scenery/home.ts](../src/render/scenery/home.ts)，草坡和池子剖面在 [meadow.ts](../src/render/scenery/meadow.ts)，房子和陈设在 [haven.ts](../src/render/parts/haven.ts)，摆放位置是 [render/home.ts](../src/render/home.ts) 的 `props`、`trees`、`stands`，水帘、秋千、锦鲤、炊烟和蝴蝶在 [home-life.ts](../src/render/home-life.ts)
+- 几关共用的雾中剪影、飘浮物和地雾：[acts.ts](../src/render/scenery/acts.ts)
+- 沉灯古渡：每一段的样子和天色在 [ferry.ts](../src/render/scenery/ferry.ts) 的 `acts`、`weathers`；远处的旧镇在 [oldtown.ts](../src/render/scenery/oldtown.ts)，五种地面和平台在 [quay.ts](../src/render/scenery/quay.ts)，灯火、檐水、河灯在 [ferry-life.ts](../src/render/scenery/ferry-life.ts)
+- 沉灯古渡的零件：瓦顶、花窗、灯的共用画法在 [timber.ts](../src/render/parts/timber.ts)，雨巷 [alley.ts](../src/render/parts/alley.ts)、河湾 [bay.ts](../src/render/parts/bay.ts)、沉船滩 [wreck.ts](../src/render/parts/wreck.ts)、水榭 [waterside.ts](../src/render/parts/waterside.ts)、蜃楼 [mirage.ts](../src/render/parts/mirage.ts)
 - 贴图精度：零件的 `detail`，布景用 3，角色默认 5
 - 比角色更近的一层：`Easel` 的 `near`，只能占画面的上下边
 
@@ -404,7 +408,7 @@ BALANCE=1 npx vitest run tests/loot.test.ts tests/home.test.ts --reporter=verbos
 - **主页**：听瀑崖，打赢的 Boss 会来做客
 - **音乐**：每个场景一首，千灯画壁走一段添一件乐器，Boss 战、通关和倒下另有曲子；音乐和音效的音量分开调
 - **存档**：等级、装备、纪录、图谱存在浏览器里，无底洞中途关掉页面也能结算
-- **测试**：759 条，包括机器人模拟整关、难度、掉落产出和养成趟数
+- **测试**：895 条，包括机器人模拟整关、难度、掉落产出和养成趟数
 
 ## 进度记录
 
@@ -433,3 +437,4 @@ BALANCE=1 npx vitest run tests/loot.test.ts tests/home.test.ts --reporter=verbos
 | 2026-12-30 | 第 8 项开始：夜渡云台换上石峰、祥云、落日的远景和条石路，「菇林小径」整段重画作样板，等用户看 |
 | 2026-12-30 | 第 8 项：夜渡云台其余四段和练武场画完，废窑有窑火和红枫，缠藤谷有老榕和灯笼果，断碑坡有龟驮碑和芒草，观星台有浑天仪和月洞门；挡妖怪的真碑也重画了 |
 | 2026-12-30 | 第 8 项：听瀑崖重画。瀑布真的在流，石猴有了自己的茅屋，桃树上搭了木台、挂了秋千，跑过去会带得荡起来，栈桥底下能看见锦鲤 |
+| 2026-12-30 | 第 8 项：沉灯古渡五段重画。雨巷是白墙黛瓦和酒铺，河湾有吊脚楼、罾网和水车，沉船滩搁着一条福船，水榭架在莲池上，蜃楼浮在云海里；地面分成青石码头、木栈桥、泥沙滩、朱漆廊桥和玉台。分享版重新打包，等用户试玩 |

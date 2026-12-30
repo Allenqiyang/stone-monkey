@@ -73,7 +73,7 @@ const scenes: Record<LevelId, () => string> = {
     <rect width="${WIDE}" height="${TALL}" fill="url(#sky)"/>${orb(610, 42, 20, '#fdf6d8')}
     ${hills(126, 70, '#27507a', 0.7, 1.4)}${hills(140, 40, '#1c3c62', 0.8, 3)}
     ${bank(330, 118, 1.3, '#cfe6e0', 0.35)}${bank(760, 122, 1.2, '#cfe6e0', 0.35)}
-    ${props([at('ferryGate', 170, 0.46), at('reedClump', 268, 0.56), at('sunkRoof', 372, 0.42), at('lanternPole', 446, 0.62), at('waterPavilion', 560, 0.46), at('mastWreck', 712, 0.46), at('lotusPatch', 836, 0.5), at('reedClump', 640, 0.46)], 0.84)}
+    ${props([at('ferryGate', 170, 0.46), at('reedClump', 268, 0.56), at('alleyHouse', 372, 0.36), at('lanternPole', 446, 0.62), at('waterPavilion', 560, 0.46), at('mastWreck', 712, 0.46), at('lotusPatch', 836, 0.5), at('reedClump', 640, 0.46)], 0.84)}
     <rect y="${GROUND}" width="${WIDE}" height="50" fill="url(#floor)" stroke="${LINE}" stroke-width="2"/>
     <path d="${Array.from({ length: 34 }, (_, i) => `M${(i * 137) % 880},${GROUND + 6 + (i % 4) * 6} q9,-4 18,0 t18,0`).join(' ')}" fill="none" stroke="#a9e0e4" stroke-width="1.5" stroke-opacity=".5"/>`,
   // 灯火通明的画壁：挂轴、灯龛、红门

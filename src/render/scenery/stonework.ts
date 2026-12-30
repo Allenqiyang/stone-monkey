@@ -1,6 +1,6 @@
 import type Phaser from 'phaser'
 import type { Platform, StageDef } from '../../core/stage'
-import { canvasImage, css, dice, down, halo, hash, trace, type C } from './paint'
+import { canvasImage, css, dice, down, halo, hash, scatter, trace, type C } from './paint'
 
 /** 石道和石台。画在世界坐标里，y 往下为正，0 是脚踩的那条线 */
 
@@ -164,9 +164,7 @@ function sprouts(c: C, x: number, y: number, size: number, seed: number) {
 
 /** 石道的一截。所有东西都按世界坐标定位置，左右两截自然接得上 */
 function drawPath(c: C, from: number, to: number, turfAt: (x: number) => Turf) {
-  const each = (step: number, reach: number, salt: number, draw: (x: number, seed: number, roll: number) => void) => {
-    for (let i = Math.floor((from - reach) / step); i * step < to + reach; i++) draw(i * step + hash(i * 1.7 + salt) * step * 0.6, i * 7 + salt, hash(i * 3.1 + salt * 2))
-  }
+  const each = (step: number, reach: number, salt: number, draw: Parameters<typeof scatter>[5]) => scatter(from, to, step, reach, salt, draw)
   c.fillStyle = css(stone.gap)
   c.fillRect(from, 0, to - from, BELOW)
   // 三层条石，越往下越暗

@@ -1,42 +1,23 @@
-import type Phaser from 'phaser'
 import type { StageDef } from '../../core/stage'
 import { clamp01, type G } from '../draw'
+import { drift, groundMist, silhouettes, ZOOM, type Act } from './acts'
 import { plant, VIEW_W, type Easel, type Prop, type Scenery } from './kit'
 import { canvasImage, css, dice, down, hash, trace, type C } from './paint'
-import { feather, shadowRow } from './rows'
 import { DEEP, layPath, terrace, type Turf } from './stonework'
 import { vista } from './vista'
 
-/** 远景里一个单位是画面的一格，关卡里的一个单位在画面上是 1.25 格 */
-const ZOOM = 1.25
-
-/** 空中飘着的东西：孢子浮着，火星往上窜，落叶和草絮往下飘 */
-interface Motes {
-  kind: 'float' | 'rise' | 'fall'
-  colors: number[]
-  count: number
-}
-
 /** 一段路的样子 */
-interface Act {
-  id: string
-  /** 这一段的布景从哪里到哪里 */
-  from: number
-  to: number
+interface CloudAct extends Act {
   turf: Turf
   /** 布景染的颜色，压暗一点，前面的角色才跳得出来。灯火单独列，不压 */
   tint: number
   props: Prop[]
   lamps: Prop[]
-  /** 雾里的剪影：位置从这一段的左边算起，按远景的格子 */
-  far: { list: Prop[]; top: number; foot: number; edge: number }
-  mist: number
-  motes: Motes[]
   /** 近景草叶里夹着什么 */
   close: 'shroom' | 'jar' | 'vine' | 'reed' | 'pine'
 }
 
-const acts: Act[] = [
+const acts: CloudAct[] = [
   {
     id: 'grove', from: -400, to: 1525,
     turf: { moss: [0x93c98c, 0x438a70, 0x214e5a], blade: [0x9fe0b4, 0x2f7a72], tint: 0xffffff },
@@ -141,20 +122,6 @@ const acts: Act[] = [
 ]
 
 const actAt = (x: number) => acts.find((act) => x < act.to) ?? acts[acts.length - 1]
-/** 中景：雾里一排剪影，朝着天光的一边有道亮边。比远山走得快，比布景走得慢 */
-function silhouettes({ scene, shelf }: Easel) {
-  const factor = 0.62
-  const { layer } = shelf(factor)
-  const place = (x: number) => (x * ZOOM - VIEW_W / 2) * factor + VIEW_W / 2
-  for (const { id, from, to, far } of acts) {
-    // 一段比一段叠进去一点，隐去的地方正好接上
-    const over = 130
-    const [left, right] = [place(from) - over, place(to) + over]
-    const list = far.list.map(([key, x, scale, flip]): Prop => [key, x + over * 0.4, scale, flip])
-    layer.add(shadowRow(scene, `cloud-row-${id}`, right - left, list, far, over * 1.4).setPosition(left, 116))
-  }
-}
-
 /** 落日斜照下来的几道光 */
 function sunbeams({ scene, shelf }: Easel) {
   // 故意画得很小再放大，边缘才是虚的
@@ -174,7 +141,7 @@ function sunbeams({ scene, shelf }: Easel) {
 }
 
 /** 近景剪影里夹着的东西，画在宽 360、高 150 的纸上，底边是画面下沿 */
-const closeShapes: Record<Act['close'], (c: C, roll: (low?: number, high?: number) => number) => void> = {
+const closeShapes: Record<CloudAct['close'], (c: C, roll: (low?: number, high?: number) => number) => void> = {
   shroom(c, roll) {
     for (const [x, tall, half] of [[roll(110, 170), 70, 25], [roll(200, 250), 46, 17]]) {
       c.fillRect(x - half * 0.18, 150 - tall, half * 0.36, tall)
@@ -292,67 +259,13 @@ function closeUps({ scene, stage, near }: Easel) {
   }
 }
 
-/** 空中飘着的孢子、火星、落叶。只画镜头里看得见的 */
-function drift({ scene, near }: Easel) {
-  const g = scene.add.graphics()
-  near(1).layer.add(g)
-  const spark = (x: number, y: number, r: number, color: number, glow: number) => {
-    g.fillStyle(color, 0.12 * glow).fillCircle(x, y, r * 4.6)
-    g.fillStyle(color, 0.24 * glow).fillCircle(x, y, r * 2.4)
-    g.fillStyle(0xffffff, 0.85 * glow).fillCircle(x, y, r)
-  }
-  const petal = (x: number, y: number, size: number, turn: number, color: number, alpha: number) => {
-    const [cx, cy] = [Math.cos(turn) * size, Math.sin(turn) * size * 0.8]
-    g.fillStyle(color, alpha).fillTriangle(x - cx, y - cy, x + cy * 0.5, y - cx * 0.5, x + cx, y + cy).fillTriangle(x - cx, y - cy, x - cy * 0.5, y + cx * 0.5, x + cx, y + cy)
-  }
-  return (time: number, cameraX: number) => {
-    g.clear()
-    acts.forEach(({ from, to, motes }, a) => {
-      const [left, wide] = [from * ZOOM, (to - from) * ZOOM]
-      if (left > cameraX + VIEW_W + 60 || left + wide < cameraX - 60) return
-      motes.forEach(({ kind, colors, count }, m) => {
-        for (let n = 0; n < count; n++) {
-          const seed = n + a * 100 + m * 50
-          const home = left + hash(seed * 2.3) * wide
-          if (home < cameraX - 140 || home > cameraX + VIEW_W + 140) continue
-          const color = colors[n % colors.length]
-          const size = 0.9 + hash(seed * 7.7) * 0.9
-          if (kind === 'float') {
-            const x = home + Math.sin(time * 0.006 + n * 2.1) * 34 + Math.sin(time * 0.0023 + n) * 26
-            spark(x, 150 + hash(seed * 4.9) * 262 + Math.sin(time * 0.011 + n * 1.3) * 16, size, color, (0.5 + 0.5 * Math.sin(time * 0.03 + n * 1.9)) * 0.75)
-            continue
-          }
-          // 一趟走完淡出，换个起点再来
-          const phase = (time * (0.0016 + hash(seed) * 0.0012) + hash(seed * 3.3)) % 1
-          const fade = Math.sin(phase * Math.PI)
-          if (kind === 'rise') spark(home + Math.sin(phase * 9 + n) * 16 + phase * 30, 424 - phase * 250, size * (1.1 - phase * 0.6), color, fade * 0.85)
-          else petal(home + Math.sin(phase * 8 + n) * 26 - phase * 90, 110 + phase * 310, 2.6 + size * 1.5, time * 0.03 + n * 1.7 + Math.sin(phase * 11), color, fade * 0.85)
-        }
-      })
-    })
-  }
-}
-
-/** 贴地的一层薄雾，把布景往后推，前面的角色才分明 */
-function groundMist(scene: Phaser.Scene, layer: Phaser.GameObjects.Container) {
-  for (const { id, from, to, mist } of acts) {
-    const over = 110
-    const wide = to - from + over * 2
-    layer.add(canvasImage(scene, `cloud-mist-${id}`, wide, 150, 0.3, (c) => {
-      c.fillStyle = down(c, 0, 150, [0, css(mist, 0)], [0.55, css(mist, 0.13)], [1, css(mist, 0.4)])
-      c.fillRect(0, 0, wide, 150)
-      feather(c, wide, 150, over * 2, over * 2)
-    }).setPosition(from - over, -146))
-  }
-}
-
 /** 第一关：云海上的石道，天色从黄昏走到黎明。五段路各有各的布景 */
 export const cloud: Scenery = {
   backdrop(easel) {
     const far = vista(easel)
-    silhouettes(easel)
+    silhouettes(easel, 'cloud', acts)
     const beams = sunbeams(easel)
-    const motes = drift(easel)
+    const motes = drift(easel, acts)
     closeUps(easel)
     return {
       draw(frame) {
@@ -365,7 +278,7 @@ export const cloud: Scenery = {
   ground: underlay,
   props(scene, layer, stage) {
     for (const { props, tint } of acts) plant(scene, layer, props, tint)
-    groundMist(scene, layer)
+    groundMist(scene, layer, 'cloud', acts)
     for (const { lamps } of acts) plant(scene, layer, lamps, 0xf4e8f0)
     for (const platform of stage.platforms) terrace(scene, layer, platform, actAt(platform.x + platform.w / 2).turf)
     layPath(scene, layer, stage, (x) => actAt(x).turf)

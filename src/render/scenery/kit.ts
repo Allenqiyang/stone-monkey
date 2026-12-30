@@ -100,11 +100,12 @@ export function stonePlatform(g: G, { x, y, w }: Platform) {
 export type Prop = [key: string, x: number, scale: number, flip?: boolean]
 
 export function plant(scene: Phaser.Scene, layer: Phaser.GameObjects.Container, list: Prop[], tint: number, alpha = 1) {
-  for (const [key, x, scale, flip] of list) {
+  return list.map(([key, x, scale, flip]) => {
     const image = makePart(scene, key)
     // 布景压暗，突出前面的角色
     image.setPosition(x, 5).setScale(image.scaleX * scale * (flip ? -1 : 1), image.scaleY * scale).setTint(tint)
     if (alpha < 1) image.setAlpha(alpha)
     layer.add(image)
-  }
+    return image
+  })
 }
