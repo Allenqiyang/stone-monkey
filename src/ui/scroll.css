@@ -113,7 +113,8 @@
 .ink-btn:hover:not(:disabled) { background-size: 100% 7px; color: var(--cinnabar); }
 .ink-btn:disabled { color: #a08c6c; cursor: default; }
 .seal-btn:focus-visible, .ink-btn:focus-visible { outline: 2px dashed var(--cinnabar); outline-offset: 3px; }
-.sheet-close { position: absolute; top: 22px; right: 34px; }
+/* 卷里的内容排在它后面，得压在最上层，不然会被横跨整行的页签挡住点不到 */
+.sheet-close { position: absolute; top: 22px; right: 34px; z-index: 4; }
 
 @media (max-width: 760px) {
   .veil { padding: 20px 26px; }
