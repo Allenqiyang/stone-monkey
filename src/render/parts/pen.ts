@@ -3,6 +3,8 @@ export interface Part {
   /** 视野范围：左、上、宽、高 */
   box: [number, number, number, number]
   body: string
+  /** 每个世界像素对应几个贴图像素。不写就和角色一样细，布景可以低一些省显存 */
+  detail?: number
 }
 
 export const LINE = '#1c1728'

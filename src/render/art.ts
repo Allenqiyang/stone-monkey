@@ -14,21 +14,26 @@ import { common } from './parts/common'
 import { copycat } from './parts/copycat'
 import { dojo } from './parts/dojo'
 import { ferry } from './parts/ferry'
+import { grove } from './parts/grove'
 import { guard } from './parts/guard'
 import { heron } from './parts/heron'
 import { home } from './parts/home'
 import { icons, innerIcons } from './parts/icons'
 import { jar } from './parts/jar'
+import { kilns } from './parts/kilns'
 import { lotus } from './parts/lotus'
 import { monkey } from './parts/monkey'
 import { mural } from './parts/mural'
+import { observatory } from './parts/observatory'
 import { defs, grad, type Part } from './parts/pen'
 import { puffer } from './parts/puffer'
 import { rat } from './parts/rat'
 import { shots } from './parts/shots'
 import { shroom } from './parts/shroom'
+import { tablets } from './parts/tablets'
 import { tadpole } from './parts/tadpole'
 import { vine } from './parts/vine'
+import { vinewood } from './parts/vinewood'
 import { wyrm } from './parts/wyrm'
 
 /** 每个世界像素对应的贴图像素。画面放大后仍有富余 */
@@ -41,7 +46,7 @@ const ART_SCALE = 5
 export const shelves: Record<string, Part>[] = [
   monkey,
   shroom, jar, brute, vine, bell, heron, puffer, tadpole, rat, guard, copycat, brush, wyrm, catfish, lotus, clam, shots,
-  cloud, ferry, mural, home, abyss, common, dojo,
+  cloud, grove, kilns, vinewood, tablets, observatory, ferry, mural, home, abyss, common, dojo,
 ]
 const parts: Record<string, Part> = Object.assign({}, ...shelves)
 
@@ -73,6 +78,9 @@ export const jadeKey = (key: string) => (guardParts.includes(key) ? `${key}@jade
 const gearDefs = (theme: Theme) => `<defs>${grad('gearMain', ...tones[theme].main)}${grad('gearAccent', ...tones[theme].accent)}</defs>`
 const gearPart = (slot: Slot, theme: Theme): Part => ({ box: gearBox, body: gearDefs(theme) + gearBody(slot, theme) })
 export const gearKey = (slot: Slot, theme: Theme) => `gear-${slot}-${theme}`
+
+/** 一个零件实际用多细的贴图 */
+const fineness = (part: Part | undefined, scale: number) => Math.min(scale, part?.detail ?? scale)
 
 const svgText = ({ box: [x, y, w, h], body }: Part, scale: number) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${w * scale}" height="${h * scale}" viewBox="${x} ${y} ${w} ${h}" stroke-linejoin="round" stroke-linecap="round">${defs}${body}</svg>`
@@ -154,7 +162,7 @@ const sheet = (): Record<string, Part> => ({
 
 /** 每张贴图的 SVG 源码，含换装后的配色版本和装备图标 */
 function sources(scale = 1): Record<string, string> {
-  const out = Object.fromEntries(Object.entries(sheet()).map(([key, part]) => [key, svgText(part, scale)]))
+  const out = Object.fromEntries(Object.entries(sheet()).map(([key, part]) => [key, svgText(part, fineness(part, scale))]))
   for (const key of inked) out[inkKey(key)] = washed(out[key])
   for (const key of guardParts) out[jadeKey(key)] = recolor(out[key], jade)
   for (const theme of themes) {
@@ -192,7 +200,7 @@ export function registerArt(scene: Phaser.Scene, art: Map<string, HTMLCanvasElem
 /** 创建一个部件，原点对准关节 */
 export function makePart(scene: Phaser.Scene, key: string): Phaser.GameObjects.Image {
   const [x, y, w, h] = sheetBox(key)
-  return scene.add.image(0, 0, key).setOrigin(-x / w, -y / h).setScale(1 / ART_SCALE)
+  return scene.add.image(0, 0, key).setOrigin(-x / w, -y / h).setScale(1 / fineness(parts[key], ART_SCALE))
 }
 export const PART_SCALE = 1 / ART_SCALE
 

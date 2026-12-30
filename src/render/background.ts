@@ -22,21 +22,30 @@ export class Background {
   /** 闪电把天照亮的强度 */
   private glare = 0
 
-  constructor(scene: Phaser.Scene, root: Phaser.GameObjects.Container, private stage: StageDef) {
+  constructor(scene: Phaser.Scene, root: Phaser.GameObjects.Container, private stage: StageDef, front: Phaser.GameObjects.Container) {
     root.removeAll(true)
+    front.removeAll(true)
     const sheet = () => {
       const g = scene.add.graphics()
       root.add(g)
       return g
     }
+    const shelf = (home: Phaser.GameObjects.Container) => (factor: number) => {
+      const layer = scene.add.container(0, 0)
+      home.add(layer)
+      this.layers.push({ g: layer, factor })
+      return { layer, width: stage.width * factor + VIEW_W }
+    }
     this.backdrop = sceneries[stage.id].backdrop({
-      stage, sheet,
+      scene, stage, sheet,
       sky: sheet(),
       strip: (factor) => {
         const g = sheet()
         this.layers.push({ g, factor })
         return { g, width: stage.width * factor + VIEW_W }
       },
+      shelf: shelf(root),
+      near: shelf(front),
       slip: (thing, behind, factor) => {
         root.addAt(thing, root.getIndex(behind))
         this.layers.push({ g: thing, factor })
@@ -63,12 +72,12 @@ export class Background {
 
 export function drawGround(g: G, stage: StageDef) {
   g.clear()
-  sceneries[stage.id].ground(g, stage)
+  sceneries[stage.id].ground?.(g, stage)
 }
 
 /** 单向平台，能从下面跳上去 */
 export function drawPlatform(g: G, platform: Platform, stage: StageDef) {
-  sceneries[stage.id].platform(g, platform, stage)
+  sceneries[stage.id].platform?.(g, platform, stage)
 }
 
 /** 每一段的布景。不参与碰撞，只负责氛围 */

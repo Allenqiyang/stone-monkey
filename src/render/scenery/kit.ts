@@ -13,8 +13,15 @@ export interface Strip {
   width: number
 }
 
+/** 一层贴图，以及要铺多宽镜头才走不出去 */
+export interface Shelf {
+  layer: Phaser.GameObjects.Container
+  width: number
+}
+
 /** 搭远景用的家什。先要的在下面，后要的叠在上面 */
 export interface Easel {
+  scene: Phaser.Scene
   stage: StageDef
   /** 天空，垫在最底下，每帧重画 */
   sky: G
@@ -22,6 +29,10 @@ export interface Easel {
   sheet(): G
   /** 跟着镜头横移的一层，factor 越小越远 */
   strip(factor: number): Strip
+  /** 同上，不过里面放的是贴图 */
+  shelf(factor: number): Shelf
+  /** 挡在角色前面的一层，factor 大于 1 才像离得近。只能占画面的上下边，不能遮住打斗 */
+  near(factor: number): Shelf
   /** 事后再往某一层后面塞一样东西 */
   slip(thing: Phaser.GameObjects.Container, behind: G, factor: number): void
 }
@@ -46,8 +57,9 @@ export interface Backdrop {
 /** 一关的画法。加新关卡就照着写一份，登记到 background.ts 的 sceneries 里 */
 export interface Scenery {
   backdrop(easel: Easel): Backdrop
-  ground(g: G, stage: StageDef): void
-  platform(g: G, platform: Platform, stage: StageDef): void
+  /** 地面和平台。用贴图画的关卡在 props 里铺，这两样可以不写 */
+  ground?(g: G, stage: StageDef): void
+  platform?(g: G, platform: Platform, stage: StageDef): void
   /** 布景，不参与碰撞 */
   props?(scene: Phaser.Scene, layer: Phaser.GameObjects.Container, stage: StageDef): void
 }

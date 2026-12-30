@@ -110,6 +110,8 @@ export class GameScene extends Phaser.Scene {
   hud!: Hud
   background!: Background
   private skyRoot!: Phaser.GameObjects.Container
+  /** 比角色更近的一层景，压在关卡上面、界面下面 */
+  private nearRoot!: Phaser.GameObjects.Container
   private ground!: G
   private props!: Phaser.GameObjects.Container
   /** 变身后代替石猴出场的妖怪骨骼 */
@@ -207,6 +209,7 @@ export class GameScene extends Phaser.Scene {
       this.stage.add(t)
     }
 
+    this.nearRoot = this.add.container(0, 0).setScale(RENDER_SCALE)
     this.screen = graphics()
     const hud = this.add.container(0, 0).setScale(RENDER_SCALE)
     this.hud = new Hud(this, hud, RENDER_SCALE)
@@ -305,7 +308,7 @@ export class GameScene extends Phaser.Scene {
     const { stage } = this.world
     if (this.built === stage) return
     this.built = stage
-    this.background = new Background(this, this.skyRoot, stage)
+    this.background = new Background(this, this.skyRoot, stage, this.nearRoot)
     this.background.lanterns = this.hooks.cleared('ferry')
     if (this.hooks.cleared('mural')) this.background.hangDragon(this)
     drawGround(this.ground, stage)
