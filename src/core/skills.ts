@@ -1,6 +1,7 @@
+import { noInner, type InnerId } from './inner'
 import { tenths } from './words'
 
-export type SkillId = 'launcher' | 'whirl' | 'clones' | 'cloud' | 'bind' | 'pillar'
+export type SkillId = 'launcher' | 'chase' | 'whirl' | 'clones' | 'cloud' | 'cleave' | 'bind' | 'pillar'
 
 export interface SkillDef {
   name: string
@@ -18,12 +19,16 @@ export interface SkillDef {
 }
 
 export const MAX_RANK = 5
+/** 灵力上限的底子。练了纳海会更高，实际用 World.maxMp */
 export const MAX_MP = 100
 export const MAX_FURY = 100
 
 /** 第 3、5 重质变的数值。说明文字由它们写成，改这里两边一起变 */
 export const perkPower = {
-  launcher: { mp: 8 },
+  /** 只返还一半，不然挑山等于白放 */
+  launcher: { mp: 4 },
+  /** 砸落时震开多远、伤害多少；第 5 重卷起旁边敌人的那一下打多重 */
+  chase: { reach: 150, damage: 24, lift: 8 },
   whirl: { range: 0.3, speed: 2 },
   cloud: { haste: 0.4, refund: 0.5 },
   /** 初始、第 3 重、第 5 重各有几个分身 */
@@ -39,6 +44,11 @@ export const skills: Record<SkillId, SkillDef> = {
     mp: 8, fury: 0, cooldown: 50, unlockLevel: 1, air: false,
     perks: { 3: `命中返还 ${K.launcher.mp} 点灵力`, 5: '附带向前的震地波' },
   },
+  chase: {
+    name: '赶月', key: 'Y', desc: '跃上半空，追着被挑飞的敌人连打五棍，最后一棍把它砸回地面。自己跳起来也能用。',
+    mp: 18, fury: 0, cooldown: 200, unlockLevel: 2, air: true,
+    perks: { 3: '敌人砸到地上时，震开旁边的敌人', 5: '跃起时把附近的敌人一起卷上半空' },
+  },
   whirl: {
     name: '风火棍', key: 'I', desc: '舞棍成轮，边走边打，把周围敌人卷到身前，最后一击震飞。',
     mp: 25, fury: 0, cooldown: 240, unlockLevel: 1, air: true,
@@ -53,6 +63,11 @@ export const skills: Record<SkillId, SkillDef> = {
     name: '身外身', key: 'O', desc: '拔一把毫毛，化出分身持棍向前冲杀。',
     mp: 30, fury: 0, cooldown: 360, unlockLevel: 3, air: true,
     perks: { 3: `分身增至 ${K.clones.count[1]} 个`, 5: `分身增至 ${K.clones.count[2]} 个` },
+  },
+  cleave: {
+    name: '撼岳', key: 'F', desc: '举棍过顶，站定蓄力，再一棍砸下，最能打破霸体。蓄力时挨打会被打断，灵力退回。',
+    mp: 22, fury: 0, cooldown: 360, unlockLevel: 3, air: false,
+    perks: { 3: '蓄力时挨打也不会被打断', 5: '蓄力快三分之一' },
   },
   bind: {
     name: '定身法', key: 'H', desc: '定住周围敌人。定身时受伤更重，积攒的击退会在解除时一次爆发。',
@@ -78,6 +93,10 @@ export interface Hero {
   mp: number
   fury: number
   ranks: Record<SkillId, number>
+  /** 内功各练到第几重 */
+  inner: Record<InnerId, number>
+  /** 靠战绩换来过几点技能点，见 feats.ts */
+  bonus: number
   cooldowns: Record<SkillId, number>
 }
 
@@ -87,6 +106,8 @@ const perSkill = (value: (id: SkillId) => number) =>
 export const newHero = (): Hero => ({
   level: 1, xp: 0, points: 0, mp: MAX_MP, fury: 0,
   ranks: perSkill(freeRank),
+  inner: noInner(),
+  bonus: 0,
   cooldowns: perSkill(() => 0),
 })
 

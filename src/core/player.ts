@@ -9,8 +9,11 @@ import { applyMovement, coast } from './motion'
 import { isActive, lightChain, totalFrames, type MoveId } from './moves'
 import { INK_DODGE, mired } from './puddles'
 import { hurtForm, moveForm, tryForm, tryShift } from './shapeshift'
-import { MAX_FURY, MAX_MP, skills } from './skills'
+import { innerPower, MAX_INNER } from './inner'
+import { gainMp } from './rewards'
+import { MAX_FURY, skills } from './skills'
 import { DEATH_FRAMES, GROUND_Y, SLOW_FRAMES, type HurtResult, type PlayerHit } from './state'
+import { charging, fumble, hurried } from './stunts'
 import { jumpPhysics } from './tuning'
 import type { World } from './world'
 
@@ -75,6 +78,7 @@ export function stepPlayer(w: World, input: InputFrame) {
 
   if (p.move) {
     p.moveFrame++
+    if (hurried(w)) p.moveFrame++
     if (p.moveFrame > totalFrames(w.moves[p.move])) endMove(w)
   }
 
@@ -239,18 +243,24 @@ export function unroot(w: World) {
   w.emit({ type: 'unrooted', x: w.player.x })
 }
 
+/** 看破一次回多少灵力 */
+const PERFECT_MP = 10
+
 /** 小怪的攻击碰到玩家 */
 export function hurtPlayer(w: World, hit: PlayerHit, dir: Facing): HurtResult {
   const p = w.player
   const { dodge, foe } = w.tuning
+  const { inner } = w.hero
   if (p.dead > 0) return 'immune'
   if (p.dodge > 0 && p.dodge <= dodge.invincible) {
-    if (p.dodge <= dodge.perfect && !p.perfected) {
+    if (p.dodge <= dodge.perfect + inner.insight * innerPower.insight.frames && !p.perfected) {
       p.perfected = true
+      // 心眼练满，看破后马上能再闪
+      if (inner.insight >= MAX_INNER) p.dodgeCooldown = 0
       w.slow = SLOW_FRAMES
       if (w.sets.shroom >= 4) w.edge = setPower.shroom.edgeFrames
       w.hero.fury = Math.min(MAX_FURY, w.hero.fury + 15)
-      w.hero.mp = Math.min(MAX_MP, w.hero.mp + 10)
+      gainMp(w, PERFECT_MP + inner.yield * innerPower.yield.mp)
       w.emit({ type: 'perfect', x: p.x, y: p.y })
       if (w.boon('gale')) nova(w, 'gale', 230, { damage: boonPower.gale.damage * w.boon('gale'), knockX: 3, knockY: -13 })
     }
@@ -273,8 +283,12 @@ export function hurtPlayer(w: World, hit: PlayerHit, dir: Facing): HurtResult {
   const spinning = committed && p.move === 'whirl' && p.moveFrame > def!.startup
   // 镇石四件套：轻击打不断动作，体力过半以下更耐打
   const rocky = w.sets.brute >= 4
-  const armored = spinning || (rocky && !hit.root && hit.damage <= 9)
-  const guard = (1 - w.stats.guard) * (rocky && p.hp < w.maxHp / 2 ? 1 - setPower.brute.low : 1) * (spinning ? 0.5 : 1)
+  // 撼岳练到第 3 重，蓄力时只掉血、不会被打断
+  const steadfast = charging(w) && w.hero.ranks.cleave >= 3 && !hit.root
+  const armored = spinning || steadfast || (rocky && !hit.root && hit.damage <= 9)
+  // 护体：体力还足的时候少受些伤
+  const husk = p.hp > w.maxHp * innerPower.husk.above ? 1 - inner.husk * innerPower.husk.guard : 1
+  const guard = husk * (1 - w.stats.guard) * (rocky && p.hp < w.maxHp / 2 ? 1 - setPower.brute.low : 1) * (spinning ? 0.5 : 1)
 
   const damage = Math.max(1, Math.round(hit.damage * foe.damageScale * (w.stage.power?.damage ?? 1) * guard))
   if (!w.immortal) p.hp = Math.max(0, p.hp - damage)
@@ -308,6 +322,7 @@ export function hurtPlayer(w: World, hit: PlayerHit, dir: Facing): HurtResult {
     return 'hit'
   }
 
+  fumble(w)
   if (hit.root) {
     endMove(w)
     p.vx = 0

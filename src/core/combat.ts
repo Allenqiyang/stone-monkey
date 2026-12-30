@@ -1,4 +1,5 @@
-import { daze, interrupt, isExposed, isShut } from './ai'
+import { hunt } from './feats'
+import { attackPhase, daze, interrupt, isExposed, isShut } from './ai'
 import { cornered, counter, rally, staunch } from './brains'
 import { atLevel, boonPower } from './boons'
 import { enemyDefs, type Enemy } from './enemies'
@@ -10,10 +11,12 @@ import { clamp, overlaps, type Facing, type Rect } from './geometry'
 import { fallFlat } from './guards'
 import { callWyrm, inGilt, staffEdge } from './heirlooms'
 import { isFormMove, type HitSpec, type MoveDef, type MoveId } from './moves'
-import { claim, dropLoot, gainSand, gainXp, mend } from './rewards'
-import { MAX_FURY, MAX_MP, perkPower, rankPower, skillIds, skills, type SkillId } from './skills'
+import { innerPower, MAX_INNER } from './inner'
+import { claim, dropDew, dropLoot, gainMp, gainSand, gainXp, mend, shedDew } from './rewards'
+import { MAX_FURY, perkPower, rankPower, skillIds, skills, type SkillId } from './skills'
 import { hurtbox, isDead, isFlat, RESPAWN_FRAMES, untouchable } from './state'
 import type { World } from './world'
+import { gatherTo, liftOf } from './stunts'
 import { isRinged, spoil } from './wyrm'
 
 /** 洞里小怪多，经验减半 */
@@ -41,13 +44,16 @@ export function resolveMelee(w: World) {
     if (untouchable(e) || !overlaps(box, hurtbox(e))) continue
     const log = w.hitLog.get(e.id) ?? { count: 0, frame: -Infinity }
     if (log.count >= def.hits || p.moveFrame - log.frame < def.hitGap) continue
+    const finishing = def.finishAt > 0 && p.moveFrame >= def.finishAt
+    if (def.finishAt > 0 && !finishing && log.count >= def.hits - 1) continue
 
     // 最后一段，或者判定即将结束来不及再打一段，都按收尾处理
-    const final = log.count + 1 === def.hits || p.moveFrame + def.hitGap > def.startup + def.active
+    const final = def.finishAt > 0 ? finishing : log.count + 1 === def.hits || p.moveFrame + def.hitGap > def.startup + def.active
     w.hitLog.set(e.id, { count: final ? def.hits : log.count + 1, frame: p.moveFrame })
 
     // 多段的中间几下把敌人拢在身前，保证后续打得中
-    const spec = final ? def : tickSpec(def, move === 'whirl' ? clamp((p.x + p.facing * 40 - e.x) * 0.14, -6, 6) * p.facing : 1.2)
+    const spec = final ? def : tickSpec(def, move === 'whirl' ? clamp((p.x + p.facing * 40 - e.x) * 0.14, -6, 6) * p.facing : move === 'chase' ? gatherTo(w, e) : 1.2)
+    if (move === 'chase' && !final) spec.airKnockY = liftOf(e)
     applyHit(w, e, { ...spec, damage: spec.damage * edge }, p.facing, move, box, final)
 
     // 突刺一路贯穿，后面几个只略顿一下，冲势不断
@@ -64,7 +70,7 @@ export function resolveMelee(w: World) {
 
 function onFirstHit(w: World, move: MoveId) {
   const h = w.hero
-  if (move === 'launcher' && h.ranks.launcher >= 3) h.mp = Math.min(MAX_MP, h.mp + perkPower.launcher.mp)
+  if (move === 'launcher' && h.ranks.launcher >= 3) gainMp(w, perkPower.launcher.mp)
   if (move === 'cloud' && h.ranks.cloud >= 5) h.cooldowns.cloud = Math.floor(h.cooldowns.cloud * (1 - perkPower.cloud.refund))
 }
 
@@ -97,7 +103,7 @@ export function applyHit(w: World, e: Enemy, spec: HitSpec, dir: Facing, move: M
   if (!foe && parried(w, e, dir, move, final, box)) return
   const c = w.tuning.combat
   const s = w.tuning.skill
-  const ranks = w.hero.ranks
+  const { ranks, inner } = w.hero
   const bound = e.bound > 0
   const airborne = !e.grounded
   const weight = enemyDefs[e.kind].weight
@@ -122,6 +128,10 @@ export function applyHit(w: World, e: Enemy, spec: HitSpec, dir: Facing, move: M
     if (move in skills && w.sets.copycat >= 2) power *= 1 + setPower.copycat.skill
     if (w.boon('giant')) power *= 1 + boonPower.giant.damage
     if (w.boon('brink') && w.player.hp < w.maxHp / 2) power *= 1 + w.boon('brink') * boonPower.brink.damage
+    // 乘隙：收招不及、晕眩、露出空当的敌人
+    if (inner.gap && (exposed || e.dizzy > 0 || attackPhase(e)?.phase === 'recovery')) power *= 1 + inner.gap * innerPower.gap.damage
+    // 叠浪：连击越长越重
+    if (inner.surge) power *= 1 + inner.surge * innerPower.surge.damage * Math.min(innerPower.surge.most, Math.floor(w.combo.hits / innerPower.surge.every))
     ambush = !!w.form?.ambush && move === w.player.move
     if (ambush) power *= AMBUSH
     const feint = w.feinted && move === w.player.move
@@ -160,11 +170,11 @@ export function applyHit(w: World, e: Enemy, spec: HitSpec, dir: Facing, move: M
   if (!foe) {
     w.combo = { hits: w.combo.hits + 1, damage: w.combo.damage + damage, linger: c.comboWindow }
     callWyrm(w)
-    w.hero.mp = Math.min(MAX_MP, w.hero.mp + (move in skills ? 0 : s.mpOnHit))
+    if (!(move in skills)) gainMp(w, s.mpOnHit)
     // 绝技本身不攒怒气，避免无限循环
     if (move !== 'pillar' && !w.form) w.hero.fury = Math.min(MAX_FURY, w.hero.fury + s.furyOnHit * (final ? 1 : 0.4) * (1 + w.stats.rage))
     if (w.boon('drain') && w.combo.hits % boonPower.drain.every === 0) mend(w, w.maxHp * atLevel(boonPower.drain.heal, w.boon('drain')))
-    if (w.stats.leech > 0 && w.player.dead === 0) w.player.hp = Math.min(w.maxHp, w.player.hp + damage * w.stats.leech)
+    drink(w, damage)
   }
 
   // 霸体：韧性打空前只掉血、不后退、不中断出招。技能削韧更快，绝技直接击破
@@ -174,14 +184,18 @@ export function applyHit(w: World, e: Enemy, spec: HitSpec, dir: Facing, move: M
     const steady = e.steady > 0 ? 0.25 : 1
     // 门神埋头补画时下盘不稳，一挑就起
     const uprooted = e.act === 'repaint' && move === 'launcher'
-    e.poise -= (move === 'pillar' && steady === 1) || uprooted ? Infinity : damage * (move in skills || isFormMove(move) ? 1.7 : 1) * (exposed ? 1.5 : 1) * steady
+    e.poise -= (move === 'pillar' && steady === 1) || uprooted ? Infinity : damage * (foe ? 1 : 1 + inner.weight * innerPower.weight.poise) * (move in skills || isFormMove(move) ? 1.7 : 1) * (exposed ? 1.5 : 1) * steady
     armored = e.poise > 0
     if (!armored) {
       e.poise = poise
       w.emit({ type: 'poiseBreak', x: e.x, y: e.y })
       // Boss 被破防后会晕一阵，这是最好的输出机会
       if (hulk) interrupt(e, 36)
-      if (boss) daze(w, e, hulk ? 160 : 200)
+      if (boss) {
+        daze(w, e, Math.round((hulk ? 160 : 200) * (inner.weight >= MAX_INNER ? 1 + innerPower.weight.daze : 1)))
+        // Boss 战里没有小怪可打，灵力从这里来
+        if (w.run) dropDew(w, e.x, e.y - 60)
+      }
     }
   }
   e.hitstop = Math.max(e.hitstop, Math.round(spec.hitstop * c.hitstopScale * (armored ? 0.5 : 1)))
@@ -216,6 +230,7 @@ export function applyHit(w: World, e: Enemy, spec: HitSpec, dir: Facing, move: M
   e.stun = Math.round(spec.hitstun * c.hitstunScale)
   e.vx = kx
   e.bounced = false
+  e.plunge = move === 'chase' && final && airborne && ky > 0
   if (airborne || ky < 0) {
     e.vy = ky
     e.grounded = false
@@ -226,11 +241,21 @@ export function applyHit(w: World, e: Enemy, spec: HitSpec, dir: Facing, move: M
   if (lethal) kill(w, e, dir)
 }
 
+/** 打出去的伤害化成体力：装备的伤害回复和嗜血合在一起，每秒有上限 */
+function drink(w: World, damage: number) {
+  const { leech } = innerPower.thirst
+  const rate = w.stats.leech + atLevel(leech, w.hero.inner.thirst)
+  if (rate <= 0 || w.player.dead > 0) return
+  const amount = Math.min(damage * rate, w.sip * w.maxHp, w.maxHp - w.player.hp)
+  w.player.hp += amount
+  w.sip -= amount / w.maxHp
+}
+
 /** 追上了偷油鼠：连本带利讨回来 */
 function refund(w: World, e: Enemy) {
   const { what, amount } = e.loot!
   e.loot = null
-  const most = what === 'fury' ? MAX_FURY : MAX_MP
+  const most = what === 'fury' ? MAX_FURY : w.maxMp
   w.hero[what] = Math.min(most, w.hero[what] + amount * REFUND_TIMES)
   w.emit({ type: 'refund', what, amount: Math.round(amount * REFUND_TIMES), x: e.x, y: e.y })
 }
@@ -259,16 +284,22 @@ export function kill(w: World, e: Enemy, dir: Facing) {
   if (flat) Object.assign(e, { state: 'dead', outline: 0, deadTimer: RESPAWN_FRAMES })
   else {
     e.grounded = false
-    e.vy = Math.min(e.vy, -7)
-    e.vx = Math.max(Math.abs(e.vx), 4.5) * dir
+    // 赶月的最后一棍照样往下砸，落地再散
+    if (!e.plunge) {
+      e.vy = Math.min(e.vy, -7)
+      e.vx = Math.max(Math.abs(e.vx), 4.5) * dir
+    }
   }
   w.emit({ type: 'kill', kind: e.kind, x: e.x, y: e.y, xp })
   if (flat) w.emit({ type: 'vanish', kind: e.kind, x: e.x, y: e.y })
   if (e.loot) refund(w, e)
   if (w.run) w.run.kills++
-  if (w.sets.rat >= 2) w.hero.mp = Math.min(MAX_MP, w.hero.mp + setPower.rat.mp)
+  if (w.sets.rat >= 2) gainMp(w, setPower.rat.mp)
+  shedDew(w, e)
   gainXp(w, w.dive ? xp * DEEP_XP : xp)
   if (claim(w, e.kind)) {
+    // 练武场里的不算数
+    if (w.run) hunt(w, e.kind)
     gainSand(w, Math.round(bounty * (e.elite ? 2 : 1) * w.greed), e.x, e.y - 40)
     dropLoot(w, e)
   }

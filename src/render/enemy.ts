@@ -5,7 +5,7 @@ import { INK_FULL, PARCH_WAIT } from '../core/brush'
 import { enemyDefs, type Enemy, type EnemyKind } from '../core/enemies'
 import { defaultMoves } from '../core/moves'
 import { isFlat, isSunk } from '../core/state'
-import { jadeKey, makePart, PART_SCALE } from './art'
+import { jadeKey, makePart, PART_SCALE, type Bit } from './art'
 import { InkMonkey } from './copycat'
 import { clamp01, easeOut, lerp, type G } from './draw'
 
@@ -425,6 +425,16 @@ export interface Guise {
   pace: number
 }
 
+/** 站着不动，什么也没做 */
+const still: Mood = { t: 0, hurt: 0, air: false, walk: 0, act: null, wind: 0, strike: 0, rec: 0, dizzy: false, open: 0, loaded: false, ink: 1, parched: false }
+
+/** 站定时各个零件的位置，图谱拿去拼立绘。老蜃半张着口。临摹生借的是石猴的骨架，不在这里 */
+export const standing = (kind: EnemyKind): Bit[] =>
+  bones[kind].map(({ key, x, y, flip, dark, move }) => {
+    const { dx = 0, dy = 0, rot = 0, sx = 1, sy = 1 } = move?.({ ...still, open: kind === 'clam' ? 0.55 : 0 }) ?? {}
+    return { key, x: x + dx, y: y + dy, rot: (rot * 180) / Math.PI, sx: flip ? -sx : sx, sy, dark }
+  })
+
 export class EnemyRig {
   readonly root: Phaser.GameObjects.Container
   private inner: Phaser.GameObjects.Container
@@ -446,7 +456,7 @@ export class EnemyRig {
   private squash = 0
   private pop = POP_FRAMES
   private time = Math.random() * 200
-  private mood: Mood = { t: 0, hurt: 0, air: false, walk: 0, act: null, wind: 0, strike: 0, rec: 0, dizzy: false, open: 0, loaded: false, ink: 1, parched: false }
+  private mood: Mood = still
   /** 血条的延迟扣血部分 */
   lagHp: number
   guise: Guise | null = null

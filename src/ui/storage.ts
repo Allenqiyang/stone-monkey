@@ -1,7 +1,8 @@
 import { readBag, type Bag } from '../core/gear'
 import { defaultMoves, type MoveDef, type MoveId } from '../core/moves'
+import { newFeats, type Feats } from '../core/feats'
 import type { Hero } from '../core/skills'
-import type { Grade, LevelId } from '../core/stage'
+import { journey, type Grade, type LevelId } from '../core/stage'
 import { defaultTuning, type Tuning } from '../core/tuning'
 import type { Volumes } from '../render/scene'
 
@@ -109,8 +110,8 @@ export function changedNumbers(target: object, base: object): Record<string, unk
 export const loadHero = (hero: Hero) => load(HERO_KEY, hero)
 
 /** 只存成长进度，灵力、怒气和冷却每次重新开始 */
-export const saveHero = ({ level, xp, points, ranks }: Hero) =>
-  write(HERO_KEY, { level, xp, points, ranks })
+export const saveHero = ({ level, xp, points, ranks, inner, bonus }: Hero) =>
+  write(HERO_KEY, { level, xp, points, ranks, inner, bonus })
 
 export const saveFeel = ({ tuning, moves }: Feel) =>
   write(KEY, changedNumbers({ tuning, moves }, { tuning: defaultTuning, moves: defaultMoves }))
@@ -184,6 +185,22 @@ export function saveAbyss(cleared: number): boolean {
   write(ABYSS_KEY, { best: Math.max(best, cleared), runs: runs + 1 })
   return cleared > best
 }
+
+const HUNT_KEY = 'stone-monkey:hunts:v1'
+
+/** 换得来技能点的战绩。通关评价和最深层数就用各自的纪录，只有图谱另存一份 */
+export function loadFeats(): Feats {
+  const feats = newFeats()
+  load(HUNT_KEY, feats.hunts)
+  for (const id of journey) {
+    const best = loadBest(id)
+    if (best) feats.grades[id] = best.grade
+  }
+  feats.depth = loadAbyss().best
+  return feats
+}
+
+export const saveHunts = ({ hunts }: Feats) => write(HUNT_KEY, hunts)
 
 /** 还没走完的一趟。页面被关掉时，下次打开按此刻离开来结算 */
 export function saveDive(dive: { sand: number; cleared: number } | null) {

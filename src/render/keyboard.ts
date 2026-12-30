@@ -8,7 +8,7 @@ const bindings: Record<string, Button> = {
   Space: 'dodge',
   KeyJ: 'attack',
   KeyQ: 'shift',
-  KeyU: 'launcher', KeyI: 'whirl', KeyO: 'clones', KeyP: 'pillar', KeyL: 'cloud', KeyH: 'bind',
+  KeyU: 'launcher', KeyY: 'chase', KeyF: 'cleave', KeyI: 'whirl', KeyO: 'clones', KeyP: 'pillar', KeyL: 'cloud', KeyH: 'bind',
 }
 
 /** 直接监听原生键盘事件，按键在下一个逻辑帧立刻生效 */

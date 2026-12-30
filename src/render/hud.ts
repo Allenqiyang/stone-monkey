@@ -1,12 +1,14 @@
 import type Phaser from 'phaser'
 import { totalFrames, type MoveId } from '../core/moves'
-import { MAX_FURY, MAX_MP, skillIds, skills, upgradeBlock, xpToNext, type SkillId } from '../core/skills'
+import { innerBlock, innerIds } from '../core/inner'
+import { MAX_FURY, skillIds, skills, upgradeBlock, xpToNext, type SkillId } from '../core/skills'
 import { affixDefs, omenDefs } from '../core/abyss'
 import { isShut } from '../core/ai'
 import { boonDefs, type BoonId } from '../core/boons'
 import { FORM_FURY, formDefs } from '../core/forms'
 import { inkMood, PARCH_WAIT } from '../core/brush'
 import { enemyDefs } from '../core/enemies'
+import { quarry } from '../core/stunts'
 import type { DenyReason, World } from '../core/world'
 import { makePart, PART_SCALE } from './art'
 import { VIEW_H, VIEW_W } from './scenery/kit'
@@ -24,10 +26,10 @@ export function label(scene: Phaser.Scene, x: number, y: number, size: number, c
   }).setResolution(resolution)
 }
 
-const denyText: Record<DenyReason, string> = { mp: '灵力不足', fury: '怒气未满', cooldown: '还在冷却', locked: '尚未参悟，按 C 翻看本事' }
+const denyText: Record<DenyReason, string> = { mp: '灵力不足，捡玉露能补', fury: '怒气未满', cooldown: '还在冷却', aloft: '先把敌人挑上半空，或者跳起来再用', locked: '尚未参悟，按 C 翻看本事' }
 
 // 按键盘位置从左到右排列
-const slots: SkillId[] = ['launcher', 'whirl', 'clones', 'bind', 'cloud', 'pillar']
+const slots: SkillId[] = ['cleave', 'chase', 'launcher', 'whirl', 'clones', 'bind', 'cloud', 'pillar']
 const SLOT = 46
 const slotX = (i: number) => VIEW_W - 24 - (slots.length - i - 0.5) * (SLOT + 6)
 const SLOT_Y = VIEW_H - 40
@@ -47,6 +49,8 @@ export class Hud {
   private moveText: Phaser.GameObjects.Text
   private paused: Phaser.GameObjects.Text
   private messageLife = 0
+  /** 正在说的是要紧的话 */
+  private weighty = false
   private comboPop = 0
   private flashes = {} as Record<SkillId, number>
   private lastMove: MoveId = 'light1'
@@ -160,8 +164,18 @@ export class Hud {
   }
 
   say(text: string, color = '#ffe9a0', life = 70) {
+    // 要紧的话还没说完，捡到装备、灵力不足这些先不插嘴
+    if (this.messageLife > 30 && this.weighty) return
+    this.weighty = false
     this.message.setText(text).setColor(color)
     this.messageLife = life
+  }
+
+  /** 难得一回的事：立功、换来技能点。说完之前不会被别的提示盖掉 */
+  proclaim(text: string) {
+    this.weighty = false
+    this.say(text, '#ffe14d', 170)
+    this.weighty = true
   }
 
   /** 新得一道机缘，对应的小符亮一下 */
@@ -207,18 +221,18 @@ export class Hud {
     this.bar(80, 35, 220, 14, this.lagHp / life, 0xffe2b0, 0xffe2b0)
     g.fillStyle(low && this.time % 24 < 12 ? 0xff7a5a : 0xe23b2e, 1).fillRect(80, 35, 220 * Math.max(0, world.player.hp / life), 14)
     g.fillStyle(0xffb09a, 0.5).fillRect(80, 35, 220 * Math.max(0, world.player.hp / life), 4)
-    this.bar(80, 55, 180, 10, hero.mp / MAX_MP, 0x3fa9f5, 0x9fe0ff)
+    this.bar(80, 55, 180, 10, hero.mp / world.maxMp, 0x3fa9f5, 0x9fe0ff)
     const full = hero.fury >= MAX_FURY
     this.bar(80, 70, 160, 8, hero.fury / MAX_FURY, full && this.time % 20 < 10 ? 0xffe14d : 0xf0622d, 0xffc27a)
     this.bar(80, 83, 140, 4, hero.xp / xpToNext(hero.level), 0x7be08a, 0xd0ffd8)
-    this.level.setText(`石猴  ${hero.level} 级　　体力 ${Math.ceil(world.player.hp)} / ${life}`)
+    this.level.setText(`石猴  ${hero.level} 级　　体力 ${Math.ceil(world.player.hp)} / ${life}　　灵力 ${Math.floor(hero.mp)} / ${world.maxMp}`)
     this.drawForm(world)
 
     this.sand.setText(world.dive ? `此行 ${world.dive.haul}` : `灵砂 ${world.bag.sand}`).setScale(1 + this.sandPop * 0.02)
     this.sandIcon.setScale(PART_SCALE * (0.62 + this.sandPop * 0.018))
 
     slots.forEach((id, i) => this.slot(world, id, slotX(i)))
-    const upgradable = skillIds.some((id) => !upgradeBlock(hero, id))
+    const upgradable = skillIds.some((id) => !upgradeBlock(hero, id)) || innerIds.some((id) => !innerBlock(hero, id))
     const news = [upgradable && `余 ${hero.points} 点未悟，按 C`, this.fresh > 0 && `新得 ${this.fresh} 件装备，按 B`].filter(Boolean)
     this.hint.setVisible(news.length > 0).setText(news.join('　')).setAlpha(0.7 + Math.sin(this.time * 0.1) * 0.3)
     // 石魈个头高，墙上有龙时又要看清龙眼，提示往上挪一截，免得压在上面
@@ -389,6 +403,8 @@ export class Hud {
     }
     if (this.flashes[id] > 0) g.lineStyle(3, 0xff5a4a, this.flashes[id] / 14).strokeCircle(x, SLOT_Y, SLOT / 2)
     else if (id === 'pillar' && block === null) g.lineStyle(3, 0xffe14d, 0.6 + Math.sin(this.time * 0.2) * 0.4).strokeCircle(x, SLOT_Y, SLOT / 2 + 2)
+    // 有敌人在半空，正好赶月
+    else if (id === 'chase' && block === null && quarry(world)) g.lineStyle(3, 0x9fe0ff, 0.6 + Math.sin(this.time * 0.3) * 0.4).strokeCircle(x, SLOT_Y, SLOT / 2 + 2)
   }
 
   /** 帧条：黄色前摇、红色判定、蓝色后摇，白线是可取消的位置 */

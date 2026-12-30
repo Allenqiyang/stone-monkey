@@ -52,15 +52,17 @@ describe('资源与冷却', () => {
     expect(w.player.move).toBeNull()
   })
 
-  it('普攻命中会回灵力、攒怒气', () => {
+  it('普攻命中攒怒气，不回灵力', () => {
     const w = ready()
     w.hero.mp = 0
     w.hero.fury = 0
-    w.tuning.skill.mpRegen = 0
     w.player.x = 940
     run(w, 1, frame(['attack']))
     run(w, 20)
-    expect(w.hero.mp).toBeCloseTo(w.tuning.skill.mpOnHit)
+    const idle = ready()
+    idle.hero.mp = 0
+    run(idle, 21)
+    expect(w.hero.mp).toBeCloseTo(idle.hero.mp)
     expect(w.hero.fury).toBeCloseTo(w.tuning.skill.furyOnHit)
   })
 })

@@ -6,6 +6,7 @@ import { BRUSH_POOL, glyphs, glyphSpan, HENG, INK_FULL, PARCH_DAZE, PARCH_WAIT, 
 import { BAFFLE_DAZE, BAFFLE_REST, copies, copySpan, LEAP_FRAMES, MEMO_FRAMES, WATCH_RANGE, type CopyId } from '../src/core/copying'
 import { enemyDefs, type Enemy, type EnemyKind, type Spawn } from '../src/core/enemies'
 import { PINCH, REFUND_TIMES } from '../src/core/foe-attacks'
+import { credit } from '../src/core/feats'
 import { forge, newBag, setPower, slots, themeDefs, themes, totalStats, type Theme } from '../src/core/gear'
 import { MEND_HP, OUTLINE_FRAMES } from '../src/core/guards'
 import type { Button } from '../src/core/input'
@@ -13,11 +14,11 @@ import { defaultMoves } from '../src/core/moves'
 import {
   INK_DODGE, INK_WALK, inkAt, LEAK_FRAMES, mired, pour, PUDDLE_HALF, PUDDLE_LIFE, PUDDLE_MAX, PUDDLE_MERGE, SLAM_REACH, SPLASH_DAMAGE, SPLASH_REACH, SWAT_REACH,
 } from '../src/core/puddles'
-import { maxHp, skillIds, upgradeBlock, type SkillId } from '../src/core/skills'
+import { maxHp, type SkillId } from '../src/core/skills'
 import { cloudTerrace, dojo, gradeRun, journey, lanternMural, stages, sunkenFerry, type StageDef } from '../src/core/stage'
 import { isBrewing, isFlat, isSunk, RESPAWN_FRAMES, untouchable, World, type GameEvent } from '../src/core/world'
 import { BITE, BITE_DAZE, CROSSED_LIFE, DOT_HEIGHT, HIGH_BAND, isRinged, LOW_BAND, PASS_WARN, PASSES, RING_AT, WYRM_FUSE, wyrmBox } from '../src/core/wyrm'
-import { careful, frame, masher, skilled, veteran, type Bot } from './bots'
+import { careful, frame, masher, skilled, veteran, stroll, train, type Bot } from './bots'
 
 function run(w: World, n: number, input = frame()) {
   const events: GameEvent[] = []
@@ -1127,6 +1128,10 @@ describe('秃笔翁：写字和墨量', () => {
   it('守在无底洞第十五层，会躲会放技能的多半打得过', () => {
     const won = [1, 2, 3, 4, 5, 6].filter((s) => {
       const w = veteran(14, 1, 5)
+      // 能走到这儿的，三关都通过，前十层也打穿了，战绩换来的点数一起花掉
+      Object.assign(w.feats, { grades: { cloud: '乙', ferry: '乙', mural: '乙' }, depth: 10 })
+      credit(w)
+      train(w)
       w.luck = s * 7919
       w.startDive(15, s * 37)
       w.dive!.picks = 7
@@ -1510,9 +1515,9 @@ describe('第三关套装', () => {
     expect(w.castBlock('whirl')).toBeNull()
     cast(w, 'whirl')
     expect(w.hero.mp).toBeLessThan(1)
-    expect(w.hero.fury).toBeCloseTo(60 - 20, 0)
+    expect(w.hero.fury).toBeCloseTo(60 - 20 * setPower.rat.fury, 0)
     const poor = dress('rat', 4)
-    Object.assign(poor.hero, { mp: 5, fury: 10 })
+    Object.assign(poor.hero, { mp: 5, fury: 30 })
     expect(poor.castBlock('whirl')).toBe('mp')
     poor.hero.ranks.pillar = 1
     Object.assign(poor.hero, { mp: 100, fury: 60 })
@@ -1629,8 +1634,8 @@ describe('第三关：千灯画壁', () => {
       w.enterStage(stage)
       for (let t = 0; t < 3600 * minutes && w.run!.phase !== 'won'; t++) {
         const fighting = w.enemies.some((e) => e.state !== 'dead')
-        w.step(fighting ? bot(w, t) : frame(t % 90 === 0 ? ['jump'] : [], ['right', 'jump']))
-        for (const id of skillIds) if (!upgradeBlock(w.hero, id)) w.upgradeSkill(id)
+        w.step(fighting ? bot(w, t) : stroll(w, t))
+        train(w)
       }
       if (geared) {
         for (const slot of slots) {
@@ -1647,12 +1652,15 @@ describe('第三关：千灯画壁', () => {
   }
   const smart = [1, 2, 3, 4, 5, 6, 7, 8].map((seed) => trek(skilled(careful), true, seed))
 
-  it('按顺序打过来正好十二级上下；会躲会放技能的都能过，大半拿甲', () => {
+  it('按顺序打过来正好十二级上下；会躲会放技能的都能过，几乎不倒下，拿甲要看发挥', () => {
     for (const r of smart) {
       expect(r.phase).toBe('won')
       expect(Math.abs(r.level - lanternMural.advice!)).toBeLessThanOrEqual(1)
     }
-    expect(smart.filter((r) => r.grade === '甲').length).toBeGreaterThanOrEqual(6)
+    expect(smart.reduce((sum, r) => sum + r.deaths, 0)).toBeLessThanOrEqual(2)
+    const aces = smart.filter((r) => r.grade === '甲').length
+    expect(aces).toBeGreaterThanOrEqual(2)
+    expect(aces).toBeLessThan(smart.length)
   })
 
   it('只会躲、不穿装备的也能过，倒下不超过四次', () => {

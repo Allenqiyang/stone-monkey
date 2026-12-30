@@ -2,11 +2,12 @@ import { boonPower } from './boons'
 import { enemyDefs, type Affix, type Enemy, type EnemyKind } from './enemies'
 import { BAG_SIZE, blessed, forge, rollRarity, sandValue } from './gear'
 import { clamp } from './geometry'
-import { MAX_MP, xpToNext } from './skills'
-import { GROUND_Y, type Loot } from './state'
+import { innerPower } from './inner'
+import { xpToNext } from './skills'
+import { GROUND_Y, type Loot, type Treat } from './state'
 import type { World } from './world'
 
-const PEACH_HEAL = 0.4
+const PEACH_HEAL = 0.25
 const LEVEL_HEAL = 0.15
 
 export function gainSand(w: World, amount: number, x: number, y: number) {
@@ -98,7 +99,7 @@ export function gainXp(w: World, xp: number) {
     h.xp -= xpToNext(h.level)
     h.level++
     h.points++
-    h.mp = MAX_MP
+    h.mp = w.maxMp
     if (w.dive) mend(w, w.maxHp * LEVEL_HEAL)
     else w.player.hp = w.maxHp
     w.emit({ type: 'levelUp', level: h.level })
@@ -113,17 +114,56 @@ export function mend(w: World, amount: number) {
   w.emit({ type: 'heal', x: p.x, y: p.y, amount: gain })
 }
 
-export function stepPeaches(w: World) {
+/** 玉露：一颗回多少灵力，小怪掉的几率，连着几只没掉就必掉。无底洞里小怪多，掉得稀一些 */
+export const dewPower = { mp: 25, chance: 0.2, pity: 6, deep: 0.5 }
+
+export function gainMp(w: World, amount: number) {
+  const h = w.hero
+  const gain = Math.max(0, Math.min(w.maxMp - h.mp, amount))
+  h.mp += gain
+  return gain
+}
+
+const treat = (w: World, x: number, y: number, vy: number): Treat => ({ id: w.nextId++, x: clamp(x, w.minX, w.maxX), y, vy, age: 0 })
+
+export function dropPeach(w: World, x: number) {
+  w.peaches.push(treat(w, x, -150, -3))
+}
+
+export function dropDew(w: World, x: number, y: number) {
+  w.dews.push(treat(w, x, y, -6))
+}
+
+/** 打倒小怪，有几率凝出一颗玉露 */
+export function shedDew(w: World, e: Enemy) {
+  if (!w.run || enemyDefs[e.kind].boss) return
+  const scale = w.dive ? dewPower.deep : 1
+  const chance = (dewPower.chance + w.hero.inner.dew * innerPower.dew.chance) * scale
+  if (++w.dry < dewPower.pity / scale && w.lucky() >= chance) return
+  w.dry = 0
+  dropDew(w, e.x, e.y - 40)
+}
+
+/** 落地，等人来捡。已经满了就先留在地上 */
+function stepTreat(w: World, n: Treat, full: boolean, take: () => void) {
+  const p = w.player
+  n.age++
+  n.vy = Math.min(n.vy + 0.4, 9)
+  n.y = Math.min(GROUND_Y, n.y + n.vy)
+  if (full || n.age < 20 || p.dead > 0 || Math.abs(n.x - p.x) > 40 || Math.abs(n.y - p.y) > 80) return true
+  take()
+  return false
+}
+
+export function stepTreats(w: World) {
   const p = w.player
   const life = w.maxHp
-  w.peaches = w.peaches.filter((n) => {
-    n.age++
-    n.vy = Math.min(n.vy + 0.4, 9)
-    n.y = Math.min(GROUND_Y, n.y + n.vy)
-    if (n.age < 20 || p.dead > 0 || Math.abs(n.x - p.x) > 40 || Math.abs(n.y - p.y) > 80) return true
-    const amount = Math.min(life - p.hp, Math.round(life * PEACH_HEAL * w.mending))
-    p.hp += amount
-    w.emit({ type: 'heal', x: p.x, y: p.y, amount })
-    return false
-  })
+  w.peaches = w.peaches.filter((n) =>
+    stepTreat(w, n, p.hp >= life, () => {
+      const amount = Math.min(life - p.hp, Math.round(life * PEACH_HEAL * w.mending))
+      p.hp += amount
+      w.emit({ type: 'heal', x: p.x, y: p.y, amount: Math.round(amount) })
+    }),
+  )
+  w.dews = w.dews.filter((n) => stepTreat(w, n, w.hero.mp >= w.maxMp, () => w.emit({ type: 'dew', x: p.x, y: p.y, amount: Math.round(gainMp(w, dewPower.mp * w.clarity)) })))
 }

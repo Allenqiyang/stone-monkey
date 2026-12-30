@@ -45,6 +45,10 @@ export interface Player {
   perfected: boolean
   /** 倒下后到复活的剩余帧 */
   dead: number
+  /** 赶月盯着哪个敌人，0 是没有 */
+  mark: number
+  /** 正在使的这门本事花了多少灵力，蓄力被打断时退回 */
+  paid: number
 }
 
 /** 小怪射出的鬼火、花瓣和珠子。被打回去后归玩家所有 */
@@ -103,8 +107,8 @@ export interface Loot {
   age: number
 }
 
-/** 回复体力的山桃 */
-export interface Peach {
+/** 掉在地上、走过去就捡的：回体力的仙桃，回灵力的玉露 */
+export interface Treat {
   id: number
   x: number
   y: number
@@ -130,10 +134,12 @@ export interface LevelRun {
   /** 本次得到的灵砂，reward 是其中按评价给的部分 */
   sand: number
   reward: number
+  /** 本次靠战绩换来几点技能点 */
+  insight: number
 }
 
 export const newRun = (phase: LevelRun['phase']): LevelRun => ({
-  section: 0, wave: 0, phase, timer: 0, frames: 0, damageTaken: 0, maxCombo: 0, kills: 0, deaths: 0, tally: {}, paid: {}, sand: 0, reward: 0,
+  section: 0, wave: 0, phase, timer: 0, frames: 0, damageTaken: 0, maxCombo: 0, kills: 0, deaths: 0, tally: {}, paid: {}, sand: 0, reward: 0, insight: 0,
 })
 
 /** 淬炼出来、还没决定换不换的副属性 */
@@ -200,7 +206,8 @@ export const MIRAGE_LIFE = 40
 /** 莲灯四件套：灯罩重新撑起需要的帧数 */
 export const WARD_FRAMES = setPower.lotus.ward
 
-export type DenyReason = 'mp' | 'fury' | 'cooldown' | 'locked'
+/** aloft 是没有敌人在半空，赶月追不了 */
+export type DenyReason = 'mp' | 'fury' | 'cooldown' | 'locked' | 'aloft'
 
 export type GameEvent =
   | { type: 'swing'; move: MoveId }
@@ -210,6 +217,9 @@ export type GameEvent =
   | { type: 'slamLand'; x: number; y: number }
   | { type: 'thrust'; x: number; y: number; dir: Facing; speed: number }
   | { type: 'shock'; x: number; y: number; dir: Facing }
+  | { type: 'crater'; x: number; y: number }
+  | { type: 'cleave'; x: number; y: number; dir: Facing }
+  | { type: 'fumble'; x: number; y: number }
   | { type: 'enemyLand'; x: number; y: number; speed: number }
   | { type: 'cast'; skill: SkillId; x: number; y: number }
   | { type: 'cloneSpawn'; x: number; y: number }
@@ -249,6 +259,8 @@ export type GameEvent =
   | { type: 'sectionClear'; index: number }
   | { type: 'bossDown'; kind: EnemyKind; x: number; y: number }
   | { type: 'heal'; x: number; y: number; amount: number }
+  | { type: 'dew'; x: number; y: number; amount: number }
+  | { type: 'feat'; why: string; points: number }
   | { type: 'won' }
   | { type: 'drop'; x: number; y: number; item: Item }
   | { type: 'loot'; x: number; y: number; item: Item; sand: number }

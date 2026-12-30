@@ -1,27 +1,29 @@
 import { LOSS, type Dive } from './abyss'
 import { boonPower, type BoonId } from './boons'
-import { castBlock, cooldownOf, furyOf, resetSkills, stepBurn, stepEntities, stepResources, upgradeSkill } from './casting'
+import { castBlock, cooldownOf, furyOf, resetSkills, stepBurn, stepEntities, stepResources, upgradeInner, upgradeSkill } from './casting'
 import { resolveMelee } from './combat'
 import { watch } from './copying'
 import { climb, endDive, reroll, sink, startDive, takeBoon, takeBreath } from './dive'
 import { enemyDefs, spawnEnemy, type Enemy, type Spawn } from './enemies'
 import { ascend, enhance, equip, itemOf, refine, refit, settle, smelt, toggleLock, unequip } from './equipment'
+import { newFeats, type Feats } from './feats'
 import { separate, stepEnemy } from './foes'
 import { formDefs, type Form } from './forms'
 import { newBag, noStats, setCounts, setPower, type Bag, type Item, type SetCounts, type Slot, type Stats } from './gear'
 import { placeBox, type Facing, type Rect } from './geometry'
 import { pairUp } from './guards'
 import { stepHeirlooms } from './heirlooms'
+import { innerPower, LEECH_CAP, type InnerId } from './inner'
 import { InputBuffer, type InputFrame } from './input'
 import { stepRun } from './journey'
 import { cloneMoves, isActive, type MoveDef, type MoveId } from './moves'
 import { hurtPlayer, stepPlayer, struggle, trackDoubleTap } from './player'
 import { stepPuddles } from './puddles'
-import { pickUp, stepLoot, stepPeaches } from './rewards'
+import { pickUp, stepLoot, stepTreats } from './rewards'
 import { stepShots } from './shots'
 import { MAX_MP, maxHp, newHero, perkPower, skillIds, type Hero, type SkillId } from './skills'
 import { dojo, STATION_REACH, type Section, type StageDef, type Station } from './stage'
-import { EDGE, GROUND_Y, grown, isDead, newRun, type Bolt, type Combo, type DenyReason, type Echo, type Entity, type GameEvent, type Gilt, type HurtResult, type Leak, type LevelRun, type Loot, type Peach, type Player, type PlayerHit, type Puddle, type Shot, type Trial } from './state'
+import { EDGE, GROUND_Y, grown, isDead, newRun, type Bolt, type Combo, type DenyReason, type Echo, type Entity, type GameEvent, type Gilt, type HurtResult, type Leak, type LevelRun, type Loot, type Player, type PlayerHit, type Puddle, type Shot, type Treat, type Trial } from './state'
 import { stepStorm } from './storm'
 import { cloneTuning, type Tuning } from './tuning'
 import { stepWyrm, type Wyrm } from './wyrm'
@@ -55,7 +57,14 @@ export class World {
   /** 上一帧是不是踩在墨里，和这一趟已经提点过的事 */
   wet = false
   told = new Set<'ink' | 'pair'>()
-  peaches: Peach[] = []
+  peaches: Treat[] = []
+  /** 玉露，和连着几只小怪没掉过了 */
+  dews: Treat[] = []
+  dry = 0
+  /** 这一刻还能吸多少血，按体力上限的几成算，会慢慢补满 */
+  sip = LEECH_CAP
+  /** 换得来技能点的战绩 */
+  feats: Feats = newFeats()
   loot: Loot[] = []
   bag: Bag = newBag()
   trial: Trial | null = null
@@ -110,6 +119,7 @@ export class World {
   enterStage(stage: StageDef) {
     this.dive = null
     this.told.clear()
+    this.dry = 0
     this.stage = stage
     this.run = stage.sections.length ? newRun('travel') : null
     this.reset()
@@ -159,9 +169,11 @@ export class World {
       move: null, moveFrame: 0, hasHit: false, hitstop: 0,
       airJumpsLeft: this.airJumps, coyote: 0, jumpRising: false, airChainUsed: false,
       hp: this.maxHp, hurt: 0, invuln: 0, rooted: 0,
-      dodge: 0, dodgeDir: 1, dodgeCooldown: 0, airDodged: false, mired: false, perfected: false, dead: 0,
+      dodge: 0, dodgeDir: 1, dodgeCooldown: 0, airDodged: false, mired: false, perfected: false, dead: 0, mark: 0, paid: 0,
     }
     this.peaches = []
+    this.dews = []
+    this.sip = LEECH_CAP
     this.loot = []
     this.edge = 0
     this.enemies = this.stage.spawns.map((s) => spawnEnemy(this.nextId++, s))
@@ -186,7 +198,7 @@ export class World {
     this.feinted = false
     this.form = null
     this.combo = { hits: 0, damage: 0, linger: 0 }
-    this.hero.mp = MAX_MP
+    this.hero.mp = this.maxMp
     this.hero.fury = 0
     for (const id of skillIds) this.hero.cooldowns[id] = 0
     this.buffer.clear()
@@ -259,7 +271,11 @@ export class World {
   }
 
   get maxHp() {
-    return Math.round((maxHp(this.hero.level) + this.stats.hp) * (1 + this.boon('life') * boonPower.life.hp))
+    return Math.round((maxHp(this.hero.level) + this.stats.hp) * (1 + this.boon('life') * boonPower.life.hp) * (1 + this.hero.inner.vigor * innerPower.vigor.hp))
+  }
+
+  get maxMp() {
+    return MAX_MP + this.hero.inner.sea * innerPower.sea.mp
   }
 
   lucky() {
@@ -308,7 +324,7 @@ export class World {
     stepEntities(this)
     stepHeirlooms(this)
     stepBurn(this)
-    stepPeaches(this)
+    stepTreats(this)
     stepLoot(this)
     stepRun(this)
     if (this.combo.linger > 0 && --this.combo.linger === 0) this.combo = { hits: 0, damage: 0, linger: 0 }
@@ -352,6 +368,11 @@ export class World {
     return this.sets.lotus >= 2 ? 1 + setPower.lotus.mend : 1
   }
 
+  /** 玉露和吐纳回灵力的倍率：装备的灵力恢复，加上九转金丹 */
+  get clarity() {
+    return 1 + this.stats.spirit + this.boon('pill') * boonPower.pill.regen
+  }
+
   /** 聚宝盆：灵砂的倍率 */
   get greed() {
     return 1 + this.boon('greed') * boonPower.greed.sand
@@ -376,7 +397,11 @@ export class World {
     return upgradeSkill(this, id)
   }
 
-  /** 散功重修：技能退回初始，按等级返还全部技能点 */
+  upgradeInner(id: InnerId): boolean {
+    return upgradeInner(this, id)
+  }
+
+  /** 散功重修：本事和内功都退回初始，返还全部技能点 */
   resetSkills() {
     return resetSkills(this)
   }

@@ -1,41 +1,37 @@
-.arts { display: grid; grid-template: "chart page" auto "foot foot" auto / minmax(0, 1.25fr) minmax(250px, 1fr); gap: 6px 30px; }
+.arts { display: grid; grid-template: "tabs tabs" auto "chart page" auto "foot foot" auto / minmax(0, 1.25fr) minmax(250px, 1fr); gap: 6px 30px; }
+
+/* 三块挂在卷轴上沿的木牌：翻到哪一页，那块就换成朱漆，绳子也放长一截 */
+.arts-tabs { position: relative; z-index: 2; grid-area: tabs; display: flex; gap: 16px; margin-top: -30px; }
+.tab { position: relative; padding: 22px 0 0; border: 0; background: none; cursor: pointer; transition: transform 0.18s; }
+.tab::before, .tab::after { content: ""; position: absolute; top: 0; width: 3px; height: 26px; background: repeating-linear-gradient(160deg, #c79a4b 0 3px, #7a4a1c 3px 6px); }
+.tab::before { left: 24px; }
+.tab::after { right: 24px; }
+.tab span {
+  display: block;
+  padding: 7px 22px 8px;
+  border: 2px solid #1c1728;
+  border-radius: 9px 9px 14px 14px;
+  background: repeating-linear-gradient(94deg, rgb(28 14 8 / 20%) 0 1px, transparent 1px 7px), linear-gradient(#8b5a36, #5f3822);
+  box-shadow: inset 0 0 0 2px #b98a4a, 0 3px 4px rgb(28 23 40 / 32%);
+  color: #ecd3a0;
+  font: 400 23px/1.1 var(--title);
+  letter-spacing: 0.12em;
+  text-indent: 0.12em;
+}
+.tab:hover { transform: translateY(3px); }
+.tab-on { padding-top: 30px; }
+.tab-on::before, .tab-on::after { height: 34px; }
+.tab-on span { background: linear-gradient(#c23a26, #8c1f16); box-shadow: inset 0 0 0 2px #f3c65a, 0 4px 6px rgb(28 23 40 / 40%); color: #ffeec2; }
+/* 有可以参悟的：牌角坠一颗金铃 */
+.tab-dot { position: absolute; right: -4px; bottom: -4px; width: 14px; height: 14px; border: 2px solid #1c1728; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff3b8, #f0b63c 60%, #a8651a); }
+.tab:focus-visible { outline: 2px dashed var(--cinnabar); outline-offset: 2px; }
 .arts-quake-0 { animation: quake-a 0.34s 0.2s; }
 .arts-quake-1 { animation: quake-b 0.34s 0.2s; }
 .chart { grid-area: chart; position: relative; width: 100%; max-width: 540px; aspect-ratio: 520 / 470; margin: 0 auto; }
-.meditation, .channels { position: absolute; inset: 0; width: 100%; height: 100%; }
+.channels { position: absolute; inset: 0; width: 100%; height: 100%; }
 .cinnabar { color: var(--cinnabar) !important; }
 
 .vein { fill: none; stroke: #2b2018; stroke-opacity: 0.55; stroke-width: 3.4; stroke-dasharray: 1 8; stroke-linecap: round; }
-.flow { fill: none; stroke: #c98a1b; stroke-width: 4; stroke-linecap: round; stroke-dasharray: 26 15; animation: flow 1.5s linear infinite; }
-.flow-surge { stroke: #e8b02c; stroke-width: 9; animation-duration: 0.26s; }
-
-.point { position: absolute; width: 15%; padding: 0; border: 0; background: none; color: var(--ink); font: 700 17px/1 var(--kai); cursor: pointer; transform: translate(-50%, -50%); }
-.point img { display: block; width: 100%; transition: transform 0.15s; }
-.point:hover img { transform: scale(1.08); }
-.point-dim img { filter: grayscale(0.85) brightness(0.72); }
-.point-name { position: absolute; top: 50%; left: calc(100% + 5px); letter-spacing: 0.06em; transform: translateY(-50%); white-space: nowrap; writing-mode: vertical-rl; }
-
-/* 选中时外圈一笔墨圆 */
-.point-on::before {
-  content: "";
-  position: absolute;
-  inset: -13%;
-  top: -13%;
-  aspect-ratio: 1;
-  height: fit-content;
-  border: 5px solid var(--ink);
-  border-color: var(--ink) var(--ink) var(--ink) transparent;
-  border-radius: 49% 51% 50% 50%;
-  transform: rotate(38deg);
-}
-
-.point-ready img { animation: ready 1.4s ease-in-out infinite; }
-.point-fresh img { animation: ignite 0.9s 0.2s both; }
-.point:focus-visible { outline: 2px dashed var(--cinnabar); outline-offset: 6px; }
-
-.beads { display: flex; justify-content: center; gap: 4px; margin-top: 7px; }
-.beads i { width: 8px; height: 8px; border: 1.5px solid var(--ink); background: #cdb98d; transform: rotate(45deg); }
-.beads .lit { background: var(--cinnabar); }
 
 .page { grid-area: page; display: flex; flex-direction: column; padding: 26px 0 0 24px; border-left: 2px solid rgb(43 32 24 / 35%); font-size: 17px; line-height: 1.6; }
 .page h3 { display: flex; align-items: center; gap: 14px; margin: 0 0 8px; font: 400 36px/1.1 var(--title); }
@@ -99,11 +95,11 @@
 @keyframes quake-b { 20% { transform: translate(5px, 4px); } 45% { transform: translate(-5px, -3px); } 70% { transform: translate(3px, -2px); } }
 
 @media (max-width: 760px) {
-  .arts { grid-template: "chart" auto "page" auto "foot" auto / minmax(0, 1fr); }
+  .arts { grid-template: "tabs" auto "chart" auto "page" auto "foot" auto / minmax(0, 1fr); }
   .page { padding: 12px 0 0; border-left: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .arts-quake-0, .arts-quake-1, .flow, .point-ready img, .point-fresh img, .mote, .halo, .splash { animation: none; opacity: 1; }
+  .arts-quake-0, .arts-quake-1, .mote, .halo, .splash { animation: none; opacity: 1; }
   .insight .mote, .insight .halo, .insight .splash, .scatter { display: none; }
 }

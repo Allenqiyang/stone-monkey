@@ -1,5 +1,7 @@
 import Phaser from 'phaser'
 import { createRoot } from 'react-dom/client'
+import { credit } from './core/feats'
+import { MAX_INNER } from './core/inner'
 import { MAX_RANK } from './core/skills'
 import { gradeRun, stages, type LevelId, type StageId, type StationId } from './core/stage'
 import { World } from './core/world'
@@ -13,7 +15,7 @@ import { createPanel } from './ui/panel'
 import { SettingsPanel } from './ui/SettingsPanel'
 import { SkillPanel } from './ui/SkillPanel'
 import { PauseMenu, ResultScreen, StageMenu } from './ui/StageScreens'
-import { loadAbyss, loadBag, loadBest, loadFeel, loadHero, loadVolumes, onSaveFail, saveAbyss, saveBag, saveBest, saveDive, saveHero, saveVolumes, takeLostDive } from './ui/storage'
+import { loadAbyss, loadBag, loadBest, loadFeats, loadFeel, loadHero, loadVolumes, onSaveFail, saveAbyss, saveBag, saveBest, saveDive, saveHero, saveHunts, saveVolumes, takeLostDive } from './ui/storage'
 import { UiStore, type Screen } from './ui/store'
 import './style.css'
 
@@ -30,6 +32,10 @@ if (lost) {
   saveBag(world.bag)
   saveAbyss(lost.cleared)
 }
+// 以前的战绩还没换过技能点的，一次补齐
+world.feats = loadFeats()
+const owed = credit(world)
+if (owed > 0) saveHero(world.hero)
 // 从主页开始；进场时会按读到的等级和装备重新计算体力上限
 world.enterStage(stages.home)
 
@@ -100,6 +106,13 @@ createRoot(document.querySelector('#skills')!).render(
         if (!world.upgradeSkill(id)) return false
         const rank = world.hero.ranks[id]
         scene.playUi(rank === 3 || rank === MAX_RANK ? 'realm' : 'insight')
+        saveHero(world.hero)
+        store.notify()
+        return true
+      }}
+      onPractise={(id) => {
+        if (!world.upgradeInner(id)) return false
+        scene.playUi(world.hero.inner[id] === MAX_INNER ? 'realm' : 'insight')
         saveHero(world.hero)
         store.notify()
         return true
@@ -177,6 +190,7 @@ const scene = new GameScene(world, view, volumes, await rasterizeArt(), {
   viewChanged: () => pane.refresh(),
   heroChanged: () => {
     saveHero(world.hero)
+    saveHunts(world.feats)
     store.notify()
   },
   won: () => {
@@ -218,7 +232,8 @@ const scene = new GameScene(world, view, volumes, await rasterizeArt(), {
   mixing: () => store.screen === 'settings',
 })
 
-if (lost && lost.sand > 0) scene.announce(`上回没走完无底洞，带回来 ${lost.sand} 灵砂`)
+const news = [owed > 0 && `以往的战绩换来 ${owed} 点技能点，按 C 参悟`, lost && lost.sand > 0 && `上回没走完无底洞，带回来 ${lost.sand} 灵砂`].filter(Boolean)
+if (news.length > 0) scene.announce(news.join('；'))
 onSaveFail(() => scene.announce('浏览器存不进东西了，这次的进度关掉页面就会丢'))
 
 // 展开任何一卷时翻页声；看过行囊后清掉新装备提示

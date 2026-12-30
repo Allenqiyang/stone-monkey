@@ -15,13 +15,13 @@ const TRAIL_SUBSTEPS = 6
 const TRAIL_LENGTH = 7 * TRAIL_SUBSTEPS
 const FLIP_FRAMES = 20
 /** 翻身时的旋转中心高度 */
-const BODY_PIVOT = -42
+export const BODY_PIVOT = -42
 const LINE = 0x1c1728
 /** 身后那一侧的肢体 */
 const BACK_LIMBS = ['armB', 'foreB', 'flapB', 'thighB', 'shinB', 'footB']
 
 const TRAIL_COLORS: Partial<Record<MoveId, number>> = {
-  light3: 0xff9a3c, light5: 0xff6a35, thrust: 0xffb84a, air3: 0xff9a3c, whirl: 0xff7a2c, launcher: 0x6fdcff, slam: 0xffb03c,
+  light3: 0xff9a3c, light5: 0xff6a35, thrust: 0xffb84a, air3: 0xff9a3c, whirl: 0xff7a2c, launcher: 0x6fdcff, chase: 0x9fd8ff, cleave: 0xffa23a, slam: 0xffb03c,
 }
 
 interface TrailPoint {
@@ -93,7 +93,7 @@ export class StaffTrail {
 }
 
 /** 尾巴的一串节点，越往尖上卷得越弯 */
-function tailCurve(hip: V, vx: number, vy: number, time: number, link = 6.5): V[] {
+export function tailCurve(hip: V, vx: number, vy: number, time: number, link = 6.5): V[] {
   const points: V[] = [{ x: hip.x - 6, y: hip.y }]
   let angle = Math.PI - 0.35 + vx * 0.05 - vy * 0.03
   for (let i = 0; i < 10; i++) {

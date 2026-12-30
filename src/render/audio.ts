@@ -90,6 +90,8 @@ export class Sfx {
       this.tone(1760, 2100, 0.2, 0.08, 'triangle', 0.07)
       return
     }
+    // 撼岳起手只是举棍，风声等砸下来再响
+    if (move === 'cleave') return
     const heavy = move === 'light5' || move === 'launcher' || move === 'slam' || move === 'pillar'
     this.burst(heavy ? 500 : 800, heavy ? 1900 : 2600, heavy ? 0.2 : 0.13, heavy ? 0.5 : 0.35)
   }
@@ -104,6 +106,12 @@ export class Sfx {
 
   cast(skill: SkillId) {
     if (skill === 'cloud') this.burst(400, 3200, 0.32, 0.6)
+    else if (skill === 'chase') this.burst(300, 2600, 0.22, 0.5)
+    // 蓄力：低低的嗡声一路往上爬
+    else if (skill === 'cleave') {
+      this.tone(58, 210, 0.74, 0.4, 'sawtooth')
+      this.tone(116, 428, 0.74, 0.12, 'triangle')
+    }
     else if (skill === 'clones') [520, 660, 880].forEach((f, i) => this.tone(f, f * 1.5, 0.12, 0.2, 'triangle', i * 0.05))
     else if (skill === 'bind') [392, 587, 784].forEach((f) => this.tone(f, f * 0.995, 0.9, 0.18))
     else if (skill === 'pillar') this.tone(70, 260, 0.35, 0.6, 'sawtooth')
@@ -484,6 +492,13 @@ export class Sfx {
 
   heal() {
     ;[587, 784, 988].forEach((f, i) => this.tone(f, f * 1.01, 0.2, 0.16, 'triangle', i * 0.06))
+  }
+
+  /** 玉露：两滴水落进瓷碗 */
+  dew() {
+    this.tone(1180, 1760, 0.09, 0.18, 'sine')
+    this.tone(1570, 2350, 0.16, 0.14, 'sine', 0.08)
+    this.tone(784, 790, 0.3, 0.07, 'triangle', 0.1)
   }
 
   /** 过关小调，自己写的五声音阶短句 */

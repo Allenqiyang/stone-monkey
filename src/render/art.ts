@@ -1,5 +1,6 @@
 import type Phaser from 'phaser'
 import { slots, themes, type Slot, type Theme } from '../core/gear'
+import type { InnerId } from '../core/inner'
 import type { SkillId } from '../core/skills'
 import { gearBody, gearBox, tones } from './gear-art'
 import { abyss } from './parts/abyss'
@@ -16,7 +17,7 @@ import { ferry } from './parts/ferry'
 import { guard } from './parts/guard'
 import { heron } from './parts/heron'
 import { home } from './parts/home'
-import { icons } from './parts/icons'
+import { icons, innerIcons } from './parts/icons'
 import { jar } from './parts/jar'
 import { lotus } from './parts/lotus'
 import { monkey } from './parts/monkey'
@@ -76,35 +77,75 @@ export const gearKey = (slot: Slot, theme: Theme) => `gear-${slot}-${theme}`
 const svgText = ({ box: [x, y, w, h], body }: Part, scale: number) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${w * scale}" height="${h * scale}" viewBox="${x} ${y} ${w} ${h}" stroke-linejoin="round" stroke-linecap="round">${defs}${body}</svg>`
 
-const dataUrl = (part: Part, scale: number) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgText(part, scale))}`
+const dataUrl = (part: Part, scale: number) => svgUrl(svgText(part, scale))
 
 /** 技能面板用的图标地址 */
 export const iconUrl = (id: SkillId) => dataUrl(icons[id], 3)
+export const innerUrl = (id: InnerId) => dataUrl(innerIcons[id], 3)
 
 export const gearUrl = (slot: Slot, theme: Theme) => dataUrl(gearPart(slot, theme), 2)
 
 /** 界面里直接用到的部件图，比如铁砧和灵砂 */
 export const partUrl = (key: string, scale = 2) => dataUrl(parts[key], scale)
 
+/** 拼画用的一件：哪个零件、关节放在哪、转几度、缩几成 */
+export interface Bit {
+  key: string
+  x: number
+  y: number
+  rot?: number
+  sx?: number
+  sy?: number
+  /** 远侧的手脚压暗一层，和画面里乘上去的颜色一样 */
+  dark?: boolean
+}
+
+const dusk = '<defs><filter id="dusk" color-interpolation-filters="sRGB"><feColorMatrix values=".64 0 0 0 0 0 .61 0 0 0 0 0 .75 0 0 0 0 0 1 0"/></filter></defs>'
+const round = (v: number) => Math.round(v * 100) / 100
+
+/** 把若干零件拼成一张画，视野正好框住它们 */
+export function collage(bits: Bit[]): Part {
+  let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity]
+  const body = bits.map(({ key, x, y, rot = 0, sx = 1, sy = 1, dark }) => {
+    const { box: [bx, by, bw, bh], body } = parts[key]
+    const [cos, sin] = [Math.cos((rot * Math.PI) / 180), Math.sin((rot * Math.PI) / 180)]
+    for (const px of [bx * sx, (bx + bw) * sx]) {
+      for (const py of [by * sy, (by + bh) * sy]) {
+        left = Math.min(left, x + px * cos - py * sin)
+        right = Math.max(right, x + px * cos - py * sin)
+        top = Math.min(top, y + px * sin + py * cos)
+        bottom = Math.max(bottom, y + px * sin + py * cos)
+      }
+    }
+    return `<g transform="translate(${round(x)} ${round(y)}) rotate(${round(rot)}) scale(${round(sx)} ${round(sy)})"${dark ? ' filter="url(#dusk)"' : ''}>${body}</g>`
+  }).join('')
+  return { box: [round(left), round(top), round(right - left), round(bottom - top)], body: dusk + body }
+}
+
+/** 一整张画的 SVG 源码。inked 是洗成淡墨 */
+export const pictureText = (part: Part, scale = 2, inked = false) => (inked ? washed(svgText(part, scale)) : svgText(part, scale))
+export const svgUrl = (text: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(text)}`
+
+/** 石猴提棍站着的样子 */
+export const figure: Bit[] = [
+  { key: 'upperArm', x: -6, y: -54, rot: 118 }, { key: 'forearm', x: -14.6, y: -38, rot: 62 },
+  { key: 'flap', x: -5, y: -30, rot: 12 }, { key: 'thigh', x: -4, y: -30, rot: 104 }, { key: 'shin', x: -8.4, y: -12.6, rot: 88 }, { key: 'foot', x: -8, y: 5 },
+  { key: 'thigh', x: 5, y: -30, rot: 72 }, { key: 'shin', x: 10.6, y: -12.8, rot: 92 }, { key: 'foot', x: 10, y: 5 },
+  { key: 'torso', x: 0, y: -30, rot: 3 }, { key: 'flap', x: 3, y: -29, rot: -3 }, { key: 'head', x: 1.6, y: -58, rot: 2 },
+  { key: 'shaft', x: 34, y: 2, rot: -90, sx: 3.6 }, { key: 'hoop', x: 34, y: -76, rot: -90 }, { key: 'hoop', x: 34, y: 6, rot: 90 },
+  { key: 'upperArm', x: 5, y: -53, rot: 52 }, { key: 'forearm', x: 16.4, y: -38.4, rot: -8 },
+]
+
 /** 把若干部件按位置拼成一张静态立绘，用在行囊里 */
 export function figureUrl(armor?: Theme, weapon?: Theme) {
-  const at = (key: string, x: number, y: number, angle = 0, sx = 1) => `<g transform="translate(${x} ${y}) rotate(${angle}) scale(${sx} 1)">${parts[key].body}</g>`
-  const body = [
-    at('upperArm', -6, -54, 118), at('forearm', -14.6, -38, 62),
-    at('flap', -5, -30, 12), at('thigh', -4, -30, 104), at('shin', -8.4, -12.6, 88), at('foot', -8, 5),
-    at('thigh', 5, -30, 72), at('shin', 10.6, -12.8, 92), at('foot', 10, 5),
-    at('torso', 0, -30, 3), at('flap', 3, -29, -3), at('head', 1.6, -58, 2),
-    at('shaft', 34, 2, -90, 3.6), at('hoop', 34, -76, -90), at('hoop', 34, 6, 90),
-    at('upperArm', 5, -53, 52), at('forearm', 16.4, -38.4, -8),
-  ].join('')
   const colors: Record<string, [string, string, string]> = {}
   if (armor) colors.coat = tones[armor].main
   if (weapon) colors.gold = tones[weapon].main
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(recolor(svgText({ box: [-46, -108, 100, 124], body }, 4), colors))}`
+  return svgUrl(recolor(svgText({ box: [-46, -108, 100, 124], body: collage(figure).body }, 4), colors))
 }
 
 /** 全部部件的 SVG 源码，供测试检查格式 */
-export const artSources = () => Object.entries(sources())
+export const artSources = () => [...Object.entries(sources()), ...Object.entries(innerIcons).map(([id, part]) => [`inner-${id}`, svgText(part, 1)])]
 
 const sheet = (): Record<string, Part> => ({
   ...parts,

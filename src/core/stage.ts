@@ -112,6 +112,7 @@ export const dojo: StageDef = {
 /** 第一关。每一段主打一种敌人，先单独教会，再混编考验 */
 export const cloudTerrace: StageDef = {
   id: 'cloud', name: '夜渡云台', width: 7000, start: 160,
+  power: { hp: 1, damage: 1.15 },
   reward: { 甲: 40, 乙: 25, 丙: 15 },
   steles: [4830],
   platforms: [
@@ -162,7 +163,7 @@ export const cloudTerrace: StageDef = {
 /** 第二关。敌人更硬、更疼，掉落也更好。照旧先单独教会，再混编考验 */
 export const sunkenFerry: StageDef = {
   id: 'ferry', name: '沉灯古渡', width: 7500, start: 160,
-  advice: 6, power: { hp: 1.5, damage: 1.4 }, fortune: 0.2,
+  advice: 6, power: { hp: 1.5, damage: 1.61 }, fortune: 0.2,
   par: { hurt: [190, 460], frames: 60 * 480 },
   reward: { 甲: 90, 乙: 60, 丙: 40 },
   steles: [],
@@ -215,7 +216,7 @@ export const sunkenFerry: StageDef = {
 /** 第三关。前四段各教一样，再和学过的混编；妖怪到处留墨，地形由双方一起打出来 */
 export const lanternMural: StageDef = {
   id: 'mural', name: '千灯画壁', width: 7700, start: 160,
-  advice: 12, power: { hp: 2, damage: 1.8 }, fortune: 0.25,
+  advice: 12, power: { hp: 2, damage: 2.07 }, fortune: 0.25,
   par: { hurt: [240, 580], frames: 60 * 480 },
   reward: { 甲: 100, 乙: 65, 丙: 45 },
   steles: [],

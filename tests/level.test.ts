@@ -3,12 +3,12 @@ import { kill } from '../src/core/combat'
 import { enemyDefs } from '../src/core/enemies'
 import { summon } from '../src/core/foe-attacks'
 import { forge } from '../src/core/gear'
-import { MAX_MP, maxHp, skillIds, upgradeBlock, xpToNext } from '../src/core/skills'
+import { MAX_MP, maxHp, xpToNext } from '../src/core/skills'
 import { cloudTerrace, gradeRun } from '../src/core/stage'
 import { cloneTuning, defaultTuning } from '../src/core/tuning'
 import { World, type GameEvent } from '../src/core/world'
 import { assignNumbers, changedNumbers } from '../src/ui/storage'
-import { careful, frame, masher, type Bot } from './bots'
+import { careful, frame, masher, stroll, train, type Bot } from './bots'
 
 const sections = cloudTerrace.sections
 
@@ -305,9 +305,9 @@ describe('整关模拟', () => {
     let t = 0
     for (; t < limit && w.run!.phase !== 'won'; t++) {
       const fighting = w.enemies.some((e) => e.state !== 'dead')
-      const input = fighting ? bot(w, t) : frame(t % 90 === 0 ? ['jump'] : [], ['right', 'jump'])
+      const input = fighting ? bot(w, t) : stroll(w, t)
       w.step(input)
-      for (const id of skillIds) if (!upgradeBlock(w.hero, id)) w.upgradeSkill(id)
+      train(w)
       for (const e of w.events) {
         if (e.type === 'sectionStart') log.push(`${(t / 60).toFixed(0)}s ${e.title} 体力${w.player.hp}/${maxHp(w.hero.level)} ${w.hero.level}级`)
         if (e.type === 'playerDown') log.push(`${(t / 60).toFixed(0)}s 倒下`)

@@ -564,6 +564,16 @@ export class GameScene extends Phaser.Scene {
     if (p.move === 'whirl' && active) {
       this.effects.whirlTick(p.x, p.y, p.moveFrame)
       if (p.moveFrame % 7 === 0) this.sfx.whirl()
+    } else if (p.move === 'chase' && active) {
+      const f = p.moveFrame - def.startup - 1
+      const last = p.moveFrame === def.finishAt
+      if (last || (p.moveFrame < def.finishAt - def.hitGap && f % def.hitGap === 0)) {
+        this.effects.moonArc(p.x, p.y, p.facing, last ? 3 : f / def.hitGap)
+        this.sfx.swing(last ? 'light5' : 'light1')
+      }
+    } else if (p.move === 'cleave' && !active && p.moveFrame <= def.startup) {
+      const tip = this.monkey.staffTip(p.x, p.y, p.facing)
+      this.effects.gather(tip.x, tip.y, p.moveFrame / def.startup)
     } else if (p.move === 'cloud' && active) this.effects.cloudDash(p.x, p.y, p.facing)
     else if (p.move === 'bind' && first) this.effects.bindCast(p.x + p.facing * 20, p.y - 60)
     else if (p.move === 'thrust') {

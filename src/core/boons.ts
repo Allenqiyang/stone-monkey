@@ -76,7 +76,7 @@ export const boonDefs: Record<BoonId, BoonDef> = {
   hair: { glyph: '毫', name: '满把毫毛', levels: [`放任何技能，都会多化出${count(P.hair.clones[0])}个分身`, `多化出${count(P.hair.clones[1])}个分身`], rare: true },
   embers: { glyph: '轮', name: '火尖轮', levels: ['风火棍转动时四处甩出火团', `火团的伤害提高${tenths(P.embers.more)}`], needs: 'whirl' },
   echo: { glyph: '回', name: '念念不忘', levels: [`放技能时有${tenths(P.echo.chance[0])}的机会不进冷却`, `机会提高到${tenths(P.echo.chance[1])}`] },
-  pill: { glyph: '丹', name: '九转金丹', levels: [`技能少耗${tenths(P.pill.save[0])}灵力，灵力恢复加快${share(P.pill.regen)}`, `少耗${tenths(P.pill.save[1])}灵力，恢复再加快${share(P.pill.regen)}`] },
+  pill: { glyph: '丹', name: '九转金丹', levels: [`技能少耗${tenths(P.pill.save[0])}灵力，玉露和吐纳多回${share(P.pill.regen)}`, `少耗${tenths(P.pill.save[1])}灵力，玉露和吐纳再多回${share(P.pill.regen)}`] },
   ease: { glyph: '柱', name: '定海', levels: [`擎天柱只要${tenths(P.ease.fury)}的怒气就能放`], needs: 'pillar' },
   giant: { glyph: '法', name: '法天象地', levels: [`身子变大一圈，伤害提高${tenths(P.giant.damage)}，够得更远，也更容易挨打`], rare: true },
   greed: { glyph: '财', name: '聚宝盆', levels: [`此行得到的灵砂多${tenths(P.greed.sand)}，更容易掉装备`, `灵砂再多${tenths(P.greed.sand)}`] },

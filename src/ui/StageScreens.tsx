@@ -139,6 +139,7 @@ export function ResultScreen({ world, store, newRecord, onEnter, onHome }: Resul
           <div><dt>受到伤害</dt><dd>{run.damageTaken}</dd></div>
           <div><dt>最高连击</dt><dd>{run.maxCombo}</dd></div>
           <div><dt>倒下、重来</dt><dd>{run.deaths}</dd></div>
+          {run.insight > 0 && <div><dt>立功</dt><dd className="sand">技能点 +{run.insight}</dd></div>}
           <div><dt>得灵砂</dt><dd className="sand">{run.sand}<small>其中评价奖励 {run.reward}</small></dd></div>
         </dl>
         <nav>

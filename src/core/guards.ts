@@ -161,7 +161,7 @@ export function fallFlat(w: World, e: Enemy): boolean {
   w.told.add('pair')
   interrupt(e, 0)
   Object.assign(e, {
-    state: 'flat', outline: OUTLINE_FRAMES, hp: 0, stun: 0, dizzy: 0, bound: 0, burn: 0, snag: 0, tug: 0, juggle: 0, bounced: false,
+    state: 'flat', outline: OUTLINE_FRAMES, hp: 0, stun: 0, dizzy: 0, bound: 0, burn: 0, snag: 0, tug: 0, juggle: 0, bounced: false, plunge: false,
     vx: 0, vy: 0, y: 0, grounded: true,
   })
   m.cooldown = clamp(m.cooldown, MEND_WAIT, MEND_WAIT * 2)

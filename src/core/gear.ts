@@ -40,7 +40,8 @@ export const setPower = {
   clam: { haste: 0.1, clones: 2 },
   /** 金墨留多久、最多几洼、敌人踩着受伤多几成、慢几成 */
   tadpole: { slam: 0.4, pool: 240, pools: 2, hurt: 0.15, slow: 0.5 },
-  rat: { mp: 10 },
+  /** 打倒一只回多少灵力，几点怒气抵 1 点灵力 */
+  rat: { mp: 3, fury: 2 },
   /** 重影过多少帧打出来，有几成力 */
   guard: { light: 0.2, echo: 0.6, delay: 14 },
   /** 墨影有几成力，等多少帧才动手，三门本事共用多少帧冷却 */
@@ -85,7 +86,7 @@ export const themeDefs: Record<Theme, ThemeDef> = {
     items: { weapon: '铁锚棍', crown: '船钉冠', armor: '锚链重甲', wrist: '缆绳护腕', boots: '压舱履', charm: '锈锚坠' },
   },
   lotus: {
-    name: '莲灯', two: `山桃和无底洞里回复的体力提高${tenths(S.lotus.mend)}`, four: `每隔${seconds(S.lotus.ward)}撑起一层灯罩，挡下一次伤害`,
+    name: '莲灯', two: `仙桃和无底洞里回复的体力提高${tenths(S.lotus.mend)}`, four: `每隔${seconds(S.lotus.ward)}撑起一层灯罩，挡下一次伤害`,
     items: { weapon: '莲茎棍', crown: '并蒂冠', armor: '荷叶轻甲', wrist: '藕丝护腕', boots: '踏莲履', charm: '莲心坠' },
   },
   clam: {
@@ -97,7 +98,7 @@ export const themeDefs: Record<Theme, ThemeDef> = {
     items: { weapon: '墨尾棍', crown: '砚心冠', armor: '池墨短衫', wrist: '蝌纹护腕', boots: '涉墨履', charm: '墨滴坠' },
   },
   rat: {
-    name: '灯油', two: `打倒敌人回复 ${S.rat.mp} 点灵力`, four: '灵力不够时，拿怒气垫上',
+    name: '灯油', two: `打倒敌人回复 ${S.rat.mp} 点灵力`, four: `灵力不够时，拿怒气垫上，${count(S.rat.fury)}点怒气抵一点灵力`,
     items: { weapon: '灯台棍', crown: '灯盏冠', armor: '油布短打', wrist: '鼠尾护腕', boots: '蹑油履', charm: '油灯坠' },
   },
   guard: {

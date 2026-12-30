@@ -1,5 +1,6 @@
 import { BREATH, dice, floorAt, floorSand, forecast, isBossFloor, LOSS, milestone, openingPicks, rerollCost, type Dive } from './abyss'
 import { rollOffer, type BoonId } from './boons'
+import { delve } from './feats'
 import { spawnWave } from './journey'
 import { endMove } from './player'
 import { gainSand, mend } from './rewards'
@@ -20,6 +21,7 @@ export function startDive(w: World, from = 1, seed = w.luck, best = 0) {
   }
   w.run = newRun('fight')
   w.told.clear()
+  w.dry = 0
   w.stage = floor.stage
   w.reset()
   fallIn(w)
@@ -104,6 +106,7 @@ function clearFloor(w: World, dive: Dive, run: LevelRun) {
   dive.phase = 'clear'
   dive.timer = 0
   dive.cleared = Math.max(dive.cleared, depth)
+  delve(w, depth)
   // 收尾时地上的装备全部飞过来，雷和石头也停了
   run.phase = 'ending'
   w.bolts = []

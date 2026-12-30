@@ -10,14 +10,19 @@ import { setPower } from './gear'
 import { clamp, overlaps, placeBox, type Facing, type Rect } from './geometry'
 import { castDoor, castShade, stepSetWyrm, stepShade } from './heirlooms'
 import type { MoveId } from './moves'
+import { innerBlock, innerCost, innerPower, LEECH_CAP, noInner, type InnerId } from './inner'
 import { startMove, unroot } from './player'
 import { pound } from './puddles'
+import { gainMp } from './rewards'
 import { stepForm, stomp } from './shapeshift'
-import { freeRank, MAX_MP, perkPower, rankPower, skillIds, skills, upgradeBlock, type SkillId } from './skills'
+import { freeRank, perkPower, rankPower, skillIds, skills, upgradeBlock, type SkillId } from './skills'
 import { BIND_FRAMES, GROUND_Y, hurtbox, isDead, MIRAGE_LIFE, PILLAR_FALL, untouchable, WARD_FRAMES, type DenyReason, type Entity } from './state'
+import { canChase, liftNearby, quakeDown, startChase } from './stunts'
 import type { World } from './world'
 
 const BURN_GAP = 25
+/** 主页和练武场是练手的地方，灵力照旧自己回，每帧这么多 */
+const REST_REGEN = 0.12
 
 export function upgradeSkill(w: World, id: SkillId): boolean {
   if (upgradeBlock(w.hero, id)) return false
@@ -26,15 +31,33 @@ export function upgradeSkill(w: World, id: SkillId): boolean {
   return true
 }
 
-/** 散功重修：技能退回初始，按等级返还全部技能点 */
+export function upgradeInner(w: World, id: InnerId): boolean {
+  const { hero } = w
+  if (innerBlock(hero, id)) return false
+  hero.points -= innerCost(hero.inner[id])
+  // 上限高了，体力和灵力不会跟着补，免得反复散功重修来回血
+  hero.inner[id]++
+  return true
+}
+
+/** 散功重修：本事和内功都退回初始，返还等级和战绩给过的全部技能点 */
 export function resetSkills(w: World) {
-  for (const id of skillIds) w.hero.ranks[id] = freeRank(id)
-  w.hero.points = w.hero.level - 1
+  const { hero, player } = w
+  for (const id of skillIds) hero.ranks[id] = freeRank(id)
+  hero.inner = noInner()
+  hero.points = hero.level - 1 + hero.bonus
+  player.hp = Math.min(player.hp, w.maxHp)
+  hero.mp = Math.min(hero.mp, w.maxMp)
 }
 
 export function stepResources(w: World) {
   const h = w.hero
-  h.mp = Math.min(MAX_MP, h.mp + w.tuning.skill.mpRegen * (1 + w.stats.spirit + w.boon('pill') * boonPower.pill.regen))
+  const { inner } = h
+  const { mpRegen } = w.tuning.skill
+  gainMp(w, ((w.run ? mpRegen : Math.max(mpRegen, REST_REGEN)) + (inner.breath * innerPower.breath.mp) / 60) * w.clarity)
+  // 生息：体力自己往回长
+  if (inner.renew > 0 && w.player.dead === 0) w.player.hp = Math.min(w.maxHp, w.player.hp + (w.maxHp * inner.renew * innerPower.renew.hp) / 60)
+  w.sip = Math.min(LEECH_CAP, w.sip + LEECH_CAP / 60)
   if (w.edge > 0) w.edge--
   if (w.feint > 0) w.feint--
   stepForm(w)
@@ -53,7 +76,7 @@ export function castBlock(w: World, id: SkillId): DenyReason | null {
   if (h.fury < furyOf(w, id)) return 'fury'
   const short = mpOf(w, id) - h.mp
   // 灯油四件套：灵力不够，拿怒气垫上
-  return short > 0 && !(w.sets.rat >= 4 && h.fury >= short) ? 'mp' : null
+  return short > 0 && !(w.sets.rat >= 4 && h.fury >= short * setPower.rat.fury) ? 'mp' : null
 }
 
 function mpOf(w: World, id: SkillId) {
@@ -75,7 +98,9 @@ export function trySkills(w: World, dir: number): boolean {
   for (const id of skillIds) {
     if (!w.buffer.has(id, w.tuning.combat.bufferFrames)) continue
     if (!p.grounded && !skills[id].air) continue
-    const block = castBlock(w, id)
+    // 双脚被缠住，跃不起来
+    if (id === 'chase' && p.rooted > 0) continue
+    const block = castBlock(w, id) ?? (id === 'chase' && !canChase(w) ? 'aloft' : null)
     if (block) {
       w.buffer.consume(id)
       w.emit({ type: 'deny', skill: id, reason: block })
@@ -83,12 +108,16 @@ export function trySkills(w: World, dir: number): boolean {
     }
     // 普攻打中后随时能接技能，技能之间要等到取消帧
     const fromLight = p.move !== null && !(p.move in skills) && p.hasHit
-    if (def && !fromLight && p.moveFrame < def.cancelFrom) continue
+    // 挑山一打中就能接赶月，不用等收招
+    const pursue = id === 'chase' && p.move === 'launcher' && p.hasHit
+    if (def && !fromLight && !pursue && p.moveFrame < def.cancelFrom) continue
     w.buffer.consume(id)
+    p.paid = 0
     if (!w.freeCast) {
       const short = Math.max(0, mpOf(w, id) - w.hero.mp)
-      w.hero.mp -= mpOf(w, id) - short
-      w.hero.fury -= furyOf(w, id) + short
+      p.paid = mpOf(w, id) - short
+      w.hero.mp -= p.paid
+      w.hero.fury -= furyOf(w, id) + short * setPower.rat.fury
       w.hero.cooldowns[id] = cooldownOf(w, id)
       if (w.boon('echo') && w.lucky() < atLevel(boonPower.echo.chance, w.boon('echo'))) {
         w.hero.cooldowns[id] = 0
@@ -100,6 +129,7 @@ export function trySkills(w: World, dir: number): boolean {
     startMove(w, id, dir)
     if (id === 'cloud' && w.sets.clam >= 4) addEntity(w, 'mirage', p.x, p.y, 0, MIRAGE_LIFE, 1)
     if (id === 'launcher') tug(w)
+    if (id === 'chase') startChase(w)
     castShade(w, id)
     for (let i = 0; i < atLevel(boonPower.hair.clones, w.boon('hair')); i++) addEntity(w, 'clone', p.x - p.facing * (30 + i * 18), p.y, -6 - i * 6, 52, 1)
     w.emit({ type: 'cast', skill: id, x: p.x, y: p.y })
@@ -122,7 +152,9 @@ export function fireSkill(w: World) {
   }
   if (p.move === 'thrust') w.emit({ type: 'thrust', x: p.x, y: p.y, dir: p.facing, speed: Math.abs(p.vx) })
 
-  if (p.move === 'clones') {
+  if (p.move === 'cleave') quakeDown(w)
+  else if (p.move === 'chase') liftNearby(w)
+  else if (p.move === 'clones') {
     const count = perkPower.clones.count[ranks.clones >= 5 ? 2 : ranks.clones >= 3 ? 1 : 0] + (w.sets.clam >= 4 ? setPower.clam.clones : 0)
     for (let i = 0; i < count; i++) {
       addEntity(w, 'clone', p.x - p.facing * (26 + (i % 3) * 20), p.y, -1 - i * 5, 52, 1)

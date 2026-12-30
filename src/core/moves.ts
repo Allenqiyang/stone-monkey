@@ -40,6 +40,8 @@ export interface MoveDef extends HitSpec {
   hits: number
   /** 多段命中的间隔帧 */
   hitGap: number
+  /** 收尾的那一下从第几帧起才打得出来，之前都是中间几下。0 表示打满次数就收尾 */
+  finishAt: number
   /** 非最后一段的伤害与停顿 */
   tickDamage: number
   tickStop: number
@@ -53,7 +55,7 @@ export interface MoveDef extends HitSpec {
 
 const move = (name: string, d: Partial<MoveDef> & Pick<MoveDef, 'startup' | 'active' | 'recovery' | 'cancelFrom' | 'hitbox'>): MoveDef => ({
   name,
-  damage: 0, hitstop: 5, hitstun: 22, hits: 1, hitGap: 4, tickDamage: 0, tickStop: 0,
+  damage: 0, hitstop: 5, hitstun: 22, hits: 1, hitGap: 4, finishAt: 0, tickDamage: 0, tickStop: 0,
   knockX: 2.4, knockY: 0, airKnockX: 2, airKnockY: -5,
   lungeAt: 0, lunge: 0, selfLift: 0, shake: 2,
   ...d,
@@ -121,6 +123,13 @@ export const defaultMoves: Record<MoveId, MoveDef> = {
     knockX: 1.2, knockY: -12.6, airKnockX: 1.2, airKnockY: -9.5,
     hitbox: { x: -4, y: -140, w: 92, h: 138 },
   }),
+  chase: move('技能 · 赶月', {
+    // 五下连打之后顿一顿，抡圆了再砸。往下的速度要够大，落地才弹得起来
+    startup: 6, active: 33, recovery: 13, cancelFrom: 42, damage: 36, hits: 6, hitGap: 5, finishAt: 36, tickDamage: 8, tickStop: 2,
+    hitstop: 11, hitstun: 46, shake: 7,
+    knockX: 4, airKnockX: 2.5, airKnockY: 17,
+    hitbox: { x: -16, y: -122, w: 142, h: 150 },
+  }),
   whirl: move('技能 · 风火棍', {
     startup: 6, active: 42, recovery: 14, cancelFrom: 52, damage: 24, hits: 8, hitGap: 5, tickDamage: 8, tickStop: 1,
     hitstop: 9, hitstun: 40, shake: 6,
@@ -136,6 +145,12 @@ export const defaultMoves: Record<MoveId, MoveDef> = {
     startup: 3, active: 13, recovery: 7, cancelFrom: 15, damage: 18,
     hitstop: 3, hitstun: 30, knockX: 2, knockY: -5, airKnockX: 2, airKnockY: -5, shake: 3,
     hitbox: { x: -40, y: -84, w: 86, h: 88 },
+  }),
+  cleave: move('技能 · 撼岳', {
+    startup: 46, active: 5, recovery: 26, cancelFrom: 66, damage: 100,
+    lungeAt: 47, lunge: 6, hitstop: 15, hitstun: 56, shake: 13,
+    knockX: 7, knockY: -11, airKnockX: 6, airKnockY: 14,
+    hitbox: { x: -20, y: -170, w: 226, h: 174 },
   }),
   bind: move('技能 · 定身法', {
     startup: 10, active: 3, recovery: 14, cancelFrom: 16, hits: 0, shake: 3,

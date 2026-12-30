@@ -1,0 +1,78 @@
+/* 本事那一页。图标、题签、佛光这些和内功页共用 inner-page.css 里的写法，这里只写不一样的 */
+.inner.art { width: 14cqw; height: 14cqw; }
+/* 图标大一号，练满的佛光也跟着放大 */
+.inner.art.inner-full::after { inset: -6cqw; }
+
+/* 小铜炉里的五簇火 */
+.brazier { position: absolute; top: 78%; left: 50%; width: 14.6cqw; overflow: visible; transform: translateX(-50%); }
+.brazier path { fill: #e6d4a6; stroke: #1c1728; stroke-width: 1.7; stroke-linejoin: round; transition: fill 0.4s; }
+.brazier .lit { fill: #ff9a2e; }
+.brazier .brazier-pot { fill: #b98a3a; stroke-width: 2; }
+.inner-dim .brazier-pot { fill: #b9ae88; }
+.inner-full .brazier .lit { fill: #ffd23f; }
+
+/* ---- 右边是秘籍 ---- */
+.page.art-page { position: relative; z-index: 1; padding: 0 0 0 20px; border-left: 0; line-height: 1.5; }
+.page.art-page h3 { margin: 16px 0 4px; }
+.page.art-page p { margin: 0 0 6px; }
+.page.art-page dl { margin: 0; }
+/* 说明总留两行的位置，换一门本事时卷轴不会忽高忽低 */
+.page.art-page h3 + p { min-height: 3em; }
+
+.plate { position: relative; margin: 0; border: 2px solid #1c1728; background: #f1dfb0; box-shadow: 0 0 0 4px #f6e8c4, 0 0 0 6px #7a4a1c, 2px 9px 10px rgb(28 23 40 / 34%); animation: unfold 0.32s ease-out both; }
+.plate img { display: block; width: 100%; }
+.plate-faint img { filter: grayscale(0.72) sepia(0.32) brightness(1.02); }
+.plate-fresh img { animation: glow-in 1s 0.2s both; }
+.plate figcaption { position: absolute; top: -4px; left: 12px; padding: 12px 5px 9px; border: 1.5px solid #5e130c; background: var(--cinnabar); color: #fdeecb; font: 400 17px/1 var(--title); letter-spacing: 0.1em; writing-mode: vertical-rl; }
+/* 一枚玉键，写着按哪个键 */
+.plate kbd {
+  position: absolute;
+  right: 14px;
+  bottom: -14px;
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  padding: 5px 13px 7px;
+  border: 2px solid #1c1728;
+  border-radius: 9px;
+  background: linear-gradient(#dcefd9, #8fbf9d);
+  box-shadow: inset 0 -4px 0 #5d9474, 0 3px 4px rgb(28 23 40 / 35%);
+  color: #14322a;
+  font: 700 23px/1 var(--kai);
+}
+.plate kbd small { font-size: 15px; }
+
+.steps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: end; margin: 2px 0 10px; padding: 0; border-bottom: 3px solid #1c1728; list-style: none; }
+.step {
+  display: grid;
+  align-content: space-between;
+  justify-items: center;
+  height: calc(40px + var(--rise) * 6px);
+  margin-left: -2px;
+  padding: 5px 0 3px;
+  border: 2px solid #1c1728;
+  border-bottom: 0;
+  background: linear-gradient(#cdc3a3, #a89c7c);
+  color: #4c452b;
+  font-size: 14px;
+  line-height: 1;
+}
+.step b { font-size: 16px; }
+.step-on { background: linear-gradient(#f7dfa0, #dba94c); color: var(--ink); }
+.step-next { background: linear-gradient(#f6ecc8, #dccf9c); color: var(--cinnabar); }
+
+@media (max-width: 900px) {
+  .page.art-page { padding-left: 8px; }
+  .page.art-page h3 { gap: 9px; font-size: 30px; }
+  .step b { font-size: 14px; }
+  .plate kbd { right: 8px; bottom: -16px; gap: 5px; padding: 3px 9px 5px; font-size: 18px; }
+  .plate kbd small { font-size: 13px; }
+  .plate figcaption { left: 8px; padding: 9px 4px 6px; font-size: 14px; }
+}
+
+@keyframes unfold { from { opacity: 0; transform: perspective(900px) rotateY(-24deg); transform-origin: left; } }
+@keyframes glow-in { 0% { filter: brightness(2.6) saturate(0.2); } 100% { filter: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .plate, .plate-fresh img { animation: none; }
+}

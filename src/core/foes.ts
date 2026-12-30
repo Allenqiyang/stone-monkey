@@ -10,6 +10,7 @@ import { setPower } from './gear'
 import { pairUp } from './guards'
 import { inGilt } from './heirlooms'
 import { GROUND_Y, hurtbox, isDead, isFlat, RESPAWN_FRAMES, untouchable } from './state'
+import { crater } from './stunts'
 import type { World } from './world'
 
 /** 打不出硬直的 Boss 醒来后，这段时间里韧性掉得很慢 */
@@ -179,6 +180,7 @@ function landEnemy(w: World, e: Enemy, floor: number) {
   const speed = e.vy
   e.y = floor
   w.emit({ type: 'enemyLand', x: e.x, y: e.y, speed })
+  if (e.plunge) crater(w, e)
   if (e.state === 'idle' && (!e.act || enemyDefs[e.kind].gates) && !e.dying) {
     // 只是从高处落下，不算被击倒。身形太重的总是稳稳落地
     e.vy = 0
