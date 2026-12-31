@@ -3,9 +3,10 @@ import { enemyDefs } from '../src/core/enemies'
 import {
   ascendCost, canAscend, enhanceCost, extraBoost, forge, itemStats, mainStat, newBag, plusCap, plusCaps, readBag, refineCost, sandValue, slots, type Item, type Rarity,
 } from '../src/core/gear'
-import { cloudTerrace, gradeRun, home, STATION_REACH, stages, lanternMural, sunkenFerry, type Grade, type StageDef } from '../src/core/stage'
+import { cloudTerrace, gradeRun, home, journey as levels, STATION_REACH, stages, lanternMural, sunkenFerry, type Grade, type StageDef } from '../src/core/stage'
 import { defaultTuning } from '../src/core/tuning'
 import { World, type GameEvent } from '../src/core/world'
+import { slips } from '../src/render/slips'
 import { careful, frame, masher, skilled, stroll, train, type Bot } from './bots'
 
 const make = (id: number, rarity: Rarity, slot: Item['slot'] = 'weapon') => forge(id, 'heron', rarity, () => 0.5, slot)
@@ -304,5 +305,25 @@ describe('灵砂收支', () => {
     expect(ferry.at(-1)!.用时).toBeLessThan(ferry[0].用时)
     const clumsy = rough.filter((r) => r.关卡 === sunkenFerry.name)
     expect(clumsy.at(-1)!.倒下).toBeLessThanOrEqual(clumsy[0].倒下)
+  })
+})
+
+describe('断线鸢来做客', () => {
+  it('打赢第四关之前是空线桩，打赢了才请得来；线桩在画案和山门之间', () => {
+    const ids = home.stations!.map((s) => s.id)
+    expect(ids.slice(-3)).toEqual(['easel', 'kite', 'gate'])
+    const post = home.stations!.find((s) => s.id === 'kite')!
+    expect(post.needs).toBe('ridge')
+    expect(post.vacant).toEqual({ name: '空线桩', prompt: '打赢断线鸢，请它来做客' })
+    // 每位 Boss 打赢了都有地方待：关卡和陈设一一对上
+    expect(home.stations!.flatMap((s) => s.needs ?? [])).toEqual([...levels])
+  })
+
+  it('纸条竖着写得下，没有重样的', () => {
+    expect(new Set(slips).size).toBe(slips.length)
+    for (const words of slips) {
+      expect(words.length).toBeGreaterThanOrEqual(4)
+      expect(words.length).toBeLessThanOrEqual(7)
+    }
   })
 })

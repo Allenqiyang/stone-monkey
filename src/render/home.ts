@@ -8,10 +8,11 @@ import type { Effects } from './effects'
 import { clamp01, easeOut, lerp, type G } from './draw'
 import { Curtain, HomeLife } from './home-life'
 import { FONT } from './hud'
+import { KiteGuest } from './kite-guest'
 import { Plates } from './plates'
 
 /** 每处地方的名牌挂多高 */
-const plateY: Partial<Record<StationId, number>> = { cave: -196, chest: -266, stone: -262, forge: -240, bell: -284, pond: -128, easel: -232, gate: -304 }
+const plateY: Partial<Record<StationId, number>> = { cave: -196, chest: -266, stone: -262, forge: -240, bell: -284, pond: -128, easel: -232, kite: -128, gate: -304 }
 const WENG_X = 1228
 const ANVIL_X = 1312
 /** 瓮爷一轮锤打的帧数，以及锤头落下的那一帧 */
@@ -31,18 +32,20 @@ type Prop = [key: string, x: number, scale: number, flip?: boolean, y?: number]
 const CAVE_X = 132
 /** 从后往前摆。桃树的树干和树冠分开，中间夹着秋千，树冠会随风摇 */
 const props: Prop[] = [
-  ['bambooFence', 300, 1], ['bambooFence', 905, 1], ['bambooFence', 1110, 1, true], ['bambooFence', 1600, 1], ['bambooFence', 2130, 1, true],
+  ['bambooFence', 300, 1], ['bambooFence', 905, 1], ['bambooFence', 1110, 1, true], ['bambooFence', 1600, 1], ['bambooFence', 2130, 1, true], ['bambooFence', 2392, 1],
   ['bambooClump', 330, 0.92], ['bananaPlant', 866, 1.06], ['bambooClump', 1500, 0.8, true], ['bambooClump', 2050, 0.94],
   ['havenCave', CAVE_X, 1], ['monkeyHut', 716, 1],
 ]
-const trees: [x: number, scale: number, flip: boolean][] = [[500, 1.02, false], [1130, 0.88, true], [2224, 1.08, true]]
+const trees: [x: number, scale: number, flip: boolean][] = [[500, 1.02, false], [1130, 0.88, true], [2700, 1.08, true]]
+/** 断线鸢的线桩 */
+const WINCH_X = 2330
 /** 画案要等秃笔翁坐下了再摆，挡在他前面 */
 const DESK: Prop = ['scholarDesk', 2072, 0.96]
 const stands: Prop[] = [
   ['treeDeck', 470, 1, false, -104], ['gearRack', 700, 0.95], ['peachBasket', 588, 0.9],
   ['spiritStone', 960, 0.92], ['smithy', 1376, 0.92], ['bellFrame', 1650, 1], ['pondBasin', 1870, 0.82],
-  ['scholarWall', 2072, 0.96], ['havenGate', 2350, 1], ['signpost', 2242, 0.88],
-  ['flowerBush', 408, 0.8], ['flowerBush', 1116, 0.9, true], ['flowerBush', 1522, 0.72], ['flowerBush', 2470, 0.86],
+  ['scholarWall', 2072, 0.96], ['kiteWinch', WINCH_X, 1], ['havenGate', 2590, 1], ['signpost', 2482, 0.88],
+  ['flowerBush', 408, 0.8], ['flowerBush', 1116, 0.9, true], ['flowerBush', 1522, 0.72], ['flowerBush', 2222, 0.8, true], ['flowerBush', 2710, 0.86],
 ]
 
 export interface HomeCues {
@@ -54,7 +57,7 @@ export interface HomeCues {
   depth: () => number
 }
 
-/** 主页里的活物与陈设：瓮爷打铁、三位 Boss 做客、名牌提示和飘落的桃花 */
+/** 主页里的活物与陈设：瓮爷打铁、四位 Boss 做客、名牌提示和飘落的桃花 */
 export class Homestead {
   private weng: Phaser.GameObjects.Container
   private hammer: Phaser.GameObjects.Image
@@ -63,6 +66,7 @@ export class Homestead {
   private bell: Phaser.GameObjects.Container | null = null
   private clam: { root: Phaser.GameObjects.Container; lid: Phaser.GameObjects.Image; pearl: Phaser.GameObjects.Image } | null = null
   private sage: { root: Phaser.GameObjects.Container; arm: Phaser.GameObjects.Image; tuft: Phaser.GameObjects.Image; paper: Phaser.GameObjects.Container; text: Phaser.GameObjects.Text } | null = null
+  private kite: KiteGuest | null = null
   /** 斗方上写到第几句，以及这一幅写了多少帧 */
   private scrawl = -1
   private inkAge = SHOWN
@@ -130,6 +134,8 @@ export class Homestead {
 
     if (cues.cleared('mural')) back.add(this.seatSage(scene, resolution))
     place(DESK)
+    if (cues.cleared('ridge')) this.kite = new KiteGuest(scene, back, front, WINCH_X, resolution)
+    else back.add(makePart(scene, 'winchBare').setPosition(WINCH_X, -62))
     this.plates = new Plates(scene, front, (world.stage.stations ?? []).map((station) => ({ station, y: plateY[station.id]!, vacant: !!station.needs && !cues.cleared(station.needs) })), resolution)
     this.speech = scene.add
       .text(WENG_X, 0, '', { fontFamily: FONT, fontSize: '15px', color: '#2b2018', lineSpacing: 3, wordWrap: { width: 236, useAdvancedWrap: true } })
@@ -160,6 +166,11 @@ export class Homestead {
     this.fx.mist(1870, -10, 5)
     this.fx.release(1870, -50, 12)
     return true
+  }
+
+  /** 放放线：断线鸢翻个跟头，飘下来一张纸条 */
+  letOut() {
+    return !!this.kite?.play()
   }
 
   /** 秃笔翁站在画案后面，手里的斗方平时收着 */
@@ -220,6 +231,7 @@ export class Homestead {
     const worn = Object.values(bag.worn)
     const tips = ['用不上的装备别扔，投进炉里就是灵砂。', '副属性不合意？淬一回看看，不满意还能留着原来的。', '通关评价拿甲，灵砂给得最多。', '好东西记得上锁，省得手滑熔了。', '锻到顶还嫌不够？升一品，又能接着锻。', '瀑布后头那个洞深不见底，我扔过一块石头，到现在还没听见响。', '下洞记得见好就收，倒在里头，灵砂可要撒掉一半。']
     if (this.cues.cleared('mural')) tips.push('那老头天天要我给他打支新笔，我说你先把头发长出来。', '崖上那条龙怎么看怎么别扭……哦，是眼睛。')
+    if (this.cues.cleared('ridge')) tips.push('那只风筝半夜自己绕线玩，吱呀吱呀的，比哑钟还吵。', '它问我能不能把龙眼睛画正。我说别，崖上那条也歪，凑一对。')
     if (bag.items.length + worn.length === 0) return '空着手来的？出山门走一趟，打来的装备都能拿给我。'
     if (this.turn === 0) {
       if (worn.some((i) => i && canAscend(i) && bag.sand >= ascendCost(i))) return '哟，这件锻到顶了！灵砂也够，要不要升它一品？'
@@ -260,6 +272,7 @@ export class Homestead {
       this.turn = 0
     }
     if (this.inkAge < SHOWN) this.inkAge++
+    this.kite?.tick()
     this.plates.tick(this.world.station)
     this.ring *= 0.985
     this.yawn *= 0.975
@@ -283,6 +296,7 @@ export class Homestead {
     }
 
     this.drawSage()
+    this.kite?.draw()
     this.curtain.draw(time, this.world.player.x)
     this.life.draw(time)
     this.plates.draw(g, left, (station) => this.badge(station.id))

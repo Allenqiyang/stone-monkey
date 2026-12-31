@@ -16,6 +16,13 @@ const defs = `${mossDef}${gradient('hvMoss', [[0, '#cdea92'], [0.5, '#6cab5c'], 
 const moss = (d: string) => slab(d, 'hvMoss', 1.4)
 const tuftOf = (x: number, w: number, h: number) => mound(x, w, h, 'hvMoss')
 
+/** 线桩上的大线轮：六根辐条，一只摇把。strung 是缠没缠着线 */
+const wheel = (strung: boolean) => `<defs>${hueDown('whWood', wood)}</defs>
+  <circle r="28" fill="none" stroke="${EDGE}" stroke-width="9"/><circle r="28" fill="none" stroke="#b87a58" stroke-width="6"/><circle r="29.6" fill="none" stroke="#f0c498" stroke-width="1.6"/>
+  ${strung ? `<circle r="20" fill="#f4e6c8" stroke="${EDGE}" stroke-width="1.4"/>${[18, 15, 12].map((r) => `<circle r="${r}" fill="none" stroke="#c89c70" stroke-width="1.1"/>`).join('')}` : ''}
+  ${Array.from({ length: 6 }, (_, i) => `<g transform="rotate(${i * 60})">${slab(box(-2.4, -26, 4.8, strung ? 9 : 24), 'whWood', 1.1)}</g>`).join('')}
+  <circle r="6" fill="#8a5644" stroke="${EDGE}" stroke-width="1.5"/><circle cx="1.4" cy="-1.4" r="2.6" fill="#f0c498"/><circle cx="21" cy="-15" r="4.6" fill="#e0604c" stroke="${EDGE}" stroke-width="1.4"/>`
+
 /** 乱石砌的墙：一层层大小不一的圆角石 */
 function cobbles(x0: number, x1: number, y0: number, y1: number, size: number, seed: number) {
   let out = ''
@@ -282,6 +289,18 @@ const parts: Record<string, Omit<Part, 'detail'>> = {
       <g transform="translate(210 0)">${slab('M-116,4 C-122,-12 -120,-32 -114,-38 L-86,-38 C-80,-32 -78,-12 -84,4Z', 'sdVat', 1.6)}${ink('M-117,-22 Q-100,-15 -83,-22 M-116,-8 Q-100,-1 -84,-8 M-106,-30 q6,-5 11,0 q-5,5 -11,0', '#4c64ac', 1.6)}${[[-110, -66, -8], [-101, -74, 0], [-92, -62, 9]].map(([x, y, t], i) => `<g transform="rotate(${t} ${x} -38)">${slab(box(x - 4, y, 8, -38 - y + 3), ['#fbf0d6', '#e8d4b0', '#f4e6c8'][i], 1.3)}${ink(`M${x - 4},${y + 8} h8`, '#d0503c', 2.2)}<ellipse cx="${x}" cy="${y}" rx="4" ry="1.7" fill="#c8a47c" stroke="${EDGE}" stroke-width="1"/></g>`).join('')}</g>
       ${tuftOf(108, 18, 6)}`,
   },
+  /** 拴断线鸢的线桩：石座上两根木柱夹着一只大线轮。轮子另外摆，才转得起来 */
+  kiteWinch: {
+    box: [-64, -104, 128, 112],
+    body: `<defs>${defs}${hueDown('kwRope', ['#fff4d4', '#e4c48c', '#a87c50'])}</defs>
+      ${slab('M-50,8 L-44,-8 C-30,-14 30,-14 44,-8 L50,8Z', 'hvStone', 1.7)}${ink('M-42,-8 C-28,-13 28,-13 42,-8', '#fff8ea', 1.8, 0.8)}
+      ${[-24, 24].map((x) => `${slab(`M${x - 6},-8 L${x - 5},-90 C${x - 5},-97 ${x + 5},-97 ${x + 5},-90 L${x + 6},-8Z`, 'hvPost', 1.6)}${slab(box(x - 6.6, -34, 13.2, 6), 'kwRope', 1.1)}`).join('')}
+      ${slab(box(-30, -22, 60, 8), 'hvWood', 1.5)}${ink('M-28,-20.6 H28', '#fff0cc', 1.4, 0.9)}
+      ${ink('M24,-88 C38,-86 40,-76 34,-68 S38,-54 46,-52', '#a8303a', 4.2)}${ink('M24,-88 C38,-86 40,-76 34,-68 S38,-54 46,-52', '#ff8a74', 2)}
+      ${tuftOf(-44, 17, 8)}${tuftOf(46, 15, 7)}${flower(-52, -10, 1.3)}${flower(54, -8, 1.2, '#a9b8ff', '#fff4c0')}`,
+  },
+  winchWheel: { box: [-34, -34, 68, 68], body: wheel(true) },
+  winchBare: { box: [-34, -34, 68, 68], body: wheel(false) },
   /** 山门：出发和回来都打这儿过 */
   havenGate: {
     box: [-196, -334, 392, 342],

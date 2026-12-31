@@ -52,7 +52,7 @@ const lights: [x: number, y: number, r: number, color: number, pace: number, bas
 const koi: [color: number, spot: number, depth: number, pace: number, phase: number][] = [
   [0xff8a4c, 0xffffff, 26, 0.0105, 0], [0xffffff, 0xff6a4a, 40, 0.0082, 2.2], [0xffc24a, 0xffe9b0, 33, 0.0122, 4.1], [0xf2583e, 0xffd0b0, 50, 0.007, 5.3],
 ]
-const butterflies: [x: number, y: number, color: number][] = [[408, -58, 0xffffff], [600, -70, 0xffe07a], [1118, -62, 0xa9c4ff], [1516, -50, 0xffffff], [1800, -74, 0xffb8d0], [2460, -60, 0xffe07a]]
+const butterflies: [x: number, y: number, color: number][] = [[408, -58, 0xffffff], [600, -70, 0xffe07a], [1118, -62, 0xa9c4ff], [1516, -50, 0xffffff], [1800, -74, 0xffb8d0], [2230, -66, 0xffffff], [2700, -60, 0xffe07a]]
 
 /** 主页里的小动静：炊烟、炉火、秋千、锦鲤、蝴蝶，还有随风摇的桃花 */
 export class HomeLife {

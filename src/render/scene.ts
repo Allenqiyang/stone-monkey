@@ -286,8 +286,8 @@ export class GameScene extends Phaser.Scene {
     if (!homestead) return
     this.wake()
     if (station.needs && !this.hooks.cleared(station.needs)) {
+      // 名牌底下已经写着要先打赢谁，再说一遍会叠在一起
       sfx.deny()
-      hud.say(station.vacant!.prompt, '#ffd0b0')
     } else if (station.id === 'bell') {
       if (homestead.ringBell()) sfx.bell(1, 0.6)
       hud.say('铛——钟声绕着山崖转了三圈', '#bfeccf')
@@ -297,6 +297,11 @@ export class GameScene extends Phaser.Scene {
     } else if (station.id === 'easel') {
       if (homestead.scribble()) sfx.sketch()
       hud.say('秃笔翁蘸饱了墨，刷刷几笔', '#ffe9b8')
+    } else if (station.id === 'kite') {
+      if (!homestead.letOut()) return
+      sfx.spoolBack()
+      sfx.flutter()
+      sfx.whoosh()
     } else this.hooks.visit(station.id)
   }
 
