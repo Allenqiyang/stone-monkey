@@ -986,6 +986,185 @@ export class Effects {
     this.add({ tex: 'twirl_02', x, y: y + 6, from: 60, to: 130, sy: 0.3, life: 13, rot: rand(0, 6), tint: 0x8ff5e2, alpha: 0.45 })
   }
 
+  /** 借风：半空的妖怪撞上同伙，一圈气浪顺着风摊开 */
+  lend(x: number, y: number, dir: number) {
+    this.add({ tex: 'star_08', x, y, from: 50, to: 190, life: 9, rot: rand(0, 3), tint: 0xeafff6 })
+    this.add({ tex: 'circle_05', x, y, vx: dir * 5, drag: 0.92, from: 40, to: 230, sx: 0.5, life: 15, tint: 0x9ff0d8 })
+    for (let i = 0; i < 9; i++) {
+      this.add({ tex: 'trace_01', x: x - dir * rand(0, 40), y: y + rand(-44, 44), vx: dir * rand(9, 19), drag: 0.92, aim: true, from: rand(70, 130), to: 14, sx: 0.42, life: Math.round(rand(12, 20)), tint: pick([0xffffff, 0xbff7e4, 0x7fe6cc]) })
+    }
+    this.shout(x, y - 58, '借风', '#bff7e4')
+    this.shake(6)
+  }
+
+  /** 皮囊破了：一股气从背后喷出来，补丁乱飞 */
+  bagBurst(x: number, y: number, dir: number) {
+    this.add({ tex: 'star_08', x: x - dir * 26, y: y - 44, from: 40, to: 150, life: 9, rot: rand(0, 3), tint: 0xfff1d4 })
+    for (let i = 0; i < 10; i++) this.add({ tex: 'smoke_08', x: x - dir * 24, y: y - 42, vx: -dir * rand(3, 10), vy: rand(-3, 2), drag: 0.92, from: rand(26, 44), to: rand(70, 110), life: Math.round(rand(18, 30)), rot: rand(0, 6), add: false, alpha: 0.6, tint: 0xf0dcc0 })
+    this.shatter(x - dir * 24, y - 42, -dir, 12, enemyLooks.weasel.debris, 8)
+    this.shout(x, y - 84, '破囊', '#ffd98f')
+    this.shake(5)
+  }
+
+  /** 漏着气乱窜时身后喷的那一溜烟 */
+  bagTrail(x: number, y: number, dir: number) {
+    this.add({ tex: 'smoke_08', x: x - dir * 24, y: y + rand(-10, 10), vx: -dir * rand(1, 4), vy: rand(-1, 1), from: rand(20, 32), to: rand(50, 74), life: 18, rot: rand(0, 6), add: false, alpha: 0.5, tint: 0xf0dcc0 })
+  }
+
+  /** 被乱窜的、乘风飞来的同伙撞上 */
+  bowled(x: number, y: number, dir: number) {
+    this.add({ tex: 'star_08', x, y, from: 40, to: 140, life: 8, rot: rand(0, 3), tint: 0xfff3d0 })
+    this.dust(x - dir * 10, y + 40, 5, 3)
+    this.shake(4)
+  }
+
+  /** 皮囊吹出来的一股股风 */
+  bellow(x: number, y: number, dir: number, reach: number) {
+    this.add({ tex: 'trace_01', x: x + dir * rand(0, 30), y: y + rand(-44, 34), vx: dir * rand(15, 24), aim: true, from: rand(110, 190), to: 40, sx: 0.36, life: Math.round((reach / 22) * rand(0.8, 1.1)), alpha: 0.6, tint: pick([0xffffff, 0xeafff6, 0xffe9bd]) })
+    if (Math.random() < 0.6) this.add({ tex: 'smoke_08', x, y: y + rand(-14, 14), vx: dir * rand(10, 15), vy: rand(-1.4, 1.4), from: 26, to: rand(110, 160), life: 24, rot: rand(0, 6), add: false, alpha: 0.6, tint: 0xf6ecd8 })
+  }
+
+  /** 线断了：一道寒光，两头的线头卷起来 */
+  cut(x: number, y: number) {
+    this.add({ tex: 'star_06', x, y, from: 40, to: 170, life: 10, rot: 0.7, tint: 0xffffff })
+    for (let i = 0; i < 6; i++) this.add({ tex: 'spark_05', x, y, vx: rand(-5, 5), vy: rand(-5, 3), drag: 0.9, from: 34, to: 10, life: 14, rot: rand(0, 6), tint: 0xfff3d8 })
+    this.shout(x, y - 40, '断线', '#fff3d8')
+    this.shake(3)
+  }
+
+  /** 竹刺破土 */
+  stake(x: number) {
+    this.dust(x, 0, 6, 4)
+    this.shatter(x, -8, 0, 6, [0x6b5236, 0xd9a45c, 0xffe6b0], 6)
+    this.shake(2.4)
+  }
+
+  /** 篾骨将被挑散了架子 */
+  splay(x: number, y: number) {
+    this.shatter(x, y - 70, 0, 18, enemyLooks.bamboo.debris, 9)
+    this.add({ tex: 'circle_05', x, y: y - 64, from: 50, to: 230, life: 14, tint: 0xffe6b0 })
+    this.shout(x, y - 150, '散架', '#ffe6b0')
+    this.shake(5)
+  }
+
+  /** 龙头擦过低谷，扬起一蓬土 */
+  scrape(x: number, dir: number) {
+    this.dust(x, 0, 9, 5)
+    this.shatter(x, -8, dir, 7, enemyLooks.kite.debris, 7)
+    this.shake(3)
+  }
+
+  /** 线轴咚地一声卡进地里 */
+  spoolStuck(x: number, dir: number) {
+    this.dust(x, 0, 10, 5)
+    this.shatter(x, -10, -dir, 9, [0xc98d55, 0x6f4426, 0xfff6e2], 7)
+    this.add({ tex: 'circle_05', x, y: -16, from: 30, to: 170, life: 14, tint: 0xffe14d })
+    this.shake(4)
+  }
+
+  /** 拽住了线轴 */
+  caught(x: number, y: number) {
+    this.add({ tex: 'star_06', x, y, from: 60, to: 260, life: 12, rot: 0.6, tint: 0xffffff })
+    for (let i = 0; i < 2; i++) this.add({ tex: 'circle_05', x, y, from: 40, to: 240 + i * 120, life: 18, delay: i * 5, tint: 0xffe14d })
+    this.shatter(x, y, 0, 12, [0xfff6e2, 0xffe14d, 0xc98d55], 9)
+    this.shout(x, y - 74, '拽住了', '#ffe14d')
+    this.punch = Math.max(this.punch, 0.06)
+    this.shake(8)
+  }
+
+  /** 一头扎进云里，留下一道往上的气流 */
+  soaring(x: number) {
+    for (let i = 0; i < 9; i++) this.add({ tex: 'smoke_07', x: x + rand(-30, 30), y: -60 - i * 34, vy: -rand(3, 6), drag: 0.95, from: 40, to: 90, life: 22 + i, rot: rand(0, 6), alpha: 0.6, add: false, tint: 0xfff3e2, back: true })
+    this.shatter(x, -200, 0, 12, enemyLooks.kite.debris, 8)
+    this.shake(5)
+  }
+
+  /** 往下拽了一把 */
+  heaved(x: number, y: number) {
+    this.add({ tex: 'star_06', x, y, from: 40, to: 150, life: 9, rot: rand(0, 3), tint: 0xffe9a8 })
+    this.shatter(x, y, 0, 5, [0xfff6e2, 0xffe14d, 0xc98d55], 6)
+    for (const side of [-1, 1]) this.add({ tex: 'spark_05', x: x + side * 26, y: y - 20, vy: 5, drag: 0.9, from: 40, to: 12, life: 12, rot: Math.PI / 2, tint: 0xffe14d })
+    this.shake(3)
+  }
+
+  /** 拽赢了，从天上摔下来 */
+  reeled(x: number, damage: number) {
+    this.numbers.push({ x: x + 30, y: -150, vx: 0.6, vy: -1.6, life: 60, text: String(damage), size: 34, color: '#ff9a3c' })
+    this.add({ tex: 'circle_05', x, y: -30, from: 60, to: 420, life: 24, tint: 0xffe14d })
+    this.flash = Math.max(this.flash, 0.3)
+    this.flashColor = 0xfff0c0
+    this.punch = Math.max(this.punch, 0.08)
+    this.shake(12)
+  }
+
+  /** 线脱手了 */
+  slipped(x: number, y: number) {
+    for (let i = 0; i < 8; i++) this.add({ tex: 'spark_05', x, y, vx: rand(-6, 6), vy: rand(-7, 2), drag: 0.9, from: 40, to: 10, life: 16, rot: rand(0, 6), tint: 0xfff3d8 })
+    this.shout(x, y + 60, '脱手', '#ff9a7a')
+    this.shake(6)
+  }
+
+  /** 一排小纸鸢扎进地里，空当那一截不起土 */
+  rowDive(gap: number, lo: number, hi: number) {
+    for (let x = lo; x <= hi; x += 92) if (Math.abs(x - gap) > 90) this.dust(x, 0, 3, 3)
+    this.shake(6)
+  }
+
+  /** 断线鸢一头栽到地上 */
+  felled(x: number) {
+    this.shock(x, true)
+    this.shatter(x, -40, 0, 20, enemyLooks.kite.debris, 10)
+    this.shake(12)
+  }
+
+  /** 沙燕：闪身穿过去，在敌人身上划一道 */
+  graze(x: number, y: number, dir: number) {
+    this.add({ tex: 'trace_01', x: x - dir * 70, y, vx: dir * 26, drag: 0.84, aim: true, from: 210, to: 60, sx: 0.3, life: 11, tint: 0xffffff })
+    this.add({ tex: 'star_06', x, y, from: 40, to: 130, life: 9, rot: 0.5, tint: 0xff9a7c })
+    for (let i = 0; i < 4; i++) this.add({ tex: 'spark_05', x, y, vx: dir * rand(3, 8), vy: rand(-4, 3), drag: 0.9, from: 30, to: 8, life: 13, rot: rand(0, 6), tint: pick([0xe0402e, 0x51547e, 0xfffaf0]) })
+  }
+
+  /** 风囊：突刺刺出一阵风 */
+  squall(x: number, y: number, dir: number, reach: number) {
+    for (let i = 0; i < 12; i++) this.add({ tex: 'trace_01', x: x + dir * rand(10, 70), y: y + rand(-64, 40), vx: dir * rand(16, 26), drag: 0.94, aim: true, from: rand(130, 220), to: 40, sx: 0.36, life: Math.round((reach / 16) * rand(0.8, 1.1)), alpha: 0.75, tint: pick([0xffffff, 0xeafff6, 0xffe3ac]) })
+    for (let i = 0; i < 3; i++) this.add({ tex: 'circle_05', x: x + dir * (40 + i * 60), y, vx: dir * 6, drag: 0.92, from: 50, to: 190 - i * 24, sx: 0.36, life: 15, delay: i * 3, tint: 0xfff0c8, alpha: 0.4 })
+    this.dust(x + dir * 60, 0, 8, 6)
+    this.shake(4)
+  }
+
+  /** 竹骨：左右两排竹刺一起蹿出来 */
+  spikes(x: number, reach: number) {
+    for (let far = -reach; far <= reach; far += 40) this.dust(x + far, 0, 2, 3)
+    this.add({ tex: 'circle_05', x, y: 0, from: 60, to: reach * 2.2, sy: 0.24, life: 15, tint: 0xfff0b8 })
+    this.shatter(x, -10, 0, 14, [0xd9a45c, 0xffe6b0, 0x8fc45a], 8)
+    this.shake(6)
+  }
+
+  /** 牵线：纸鹰扑中了 */
+  petHit(x: number, y: number) {
+    this.add({ tex: 'star_06', x, y, from: 40, to: 160, life: 10, rot: rand(0, 3), tint: 0xffe9a8 })
+    for (let i = 0; i < 6; i++) this.add({ tex: 'spark_05', x, y, vx: rand(-5, 5), vy: rand(-6, 1), drag: 0.9, from: 30, to: 8, life: 14, rot: rand(0, 6), tint: pick([0xf0c988, 0xffffff]) })
+    this.shake(3)
+  }
+
+  /** 龙鸢：第二轮末一下，一股风把四周卷上天 */
+  whirlUp(x: number, y: number, reach: number) {
+    for (let i = 0; i < 4; i++) this.add({ tex: 'twirl_02', x, y: -10 - i * 44, vy: -5 - i, from: 90 + i * 20, to: reach * (1.3 + i * 0.28), sy: 0.34, life: 20 + i * 3, rot: rand(0, 6), tint: i % 2 ? 0xffb27a : 0x9fe6f0, alpha: 0.75 })
+    for (let i = 0; i < 16; i++) this.add({ tex: 'trace_01', x: x + rand(-reach, reach), y: rand(-40, 0), vy: rand(-22, -11), drag: 0.93, from: rand(90, 160), to: 20, sx: 0.4, life: Math.round(rand(14, 24)), tint: pick([0xffffff, 0xffd9b0, 0xbff0f6]) })
+    this.add({ tex: 'circle_05', x, y: Math.min(-20, y - 30), from: 50, to: reach * 2.2, sy: 0.4, life: 16, tint: 0xffd9a0 })
+    this.shake(6)
+  }
+
+  /** 坐在地上哭，眼泪往两边飞 */
+  weep(x: number, y: number) {
+    for (const side of [-1, 1]) this.shatter(x + side * 9, y, side, 1, [0x9fd8ff, 0xdff3ff], 3)
+  }
+
+  /** 离了地的东西被风带着走时，身后拖出的风丝 */
+  windTrail(x: number, y: number, dir: number) {
+    this.add({ tex: 'trace_01', x: x - dir * rand(10, 36), y: y + rand(-26, 22), vx: dir * rand(4, 8), aim: true, from: rand(50, 90), to: 16, sx: 0.34, life: 11, alpha: 0.6, tint: pick([0xffffff, 0xcff7ea]) })
+  }
+
   /** 赶月起手：明月升起，脚下荡开一圈气浪，人顺着一道光窜上半空 */
   chaseRise(x: number, y: number, dir: number) {
     this.show.moonrise(x + dir * 44, Math.min(y - 62, -196))

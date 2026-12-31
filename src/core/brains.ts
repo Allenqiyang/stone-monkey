@@ -1,11 +1,13 @@
 import { begin } from './ai'
 import { atWell, INK_FULL, seekInk, spit } from './brush'
-import { attacks, HOOK_RANGE, SHUT_NEAR, SHUT_POST, type AttackId } from './attacks'
+import { attacks, BELLOW_REACH, FOLD_NEAR, HOOK_RANGE, SHUT_NEAR, SHUT_POST, STAKE_FAR, type AttackId } from './attacks'
 import { copies } from './copying'
 import { enemyDefs, type Enemy, type EnemyKind } from './enemies'
 import { clamp, type Facing } from './geometry'
 import { fallenMate, flanked, free, mateOf, mendSpot, pincer, rebound, regroup } from './guards'
+import { nextMove, vexed } from './kite'
 import type { Puddle } from './state'
+import { inTurn, perchFor, roomFor } from './swallow'
 import type { World } from './world'
 import { unfinished } from './wyrm'
 
@@ -31,13 +33,14 @@ export interface Brain {
   rise: (w: World, e: Enemy, away: Facing) => void
 }
 
+/** 同时近身出手的名额，更凶的关卡在 fierce 里另写 */
 const MAX_MELEE = 2
 
 export function sizeUp(w: World, e: Enemy): Sight {
   const toward: Facing = w.player.x > e.x ? 1 : -1
   return {
     dist: Math.abs(w.player.x - e.x), toward, facing: toward === e.facing,
-    melee: w.enemies.filter((o) => o.act && attacks[o.act].token).length < MAX_MELEE,
+    melee: w.enemies.filter((o) => o.act && attacks[o.act].token).length < (w.stage.fierce?.melee ?? MAX_MELEE),
   }
 }
 
@@ -320,7 +323,77 @@ export const brains: Record<EnemyKind, Brain | null> = {
     },
     rise: steady(14),
   },
+  swallow: {
+    choose(w, e, { dist, melee, toward }) {
+      // 刚被打下来，先飞回高处
+      if (e.y > -enemyDefs.swallow.hover! * 0.8 || dist < 80 || dist > 340) return null
+      return melee && roomFor(w, -toward) && inTurn(w, e) ? 'skim' : null
+    },
+    wander(w, e) {
+      const { speed } = enemyDefs.swallow
+      const gap = perchFor(w, e) - e.x
+      if (Math.abs(gap) > 10) e.walk = clamp(gap * 0.06, -speed, speed)
+    },
+    rise: steady(30),
+  },
+  weasel: {
+    choose(w, _e, { dist, melee, facing }) {
+      if (!facing) return null
+      if (dist < 90) return melee ? 'nip' : null
+      // 同一时间只有一只在吹
+      return dist < BELLOW_REACH - 20 && !w.enemies.some((o) => o.act === 'bellow') ? 'bellow' : null
+    },
+    wander(w, e, { dist, toward }) {
+      const { speed } = enemyDefs.weasel
+      // 歇着的时候离远些，要吹了再凑上来
+      const want = e.cooldown > 0 ? 260 + Math.sin(w.frame * 0.03 + e.id) * 24 : 200
+      if (dist > want + 40) e.walk = toward * speed
+      else if (dist < want - 20) e.walk = -toward * speed * 1.2
+    },
+    // 起身先跑开，喘口气再吹
+    rise: steady(70),
+  },
+  flyer: {
+    choose: (w, e, { dist, facing }) => (e.hawk && facing && dist < 500 && w.enemies.filter((o) => o.act === 'stoop').length < MAX_HAWKS ? 'stoop' : null),
+    wander(_w, e, { dist, toward }) {
+      const { speed } = enemyDefs.flyer
+      // 手里没有鹰，只顾着躲
+      if (!e.hawk) e.walk = dist < 420 ? -toward * speed * 1.25 : 0
+      else if (dist < 260) e.walk = -toward * speed
+      else if (dist > 380) e.walk = toward * speed * 0.8
+    },
+    rise(_w, e, away) {
+      e.vx = away * 6
+      e.vy = -5
+      e.grounded = false
+      e.cooldown = 40
+    },
+  },
+  bamboo: {
+    choose(_w, _e, { dist, melee, facing }) {
+      if (!facing || !melee) return null
+      if (dist < FOLD_NEAR) return 'fold'
+      return dist < STAKE_FAR ? 'stake' : null
+    },
+    wander: lumber(112),
+    rise: steady(30),
+  },
+  kite: {
+    urge: (_w, e) => vexed(e),
+    choose: (w, e) => nextMove(w, e),
+    wander(w, e, { dist, toward }) {
+      const { speed } = enemyDefs.kite
+      // 在玩家斜上方飘着，跳起来正好够得着
+      const want = 165 + Math.sin(w.frame * 0.02) * 45
+      if (dist > want + 30) e.walk = toward * speed
+      else if (dist < want - 60) e.walk = -toward * speed * 0.7
+    },
+    rise: steady(14),
+  },
 }
+
+/** 场上同时最多几只纸鹰在扑 */
+const MAX_HAWKS = 2
 
 /** 门神从背后逼上来时离玩家多近；离得远和赶去补画时走多快 */
 const GUARD_CLOSE = 100
@@ -399,15 +472,18 @@ export function needy(w: World, e: Enemy) {
 }
 
 /** 下一道还没闯的体力关口 */
-const nextGate = (e: Enemy) => enemyDefs[e.kind].gates?.[e.gate]
+const nextGate = (e: Enemy) => (e.flees ? undefined : enemyDefs[e.kind].gates?.[e.gate])
 
-/** 关口没闯完，或者墙上的龙还没点睛，就不会倒下 */
-export const staunch = (w: World, e: Enemy) => !!nextGate(e) || (e.kind === 'brush' && unfinished(w))
+/** 关口没闯完、墙上的龙还没点睛、拔河还没分出胜负，就不会倒下 */
+export const staunch = (w: World, e: Enemy) => !!nextGate(e) || (e.kind === 'brush' && unfinished(w)) || e.act === 'soar'
 
 /** 体力已经跌破下一道关口，而且此刻闯得过去 */
 export function cornered(w: World, e: Enemy) {
   const gate = nextGate(e)
   if (!gate || e.hp >= e.maxHp * gate[0]) return false
+  // 被拽下来、打晕了，就躺到醒来为止，不急着喊帮手；刚从天上摔下来的，也没力气马上再冲一回。
+  // 正抖着帮手、正往天上冲的，先把这一招做完
+  if (e.kind === 'kite') return e.act !== 'summon' && e.act !== 'soar' && !(e.dizzy > 0 && (gate[1] === 'summon' || e.kite!.spent))
   if (e.kind !== 'brush') return true
   // 正点着睛、刚被龙咬晕，都先等一等；墨龙还在飞，也画不了下一条
   const phase = w.wyrm?.phase

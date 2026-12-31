@@ -46,6 +46,8 @@ export interface Frame {
   glare: number
   /** 打赢老蜃之后，主页的天上飘着河灯 */
   lanterns: boolean
+  /** 此刻的风：负的往左、正的往右，1 是阵风最大的时候。没风时是 0 */
+  wind: number
 }
 
 export interface Backdrop {

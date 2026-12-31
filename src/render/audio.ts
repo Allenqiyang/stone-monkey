@@ -530,6 +530,179 @@ export class Sfx {
     this.tone(784, 790, 0.3, 0.07, 'triangle', 0.1)
   }
 
+  // ---- 第四关：风 ----
+
+  /** 由远到近的一声，越来越响 */
+  private swell(from: number, to: number, seconds: number, gain: number, q = 1.2) {
+    const { ctx, out, noise } = this
+    if (!ctx || !out || !noise) return
+    out.gain.value = this.volume
+    const t = ctx.currentTime
+    const src = ctx.createBufferSource()
+    src.buffer = noise
+    src.loop = true
+    const filter = ctx.createBiquadFilter()
+    filter.type = 'bandpass'
+    filter.Q.value = q
+    filter.frequency.setValueAtTime(from, t)
+    filter.frequency.exponentialRampToValueAtTime(to, t + seconds)
+    const g = ctx.createGain()
+    g.gain.setValueAtTime(0.001, t)
+    g.gain.exponentialRampToValueAtTime(gain, t + seconds * 0.85)
+    g.gain.exponentialRampToValueAtTime(0.001, t + seconds)
+    src.connect(filter).connect(g).connect(out)
+    src.start(t, Math.random() * 0.5)
+    src.stop(t + seconds)
+  }
+
+  /** 阵风快来了：远处一声呼啸，越来越近 */
+  gustComing() {
+    this.swell(260, 1100, 1.1, 0.5, 2.4)
+    this.swell(700, 1500, 1.1, 0.14, 9)
+  }
+
+  /** 吹起来：扑面一阵，布幡猎猎地响，再慢慢歇下去 */
+  gustBlow() {
+    this.burst(1300, 320, 2.3, 0.5, 'bandpass', 0.8)
+    this.burst(500, 180, 2.4, 0.5, 'lowpass')
+    for (let i = 0; i < 11; i++) this.burst(900 + (i % 3) * 260, 420, 0.07, 0.24 * (1 - i / 14), 'bandpass', 1.6, 0.08 + i * 0.13 + (i % 2) * 0.03)
+  }
+
+  /** 乘上气流：一声往上扬的风哨 */
+  ride() {
+    this.swell(500, 2600, 0.5, 0.4, 3)
+    this.tone(523, 1175, 0.42, 0.1, 'triangle')
+  }
+
+  /** 借风撞上：闷响，尾音带一声哨 */
+  lend() {
+    this.tone(150, 40, 0.3, 0.9)
+    this.burst(1700, 160, 0.24, 0.8, 'lowpass')
+    this.tone(880, 1760, 0.34, 0.13, 'triangle', 0.05)
+  }
+
+  /** 沙燕掠过：短促的破空声，一只比一只高一点 */
+  glide(step: number) {
+    const k = 1.18 ** step
+    this.burst(900 * k, 3600 * k, 0.24, 0.5)
+    this.tone(700 * k, 1300 * k, 0.16, 0.09, 'triangle')
+  }
+
+  /** 皮囊破了：长长一声漏气，越窜越高 */
+  bagBurst() {
+    this.burst(2600, 500, 0.12, 0.8, 'lowpass')
+    this.tone(150, 560, 1.35, 0.26, 'sawtooth')
+    this.burst(420, 1700, 1.35, 0.45, 'bandpass', 3.4)
+  }
+
+  /** 鼓风：呼的一大口 */
+  bellow() {
+    this.burst(620, 380, 0.95, 0.6, 'bandpass', 0.9)
+    this.burst(1700, 900, 0.8, 0.18, 'bandpass', 2)
+  }
+
+  /** 割断了线：绷的一声，接着小孩哇哇地哭 */
+  cut() {
+    this.tone(2100, 420, 0.16, 0.24, 'square')
+    this.burst(4200, 1300, 0.07, 0.5)
+    ;[0.24, 0.62, 1].forEach((t, i) => this.tone(690 - i * 40, 430, 0.32, 0.13, 'triangle', t))
+  }
+
+  /** 竹刺破土：一根接一根 */
+  stake() {
+    this.burst(900, 2600, 0.12, 0.6)
+    this.tone(260, 520, 0.1, 0.3, 'triangle')
+    this.tone(110, 50, 0.16, 0.5)
+  }
+
+  /** 沙燕套装：闪身划过，剪刀似的咔嚓一下 */
+  graze() {
+    this.burst(5200, 2200, 0.07, 0.5)
+    this.tone(1900, 2600, 0.08, 0.13, 'triangle')
+  }
+
+  /** 合骨：一声脆的竹板 */
+  clack() {
+    this.burst(2600, 1500, 0.06, 0.9)
+    this.tone(980, 760, 0.09, 0.34, 'square')
+    this.tone(150, 60, 0.18, 0.6)
+  }
+
+  /** 散架：竹片哗啦啦 */
+  splay() {
+    ;[0, 0.04, 0.09, 0.13, 0.2, 0.28].forEach((t, i) => {
+      this.burst(2900 - i * 240, 1600, 0.05, 0.42, 'bandpass', 3, t)
+      this.tone(1240 - (i % 3) * 210, 900, 0.05, 0.13, 'square', t)
+    })
+  }
+
+  /** 断线鸢冲下来：呼地一声由高到低，纸片哗哗地响 */
+  plummet(k = 1) {
+    this.burst(2800 * k, 420 * k, 0.5, 0.7, 'bandpass', 1.2)
+    this.tone(620 * k, 170 * k, 0.45, 0.2, 'triangle')
+    for (let i = 0; i < 5; i++) this.burst(1700 - i * 180, 900, 0.05, 0.22, 'bandpass', 2.4, 0.05 + i * 0.07)
+  }
+
+  /** 抖下一片圆纸鸢 */
+  flutter() {
+    ;[0, 0.05, 0.1].forEach((t, i) => this.burst(2300 - i * 300, 1200, 0.045, 0.3, 'bandpass', 2.6, t))
+    this.tone(740, 520, 0.12, 0.08, 'triangle')
+  }
+
+  /** 龙头擦着地皮过去 */
+  scrape() {
+    this.burst(700, 260, 0.2, 0.6, 'lowpass')
+    this.burst(2100, 1100, 0.14, 0.26)
+  }
+
+  /** 线轴贴地甩出去：木头咕噜噜地滚 */
+  lash() {
+    this.burst(500, 1900, 0.3, 0.55, 'bandpass', 1.6)
+    for (let i = 0; i < 6; i++) this.tone(170 + (i % 2) * 50, 120, 0.05, 0.26, 'square', i * 0.055)
+  }
+
+  /** 线轴卡住：木头磕在石头上，线跟着嗡地绷紧 */
+  spoolStuck() {
+    this.tone(240, 90, 0.12, 0.7, 'square')
+    this.burst(1500, 500, 0.09, 0.8)
+    this.tone(196, 206, 0.8, 0.16, 'sawtooth', 0.06)
+  }
+
+  /** 把线抽回去：越抽越高 */
+  spoolBack() {
+    this.swell(400, 2200, 0.35, 0.4, 3)
+    this.tone(260, 780, 0.3, 0.13, 'triangle')
+  }
+
+  /** 拽住了：线绷得嗡的一声，紧跟着往下坠 */
+  caught() {
+    this.tone(330, 330, 0.55, 0.32, 'sawtooth')
+    this.tone(660, 655, 0.5, 0.16, 'triangle')
+    this.burst(3200, 1400, 0.1, 0.7)
+    this.tone(900, 140, 0.42, 0.24, 'triangle', 0.1)
+  }
+
+  /** 拔河：线越绷越紧，拽得越低音越高 */
+  heave(k: number) {
+    const f = 210 * 2 ** (k * 1.6)
+    this.tone(f, f * 1.05, 0.22, 0.24, 'sawtooth')
+    this.tone(f * 2, f * 2.04, 0.18, 0.12, 'triangle')
+    this.burst(1900, 900, 0.07, 0.5)
+  }
+
+  /** 线崩断了 */
+  snap() {
+    this.tone(2100, 420, 0.18, 0.26, 'square')
+    this.burst(4200, 1300, 0.08, 0.6)
+    this.tone(330, 110, 0.5, 0.16, 'triangle', 0.05)
+  }
+
+  /** 纸鹰扎在地上 */
+  hawkLand() {
+    this.burst(2400, 500, 0.12, 0.5)
+    this.tone(190, 70, 0.12, 0.4)
+  }
+
   /** 过关小调，自己写的五声音阶短句 */
   fanfare() {
     ;[392, 440, 587, 659, 587, 784, 880].forEach((f, i) => this.tone(f, f, 0.34, 0.2, 'triangle', i * 0.13))
@@ -580,6 +753,36 @@ export class Sfx {
     dip: (s) => s.gurgle(0.8),
     dragon: (s) => s.whoosh(),
     dot: (s) => s.whoosh(),
+    bellow: (s) => {
+      // 皮囊吱吱嘎嘎地鼓起来
+      s.tone(130, 330, 0.66, 0.2, 'triangle')
+      s.burst(300, 900, 0.62, 0.22, 'bandpass', 4)
+    },
+    nip: Sfx.tick,
+    stake: Sfx.heavy,
+    // 竹骨绷得咯吱响
+    fold: (s) => [0, 0.16, 0.3, 0.42].forEach((t, i) => s.tone(300 + i * 70, 380 + i * 90, 0.09, 0.16, 'square', t)),
+    stoop: (s) => {
+      s.tone(1500, 1050, 0.3, 0.12, 'triangle')
+      s.tone(1120, 860, 0.22, 0.08, 'triangle', 0.2)
+    },
+    // 断线鸢：俯冲前竹骨绷一下，抖节哗啦啦，穿拱一长声，甩线先把线轴抡起来
+    glide: (s) => {
+      s.tone(330, 700, 0.5, 0.17, 'triangle')
+      s.burst(700, 1900, 0.5, 0.2, 'bandpass', 2)
+    },
+    rattle: (s) => [0, 0.1, 0.2, 0.3, 0.4].forEach((t, i) => s.burst(1500 + i * 220, 900, 0.06, 0.32, 'bandpass', 2.4, t)),
+    weave: (s) => {
+      s.roar()
+      s.tone(220, 440, 0.7, 0.14, 'triangle')
+    },
+    lash: (s) => [0, 0.17, 0.32, 0.45].forEach((t, i) => s.burst(420 + i * 160, 900 + i * 240, 0.13, 0.36, 'bandpass', 2, t)),
+    // 一头往天上扎：越拔越高
+    soar: (s) => {
+      s.swell(300, 2600, 0.7, 0.55, 2)
+      s.tone(220, 880, 0.65, 0.2, 'triangle')
+    },
+    skim: (s) => [0, 0.08].forEach((t) => s.tone(1180, 1720, 0.09, 0.12, 'triangle', t)),
   }
 
   shoot() {

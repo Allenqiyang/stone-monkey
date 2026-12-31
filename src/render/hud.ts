@@ -7,8 +7,9 @@ import { isShut } from '../core/ai'
 import { boonDefs, type BoonId } from '../core/boons'
 import { FORM_FURY, formDefs } from '../core/forms'
 import { inkMood, PARCH_WAIT } from '../core/brush'
-import { enemyDefs } from '../core/enemies'
+import { enemyDefs, type Enemy } from '../core/enemies'
 import { quarry } from '../core/stunts'
+import { pathOf, stepOf } from '../core/stage'
 import type { DenyReason, World } from '../core/world'
 import { makePart, PART_SCALE } from './art'
 import { VIEW_H, VIEW_W } from './scenery/kit'
@@ -36,6 +37,16 @@ const SLOT_Y = VIEW_H - 40
 /** 变身的位置，与技能隔开一点 */
 const FORM_X = slotX(0) - SLOT - 20
 
+/** 断线鸢的线此刻是松是紧 */
+function kiteMood({ act, away }: Enemy, { spool }: World) {
+  if (away > 0) return '挣断了线'
+  if (act === 'soar') return spool ? '拔河' : '脱手'
+  return spool?.phase === 'stuck' ? '卡线' : '松线'
+}
+
+/** 横幅里那句提示的高度 */
+const TIP_Y = 244
+
 export class Hud {
   private g: G
   private over: G
@@ -62,6 +73,8 @@ export class Hud {
   private go: Phaser.GameObjects.Text
   private bossName: Phaser.GameObjects.Text
   private bannerLife = 0
+  private bannerSpan = 200
+  private brief = false
   /** 灵砂数目。刚得到时放大跳一下 */
   private sand: Phaser.GameObjects.Text
   private sandIcon: Phaser.GameObjects.Image
@@ -119,7 +132,7 @@ export class Hud {
     this.moveText = text(24, VIEW_H - 62, 14, '#f4ead8')
     this.paused = text(VIEW_W / 2, 66, 18, '#ffffff').setOrigin(0.5).setText('已暂停，按 3 前进一帧')
     this.title = text(VIEW_W / 2, 200, 44, '#ffe9b8').setOrigin(0.5)
-    this.tip = text(VIEW_W / 2, 244, 17, '#fff6e2').setOrigin(0.5)
+    this.tip = text(VIEW_W / 2, TIP_Y, 17, '#fff6e2').setOrigin(0.5)
     this.go = text(VIEW_W - 40, 240, 26, '#ffe14d').setOrigin(1, 0.5).setText('前进  ▶')
     this.depth = text(VIEW_W / 2, 24, 21, '#ffe9b8').setOrigin(0.5)
     this.bossName = text(VIEW_W / 2, 112, 18, '#ffe9b8').setOrigin(0.5)
@@ -143,10 +156,14 @@ export class Hud {
   }
 
   /** 进入新段落时的横幅：段名加一句打法提示 */
-  banner(title: string, tip: string) {
-    this.title.setText(title)
-    this.tip.setText(tip)
-    this.bannerLife = 200
+  /** brief 是急着赶路，横幅不能挡住前面 */
+  banner(title: string, tip: string, brief = false) {
+    this.brief = brief
+    this.title.setText(brief ? '' : title)
+    // 急着赶路时缩成顶上窄窄的一条
+    this.tip.setText(brief ? `${title}　${tip}` : tip).setY(brief ? 92 : TIP_Y)
+    this.bannerLife = brief ? 150 : 200
+    this.bannerSpan = this.bannerLife
   }
 
   /** 提前收起横幅，给别的提示让位 */
@@ -258,21 +275,25 @@ export class Hud {
     const g = this.g
     const { run, stage } = world
     const show = this.bannerLife > 0
-    const fade = Math.min(1, this.bannerLife / 24, (200 - this.bannerLife) / 12 + 0.05)
+    const fade = Math.min(1, this.bannerLife / 24, (this.bannerSpan - this.bannerLife) / 12 + 0.05)
     this.title.setVisible(show).setAlpha(fade)
     this.tip.setVisible(show).setAlpha(fade)
-    if (show) g.fillStyle(0x120d1c, 0.6 * fade).fillRect(0, 166, VIEW_W, 100).fillStyle(0xf3cf7a, 0.8 * fade).fillRect(0, 166, VIEW_W, 2).fillRect(0, 264, VIEW_W, 2)
+    const [band, tall] = this.brief ? [74, 36] : [166, 100]
+    if (show) g.fillStyle(0x120d1c, 0.6 * fade).fillRect(0, band, VIEW_W, tall).fillStyle(0xf3cf7a, 0.8 * fade).fillRect(0, band, VIEW_W, 2).fillRect(0, band + tall - 2, VIEW_W, 2)
 
     // 清完一段后提示往前走，开场也提示一次
-    this.go.setVisible(!!run && run.phase === 'travel' && !show && this.time % 50 < 34).setX(VIEW_W - 40 + Math.sin(this.time * 0.16) * 6)
+    this.go.setVisible(!!run && run.phase === 'travel' && !world.fork && !show && this.time % 50 < 34).setX(VIEW_W - 40 + Math.sin(this.time * 0.16) * 6)
 
     this.drawDive(world)
     // 关卡进度：每段一个菱形，当前段闪烁
     if (run && !world.dive) {
-      stage.sections.forEach((s, i) => {
-        const x = VIEW_W / 2 + (i - (stage.sections.length - 1) / 2) * 34
-        const done = i < run.section || run.phase === 'won'
-        const current = i === run.section && run.phase !== 'won'
+      // 有岔路的关，只数实际走的那一条
+      const path = pathOf(stage, run.route)
+      const step = stepOf(stage, run)
+      path.forEach((s, i) => {
+        const x = VIEW_W / 2 + (i - (path.length - 1) / 2) * 34
+        const done = i < step || run.phase === 'won'
+        const current = i === step && run.phase !== 'won'
         const r = s.boss ? 10 : 7
         g.fillStyle(0x1b1526, 0.85).fillTriangle(x - r - 3, 26, x + r + 3, 26, x, 26 - r - 3).fillTriangle(x - r - 3, 26, x + r + 3, 26, x, 26 + r + 3)
         const color = done ? 0xffc04d : current ? (this.time % 40 < 24 ? 0xfff0c0 : 0xb98a3a) : 0x5a5070
@@ -285,11 +306,11 @@ export class Hud {
     if (!boss) return
     const def = { ...enemyDefs[boss.kind], hp: boss.maxHp }
     const life = Math.max(0, boss.hp)
-    // 老蜃的壳开着还是合着、秃笔翁还剩多少墨，直接写在名字后面
-    const state = boss.kind === 'clam' ? (isShut(boss) ? '合壳' : '张口') : boss.act === 'dot' ? '点睛' : boss.kind === 'brush' ? inkMood(boss) : ''
-    const mood = [boss.elite && `「${affixDefs[boss.elite].glyph}」`, boss.dizzy > 0 ? (boss.thirst >= PARCH_WAIT ? '断墨' : world.wyrm?.phase === 'crossed' ? '点歪了' : '破防') : state, boss.rage && '怒'].filter(Boolean).join('　')
+    // 老蜃的壳开着还是合着、秃笔翁还剩多少墨、断线鸢的线轴卡住没有，直接写在名字后面
+    const state = boss.kind === 'clam' ? (isShut(boss) ? '合壳' : '张口') : boss.act === 'dot' ? '点睛' : boss.kind === 'brush' ? inkMood(boss) : boss.kind === 'kite' ? kiteMood(boss, world) : ''
+    const mood = [boss.elite && `「${affixDefs[boss.elite].glyph}」`, boss.dizzy > 0 ? (boss.thirst >= PARCH_WAIT ? '断墨' : world.wyrm?.phase === 'crossed' ? '点歪了' : world.spool?.phase === 'caught' ? '拽住了' : '破防') : state, boss.rage && '怒'].filter(Boolean).join('　')
     this.bossName.setText(mood ? `${def.name}　${mood}` : def.name)
-    this.bossName.setColor(boss.dizzy > 0 || state === '张口' || state === '枯笔' || state === '点睛' ? '#ffe14d' : state ? '#c9c2f0' : boss.rage ? '#ff9a7a' : '#ffe9b8')
+    this.bossName.setColor(boss.dizzy > 0 || state === '张口' || state === '枯笔' || state === '点睛' || state === '卡线' || state === '拔河' ? '#ffe14d' : state ? '#c9c2f0' : boss.rage ? '#ff9a7a' : '#ffe9b8')
     const [w, x, y] = [460, VIEW_W / 2 - 230, 126]
     g.fillStyle(0x1b1526, 0.9).fillRect(x - 3, y - 3, w + 6, 24)
     g.fillStyle(0xffe2b0, 1).fillRect(x, y, w * (this.bossLag / def.hp), 11)

@@ -26,6 +26,10 @@ const tales: Record<LevelId, { order: string; story: string; verdicts: Record<Gr
     order: '第三关', story: '满河灯火飘上后山，照醒了一面画壁。穿过墨色未干的长廊，拦住那支要给龙点睛的秃笔',
     verdicts: { 甲: '一滴墨没沾，墙上倒多了只威风的猴', 乙: '笔是拦住了，衣裳成了泼墨山水', 丙: '黑得像块墨锭，好歹没让龙飞走' },
   },
+  ridge: {
+    order: '第四关', story: '龙头画稿被风卷上山岭，糊在一只断线百年的老风筝头上。逆风上岭，把它的线拽回来',
+    verdicts: { 甲: '线在手里，风在脚下', 乙: '风筝收回来了，头发也吹成了刺猬', 丙: '被风刮得找不着北，好歹没撒手' },
+  },
 }
 
 interface MenuProps {

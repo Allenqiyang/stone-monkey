@@ -179,6 +179,8 @@ export class Floaters {
       orb.setTexture(s.feather ? 'featherShot' : s.reflected ? 'orbGold' : (look?.key ?? 'orb'))
       orb.setPosition(s.x - s.vx * back, s.y - s.vy * back).setScale(s.vx < 0 ? -pulse : pulse, pulse).setRotation(0)
       // 花瓣和羽刃朝着飞行方向
+      // 圆纸鸢一左一右地晃着飘下来，判定还是直的
+      if (look?.key === 'discShot') orb.setPosition(orb.x + Math.sin(time * 0.13 + s.id) * 5, orb.y).setScale(base * 0.92).setRotation(Math.sin(time * 0.13 + s.id + 0.8) * 0.36)
       if (s.feather || look?.key === 'petalShot') orb.setScale(pulse).setRotation(Math.atan2(s.vy, s.vx))
     })
   }

@@ -1,8 +1,10 @@
 import { applyHit, tickSpec } from './combat'
 import { setPower } from './gear'
 import { clamp, overlaps, placeBox, type Rect } from './geometry'
+import { pullSpool } from './kite'
 import { CLOUD_SPEED, isActive, totalFrames, type MoveId } from './moves'
 import { PUDDLE_HALF } from './puddles'
+import { craftEdge } from './ridge-gear'
 import type { SkillId } from './skills'
 import { hurtbox, untouchable, type Entity } from './state'
 import type { World } from './world'
@@ -10,10 +12,11 @@ import type { World } from './world'
 // 第三关的五套装备里，动静大的几样：金墨、重影、墨影、墨龙
 const S = setPower
 
-/** 门神两件：棍子直接打出来的普攻更疼，下砸不算。砚池两件只管下砸 */
+/** 门神两件：棍子直接打出来的普攻更疼，下砸不算。砚池两件只管下砸。第四关的几套另外写在 ridge-gear.ts */
 export function staffEdge(w: World, move: MoveId) {
-  if (move === 'slam') return w.sets.tadpole >= 2 ? 1 + S.tadpole.slam : 1
-  return w.sets.guard >= 2 && /^(light|air|thrust)/.test(move) ? 1 + S.guard.light : 1
+  const own = craftEdge(w, move)
+  if (move === 'slam') return own * (w.sets.tadpole >= 2 ? 1 + S.tadpole.slam : 1)
+  return own * (w.sets.guard >= 2 && /^(light|air|thrust)/.test(move) ? 1 + S.guard.light : 1)
 }
 
 // ---------- 砚池：金墨 ----------
@@ -57,6 +60,7 @@ export function stepShade(w: World, n: Entity) {
   if (!isActive(def, n.age)) return
   if (move === 'cloud') n.x = clamp(n.x + n.facing * CLOUD_SPEED, w.minX, w.maxX)
   const box = placeBox(def.hitbox, n.x, n.y, n.facing)
+  pullSpool(w, box)
   for (const e of [...w.enemies]) {
     if (untouchable(e) || e.dying || !overlaps(box, hurtbox(e))) continue
     const seen = log.get(e.id) ?? { count: 0, frame: -Infinity }
@@ -86,6 +90,7 @@ export function stepSetWyrm(w: World, n: Entity) {
   n.x += n.facing * WYRM_PACE
   // 场地外面的不管
   const box: Rect = { x: Math.min(from, n.x) - 30, y: -210, w: WYRM_PACE + 60, h: 216 }
+  pullSpool(w, box)
   for (const e of [...w.enemies]) {
     if (untouchable(e) || e.dying || n.hit.has(e.id) || !overlaps(box, hurtbox(e))) continue
     n.hit.add(e.id)

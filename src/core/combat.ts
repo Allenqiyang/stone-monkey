@@ -1,5 +1,6 @@
 import { hunt } from './feats'
 import { attackPhase, daze, interrupt, isExposed, isShut } from './ai'
+import { frailty, planted, tips } from './bamboo'
 import { cornered, counter, rally, staunch } from './brains'
 import { atLevel, boonPower } from './boons'
 import { enemyDefs, type Enemy } from './enemies'
@@ -13,9 +14,12 @@ import { callWyrm, inGilt, staffEdge } from './heirlooms'
 import { isFormMove, type HitSpec, type MoveDef, type MoveId } from './moves'
 import { innerPower, MAX_INNER } from './inner'
 import { claim, dropDew, dropLoot, gainMp, gainSand, gainXp, mend, shedDew } from './rewards'
+import { brimming, lingering, sprout } from './ridge-gear'
 import { MAX_FURY, perkPower, rankPower, skillIds, skills, type SkillId } from './skills'
 import { hurtbox, isDead, isFlat, RESPAWN_FRAMES, untouchable } from './state'
+import { burstBag, holdsBag } from './weasel'
 import type { World } from './world'
+import { takeOff } from './soar'
 import { gatherTo, liftOf } from './stunts'
 import { isRinged, spoil } from './wyrm'
 
@@ -119,6 +123,7 @@ export function applyHit(w: World, e: Enemy, spec: HitSpec, dir: Facing, move: M
   const shut = isShut(e)
   if (shut) power *= 0.3
   if (inGilt(w, e)) power *= 1 + setPower.tadpole.hurt
+  power *= frailty(e)
   let crit = false
   let ambush = false
   // 妖怪之间的误伤和落石，要跟得上无底洞里越来越厚的体力
@@ -126,6 +131,7 @@ export function applyHit(w: World, e: Enemy, spec: HitSpec, dir: Facing, move: M
   if (!foe) {
     power *= (1 + w.stats.attack) * (w.edge > 0 ? 1 + setPower.shroom.edge : 1) * (airborne && w.sets.puffer >= 2 ? 1 + setPower.puffer.air : 1)
     if (move in skills && w.sets.copycat >= 2) power *= 1 + setPower.copycat.skill
+    power *= brimming(w)
     if (w.boon('giant')) power *= 1 + boonPower.giant.damage
     if (w.boon('brink') && w.player.hp < w.maxHp / 2) power *= 1 + w.boon('brink') * boonPower.brink.damage
     // 乘隙：收招不及、晕眩、露出空当的敌人
@@ -168,7 +174,7 @@ export function applyHit(w: World, e: Enemy, spec: HitSpec, dir: Facing, move: M
   }
   const lethal = e.hp <= 0 && !e.dying
   if (!foe) {
-    w.combo = { hits: w.combo.hits + 1, damage: w.combo.damage + damage, linger: c.comboWindow }
+    w.combo = { hits: w.combo.hits + 1, damage: w.combo.damage + damage, linger: c.comboWindow + lingering(w) }
     callWyrm(w)
     if (!(move in skills)) gainMp(w, s.mpOnHit)
     // 绝技本身不攒怒气，避免无限循环
@@ -179,16 +185,19 @@ export function applyHit(w: World, e: Enemy, spec: HitSpec, dir: Facing, move: M
 
   // 霸体：韧性打空前只掉血、不后退、不中断出招。技能削韧更快，绝技直接击破
   const { boss, poise } = enemyDefs[e.kind]
-  let armored = soaked
-  if (poise > 0 && !soaked && !spoilt && w.aggro && !bound && !lethal && e.dizzy === 0 && (e.grounded || boss) && e.state === 'idle') {
+  // 漏着气乱窜的时候打不停它
+  let armored = soaked || (!!e.loose && !lethal)
+  if (poise > 0 && !soaked && !spoilt && w.aggro && !bound && !lethal && e.dizzy === 0 && (e.grounded || boss) && (e.state === 'idle' || (e.state === 'down' && planted(e)))) {
     const steady = e.steady > 0 ? 0.25 : 1
     // 门神埋头补画时下盘不稳，一挑就起
-    const uprooted = e.act === 'repaint' && move === 'launcher'
+    const uprooted = (e.act === 'repaint' && move === 'launcher') || tips(e, move, foe)
     e.poise -= (move === 'pillar' && steady === 1) || uprooted ? Infinity : damage * (foe ? 1 : 1 + inner.weight * innerPower.weight.poise) * (move in skills || isFormMove(move) ? 1.7 : 1) * (exposed ? 1.5 : 1) * steady
     armored = e.poise > 0
+    if (armored && move === 'launcher' && !foe && planted(e)) w.emit({ type: 'planted', x: e.x, y: e.y })
     if (!armored) {
       e.poise = poise
       w.emit({ type: 'poiseBreak', x: e.x, y: e.y })
+      if (!foe) sprout(w, e.x)
       // Boss 被破防后会晕一阵，这是最好的输出机会
       if (hulk) interrupt(e, 36)
       if (boss) {
@@ -199,7 +208,7 @@ export function applyHit(w: World, e: Enemy, spec: HitSpec, dir: Facing, move: M
     }
   }
   e.hitstop = Math.max(e.hitstop, Math.round(spec.hitstop * c.hitstopScale * (armored ? 0.5 : 1)))
-  if (boss && !e.rage && !lethal && e.hp < e.maxHp / 2) {
+  if (boss && !e.rage && !e.flees && !lethal && e.hp < e.maxHp / 2) {
     e.rage = true
     w.emit({ type: 'rage', kind: e.kind, x: e.x, y: e.y })
   }
@@ -214,6 +223,11 @@ export function applyHit(w: World, e: Enemy, spec: HitSpec, dir: Facing, move: M
   if (hulk && !lethal) {
     if (spoilt) spoil(w, e)
     else if (cornered(w, e)) rally(w, e)
+    return
+  }
+  // 皮囊正鼓着，从背后来一下就破了
+  if (!foe && !lethal && holdsBag(e) && dir === e.facing) {
+    burstBag(w, e)
     return
   }
   if (armored) return
@@ -232,6 +246,7 @@ export function applyHit(w: World, e: Enemy, spec: HitSpec, dir: Facing, move: M
   e.bounced = false
   e.plunge = move === 'chase' && final && airborne && ky > 0
   if (airborne || ky < 0) {
+    if (e.kind === 'bamboo' && !airborne) w.emit({ type: 'splay', x: e.x, y: e.y })
     e.vy = ky
     e.grounded = false
     e.juggle++
@@ -263,6 +278,8 @@ function refund(w: World, e: Enemy) {
 export function kill(w: World, e: Enemy, dir: Facing) {
   // 门神的另一扇还在，就先不算倒下，经验和掉落等真正倒下时再给
   if (fallFlat(w, e)) return
+  // 岭上露一面的断线鸢只是被打跑了，经验、灵砂和图谱都不算
+  if (takeOff(w, e)) return
   const { xp, boss, bounty } = enemyDefs[e.kind]
   if (boss) {
     // Boss 倒下，帮手随之溃散，并给一段慢动作
@@ -270,6 +287,7 @@ export function kill(w: World, e: Enemy, dir: Facing) {
     w.shots = []
     w.bolts = []
     w.wyrm = null
+    w.spool = null
     w.emit({ type: 'bossDown', kind: e.kind, x: e.x, y: e.y })
     for (const o of w.enemies) {
       if (o === e || o.state === 'dead') continue

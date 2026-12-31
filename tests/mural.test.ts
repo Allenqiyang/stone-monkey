@@ -1611,7 +1611,7 @@ describe('第三关套装', () => {
 
 describe('第三关：千灯画壁', () => {
   it('接在沉灯古渡后面；五段依次是各教一样，再打秃笔翁', () => {
-    expect(journey.at(-1)).toBe('mural')
+    expect(journey.indexOf('mural')).toBe(journey.indexOf('ferry') + 1)
     expect(stages.mural).toBe(lanternMural)
     const { sections, power, par } = lanternMural
     expect(sections.map((s) => s.title)).toEqual(['白描长廊', '油灯龛', '朱漆门', '临摹阁', '点睛台'])

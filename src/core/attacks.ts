@@ -5,6 +5,8 @@ export type AttackId =
   | 'peck' | 'dive' | 'riposte' | 'drip' | 'burst' | 'hook' | 'bless' | 'petal' | 'snap' | 'gulp' | 'pearls' | 'surge' | 'mirage'
   | 'lurk' | 'pilfer' | 'burrow' | 'shut' | 'swat' | 'repaint' | 'copy'
   | 'swab' | 'splash' | 'glyph' | 'dip' | 'dragon' | 'dot'
+  | 'skim' | 'bellow' | 'nip' | 'stoop' | 'stake' | 'fold'
+  | 'glide' | 'rattle' | 'weave' | 'lash' | 'soar'
 
 export interface AttackDef {
   name: string
@@ -188,6 +190,60 @@ export const attacks: Record<AttackId, AttackDef> = {
     name: '点睛', windup: 110, active: 2, recovery: 40, cooldown: 60, damage: 0, stun: 0, knockX: 0, knockY: 0,
     token: false, box: none,
   },
+  // ---- 沙燕：沿弯弧掠过地面，见 swallow.ts ----
+  skim: {
+    // 判定多长随风向变，顺风滑得快
+    name: '掠地', windup: 30, active: 44, recovery: 40, cooldown: 100, damage: 10, stun: 20, knockX: 4, knockY: -4,
+    token: true, box: { x: -30, y: -42, w: 64, h: 44 },
+  },
+  // ---- 风囊鼬：吹风赶人，见 weasel.ts ----
+  bellow: {
+    name: '鼓风', windup: 42, active: 50, recovery: 44, cooldown: 130, damage: 0, stun: 0, knockX: 0, knockY: 0,
+    token: false, box: none,
+  },
+  nip: {
+    name: '咬', windup: 24, active: 5, recovery: 34, cooldown: 80, damage: 11, stun: 20, knockX: 5, knockY: -3,
+    token: true, box: { x: 0, y: -60, w: 86, h: 58 },
+  },
+  // ---- 牵线童：纸鹰从头顶扑下来，见 flyer.ts ----
+  stoop: {
+    name: '扑食', windup: 48, active: 10, recovery: 46, cooldown: 110, damage: 13, stun: 24, knockX: 3, knockY: -6,
+    token: false, box: none,
+  },
+  // ---- 篾骨将：地上硬，天上脆，见 bamboo.ts ----
+  stake: {
+    name: '竹刺', windup: 50, active: 34, recovery: 46, cooldown: 120, damage: 12, stun: 24, knockX: 3, knockY: -8,
+    token: true, box: none,
+  },
+  fold: {
+    name: '合骨', windup: 36, active: 6, recovery: 50, cooldown: 90, damage: 20, stun: 28, knockX: 8, knockY: -7,
+    token: true, box: { x: 0, y: -130, w: 140, h: 130 },
+  },
+  // ---- Boss 断线鸢，见 kite.ts ----
+  glide: {
+    // 判定多长看冲多远，风向也算在内。判定比龙头小一圈，跳得过去
+    name: '俯冲', windup: 44, active: 46, recovery: 30, cooldown: 50, damage: 17, stun: 26, knockX: 7, knockY: -7,
+    token: false, box: { x: -44, y: -88, w: 92, h: 84 },
+  },
+  rattle: {
+    name: '抖节', windup: 40, active: 40, recovery: 36, cooldown: 60, damage: 10, stun: 18, knockX: 3, knockY: -3,
+    token: false, box: none,
+  },
+  weave: {
+    // 判定多长看路线多长，靠近场边时路线短一截
+    name: '穿拱', windup: 54, active: 110, recovery: 30, cooldown: 60, damage: 14, stun: 24, knockX: 5, knockY: -8,
+    token: false, box: none,
+  },
+  lash: {
+    // 收招就是线轴卡在地上的那一阵，发怒后短一些
+    name: '甩线', windup: 36, active: 26, recovery: 150, cooldown: 40, damage: 12, stun: 22, knockX: 5, knockY: -5,
+    token: false, box: none,
+  },
+  soar: {
+    // 判定到拔河分出胜负为止，见 soar.ts。伤害是脱手之后小纸鸢扎的
+    name: '冲天', windup: 40, active: 216, recovery: 30, cooldown: 60, damage: 16, stun: 24, knockX: 4, knockY: -6,
+    token: false, box: none,
+  },
 }
 
 /** 关门：两扇各离玩家多远才起手，平时守在多远的地方，每帧最快冲多远，合上时各自离门缝多远，撞晕多久 */
@@ -211,6 +267,23 @@ export const LURK_LEAP = 58
 export const PILFER_SPEED = 14
 /** 没有墨洼可钻时，原地掏洞要多久 */
 export const DIG_FRAMES = 150
+
+/** 掠地：弯弧从最低处往两边各跨多宽，锁定最低处的提前量，前后两只起飞隔多久 */
+export const SKIM_SPAN = 200
+export const SKIM_LOCK = 10
+export const SKIM_GAP = 18
+
+/** 鼓风直接吹得到的范围 */
+export const BELLOW_REACH = 340
+export const BELLOW_HIGH = 110
+/** 扑食：影子锁死的提前量、左右各扑多宽、从多高扑下来 */
+export const STOOP_LOCK = 16
+export const STOOP_HALF = 40
+export const HAWK_HEIGHT = 210
+
+/** 篾骨将：多近就用合骨，竹刺最远用到多远 */
+export const FOLD_NEAR = 130
+export const STAKE_FAR = 340
 
 /** 砸地的余波：只波及站在地上的目标 */
 export const QUAKE_REACH = 175

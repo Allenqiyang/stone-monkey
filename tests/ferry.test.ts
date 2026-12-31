@@ -511,14 +511,15 @@ describe('关卡设置', () => {
   it.each(journey.map((id) => stages[id]))('$name 分段不重叠，小怪和平台都摆在合理位置', (stage) => {
     stage.sections.forEach((s, i) => {
       if (i > 0) expect(s.left).toBeGreaterThan(stage.sections[i - 1].right)
-      for (const spawn of s.waves.flat()) {
+      for (const spawn of [...s.waves, ...(s.alt ?? [])].flat()) {
         expect(spawn.x).toBeGreaterThan(s.left)
         expect(spawn.x).toBeLessThan(s.right)
         if (spawn.y) expect(stage.platforms.some((f) => f.y === spawn.y && spawn.x > f.x && spawn.x < f.x + f.w)).toBe(true)
       }
     })
     expect(stage.sections.at(-1)!.right).toBeLessThan(stage.width)
-    for (const f of stage.platforms) expect(-f.y).toBeLessThan(defaultTuning.jump.height)
+    // 跳不上去的高台，边上得有一股气流
+    for (const f of stage.platforms) if (-f.y >= defaultTuning.jump.height) expect(stage.vents?.some((v) => v.x > f.x - 110 && v.x < f.x + f.w + 110)).toBe(true)
   })
 
   it('第二关的小怪更硬更疼，掉落品质更高', () => {

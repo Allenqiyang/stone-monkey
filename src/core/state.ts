@@ -6,7 +6,7 @@ import { setPower, type Item, type StatId } from './gear'
 import { placeBox, type Facing, type Rect } from './geometry'
 import type { HeroMove, MoveId } from './moves'
 import type { SkillId } from './skills'
-import { dojo } from './stage'
+import { dojo, type Route } from './stage'
 
 export interface Player {
   x: number
@@ -81,6 +81,86 @@ export interface Bolt {
   rock?: boolean
 }
 
+/** 一阵风：往哪边吹，从预告算起过了多少帧。见 wind.ts */
+export interface Gust {
+  dir: Facing
+  age: number
+  /** 吹多久 */
+  blow: number
+}
+
+/** 断线鸢甩出来的线轴：贴地扫过去，再卡在地里。拽住之后，线一直绷到它醒来。见 kite.ts */
+export interface Spool {
+  owner: number
+  x: number
+  y: number
+  dir: Facing
+  from: number
+  to: number
+  /** 正扫过去、卡在地里、拽住了，以及冲天时提在半空拔河 */
+  phase: 'out' | 'stuck' | 'caught' | 'tug'
+  /** 这一段过了多少帧 */
+  age: number
+  /** 拔河：再过几帧才能拽下一把，以及被风吹偏了多远 */
+  rest: number
+  sway: number
+}
+
+/** 换地界时的黑场：过了多少帧，以及要去第几段。黑透了才挪人 */
+export interface Crossing {
+  t: number
+  section: number
+}
+/** 换过去之后，画面再亮起来要多少帧 */
+export const DAWN_FRAMES = 24
+
+/** 第四段的追逐：黑风压到哪了，路上的东西各成了什么样。见 chase.ts */
+export interface Chase {
+  age: number
+  /** 黑风的前沿，以及人在里面陷了多少帧 */
+  front: number
+  caught: number
+  /** 跑到头之后过了多少帧，0 是还在跑 */
+  over: number
+  /** 竹篱什么时候散的，0 是还立着 */
+  fences: { x: number; broken: number }[]
+  /** 散鸢。没到跟前的不在场上 */
+  flocks: Flock[]
+  /** 已经放出来的散鸢和俯冲各到第几处 */
+  sent: number
+  swooped: number
+  bells: { x: number; y: number; taken: number }[]
+  /** 飞在前头的断线鸢 */
+  lead: Enemy
+}
+
+/** 一群散鸢，三只一前一后，贴着头顶迎面飞来 */
+export interface Flock {
+  x: number
+  /** 被撞散、打散之后过了多少帧，0 是还飞着 */
+  struck: number
+}
+
+/** 第四关的五套装备各自记着的事，见 ridge-gear.ts */
+export interface Craft {
+  /** 沙燕：二段跳之后还没出手；正在使的就是那头一击 */
+  hop: 'ready' | 'on' | null
+  /** 沙燕：这次离地多闪的那一次用掉没有；这次闪身划过谁了 */
+  dashed: boolean
+  grazed: Set<number>
+  /** 龙鸢：空中普攻打完一轮，还能再来；正打着的是第二轮；这次离地已经来过第二轮 */
+  ready: boolean
+  encore: boolean
+  spent: boolean
+  /** 风囊刮的风、竹骨的竹刺各还要歇多久；等着蹿出来、正立着的竹刺 */
+  galeRest: number
+  spikeRest: number
+  spikes: { x: number; age: number }[]
+  /** 牵线：跟着的纸鹰，和多久之后再扑 */
+  hawk: { x: number; y: number; act: 'perch' | 'dive' | 'back'; t: number; target: number } | null
+  hawkRest: number
+}
+
 /** 地上的一洼墨。踩进去跑不快，从空中砸下去能把它溅干净 */
 export interface Puddle {
   id: number
@@ -114,6 +194,8 @@ export interface Treat {
   y: number
   vy: number
   age: number
+  /** 摆在平台上的，落到这么高为止。不写就是落到地上 */
+  floor?: number
 }
 
 /** 闯关进度 */
@@ -128,6 +210,10 @@ export interface LevelRun {
   kills: number
   /** 倒下的次数，打到一半自己重来也算 */
   deaths: number
+  /** 岔路口选了哪一条。选了就不能反悔，倒下重来也还是这条 */
+  route: Route | null
+  /** 追逐时已经拿过的风铃，重来时不再给 */
+  bells: number[]
   /** 这一段里打倒过的、以及已经给过灵砂和装备的妖怪各有几只。重来时前者清零，后者不清 */
   tally: Partial<Record<EnemyKind, number>>
   paid: Partial<Record<EnemyKind, number>>
@@ -139,7 +225,7 @@ export interface LevelRun {
 }
 
 export const newRun = (phase: LevelRun['phase']): LevelRun => ({
-  section: 0, wave: 0, phase, timer: 0, frames: 0, damageTaken: 0, maxCombo: 0, kills: 0, deaths: 0, tally: {}, paid: {}, sand: 0, reward: 0, insight: 0,
+  section: 0, wave: 0, phase, timer: 0, frames: 0, damageTaken: 0, maxCombo: 0, kills: 0, deaths: 0, route: null, bells: [], tally: {}, paid: {}, sand: 0, reward: 0, insight: 0,
 })
 
 /** 淬炼出来、还没决定换不换的副属性 */
@@ -205,6 +291,9 @@ export const SHOT_REFLECT_DAMAGE = 32
 export const MIRAGE_LIFE = 40
 /** 莲灯四件套：灯罩重新撑起需要的帧数 */
 export const WARD_FRAMES = setPower.lotus.ward
+
+/** 头一回碰上时要提点的：割线、破囊、挑散架子、打线轴 */
+export type Lesson = 'string' | 'bag' | 'frame' | 'spool'
 
 /** aloft 是没有敌人在半空，赶月追不了 */
 export type DenyReason = 'mp' | 'fury' | 'cooldown' | 'locked' | 'aloft'
@@ -336,6 +425,56 @@ export type GameEvent =
   | { type: 'reap'; x: number; y: number }
   | { type: 'echo'; skill: SkillId }
   | { type: 'feint'; x: number; y: number }
+  /** sudden 是没有预告、直接吹起来的，风囊鼬吹的就是 */
+  | { type: 'gust'; dir: Facing; first: boolean; sudden: boolean }
+  | { type: 'gustBlow'; dir: Facing }
+  | { type: 'lend'; x: number; y: number; dir: Facing }
+  | { type: 'ventNear'; x: number }
+  | { type: 'ride'; x: number; y: number }
+  | { type: 'bagBurst'; enemy: number; x: number; y: number; dir: Facing }
+  | { type: 'bowled'; x: number; y: number; dir: Facing }
+  | { type: 'cut'; x: number; y: number }
+  | { type: 'hawkLost'; x: number; y: number; dir: Facing }
+  | { type: 'hawkMade'; x: number; y: number }
+  | { type: 'hawkLand'; x: number; y: number }
+  | { type: 'stake'; x: number }
+  | { type: 'splay'; x: number; y: number }
+  | { type: 'planted'; x: number; y: number }
+  | { type: 'shed'; x: number; y: number }
+  | { type: 'scrape'; x: number; dir: Facing }
+  | { type: 'spoolStuck'; x: number; dir: Facing }
+  | { type: 'spoolBack'; x: number; to: number }
+  /** 拽住了线轴，to 是它要摔在哪 */
+  | { type: 'caught'; x: number; y: number; dir: Facing; to: number }
+  | { type: 'felled'; x: number }
+  | { type: 'soaring'; x: number }
+  /** 拔河拽下一把，k 是离拽到地上还差多少，1 是到了 */
+  | { type: 'heaved'; x: number; y: number; k: number }
+  | { type: 'reeled'; x: number; y: number; damage: number }
+  | { type: 'slipped'; x: number; y: number }
+  | { type: 'rowWarn'; x: number }
+  | { type: 'rowDive'; x: number }
+  | { type: 'fled'; x: number; y: number }
+  | { type: 'graze'; x: number; y: number; dir: Facing }
+  | { type: 'squall'; x: number; y: number; dir: Facing }
+  | { type: 'spikes'; x: number; reach: number }
+  | { type: 'petDive'; x: number; y: number }
+  | { type: 'petHit'; x: number; y: number }
+  | { type: 'whirlUp'; x: number; y: number; reach: number }
+  | { type: 'hint'; what: Lesson }
+  /** 第一段清完，两块路牌亮起来；选定了一条；黑场之后到了另一块地界 */
+  | { type: 'fork'; x: number }
+  | { type: 'route'; route: Route; x: number }
+  | { type: 'crossed'; x: number }
+  /** 追逐：黑风压过来、撞上竹篱、竹篱散了、散鸢飞来、拿到风铃、断线鸢回头、陷在黑风里、跑出来了 */
+  | { type: 'chaseStart'; x: number }
+  | { type: 'trip'; x: number }
+  | { type: 'fenceBreak'; x: number; dir: Facing }
+  | { type: 'flock'; x: number }
+  | { type: 'flockHit'; x: number; y: number }
+  | { type: 'windBell'; x: number; y: number; left: number }
+  | { type: 'engulfed'; x: number }
+  | { type: 'chaseOver'; x: number }
 
 export interface Combo {
   hits: number
@@ -361,7 +500,9 @@ export const isBrewing = (e: Enemy) => isSunk(e) && e.actFrame > e.windup + LURK
 export const isFlat = (e: Enemy) => e.state === 'flat'
 /** 秃笔翁正跃在墙前画龙 */
 export const isPainting = (e: Enemy) => e.act === 'dragon' && e.actFrame <= e.windup
-/** 已消散、刚起身、潜在地下、只剩轮廓、正跃在墙前画龙的打不到 */
-export const untouchable = (e: Enemy) => isDead(e) || e.safe > 0 || isSunk(e) || isFlat(e) || isPainting(e)
+/** 断线鸢冲进了云里 */
+export const isSoaring = (e: Enemy) => e.act === 'soar' && e.y < -260
+/** 已消散、刚起身、潜在地下、只剩轮廓、正跃在墙前画龙、冲进云里、正在飞走、在前头领路的打不到 */
+export const untouchable = (e: Enemy) => isDead(e) || e.safe > 0 || isSunk(e) || isFlat(e) || isPainting(e) || isSoaring(e) || e.away > 0 || !!e.kite?.lead
 export const grown = (b: Rect, k: number): Rect => (k === 1 ? b : { x: b.x * k, y: b.y * k, w: b.w * k, h: b.h * k })
 export const hurtbox = (e: Enemy) => placeBox(grown(enemyDefs[e.kind].body, e.size), e.x, e.y, 1)

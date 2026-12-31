@@ -1,4 +1,4 @@
-import { itemName, rarityNames } from '../core/gear'
+import { itemName, rarityNames, setPower } from '../core/gear'
 import { enemyDefs, type Booty } from '../core/enemies'
 import { formDefs } from '../core/forms'
 import { THRUST_DRAG } from '../core/moves'
@@ -9,9 +9,12 @@ import { enemyLooks, gradeGlow, gradeText } from './looks'
 import type { GameScene } from './scene'
 
 /** 反馈一件事要用到的人手 */
-type Stagehands = Pick<GameScene, 'world' | 'sfx' | 'effects' | 'hud' | 'monkey' | 'skin' | 'rigs' | 'floaters' | 'background' | 'hooks' | 'openPit' | 'finish'>
+type Stagehands = Pick<GameScene, 'world' | 'sfx' | 'effects' | 'hud' | 'monkey' | 'skin' | 'rigs' | 'floaters' | 'background' | 'hooks' | 'openPit' | 'finish' | 'gale' | 'hawks' | 'snapCamera'>
 
 const DENY_LINES = { dodge: '石头身子，闪不动', skill: '变身时只会 J 和 U，按 Q 变回来', cooldown: '还在喘气，等等再冲', fury: '怒气攒满才能变身' }
+
+/** 头一回碰上时提点一句 */
+const HINTS = { string: '纸鹰打不死。跳起来一棍打在线上，线就断了', bag: '风囊鼬鼓风的时候，绕到背后打破它的皮囊', frame: '篾骨将站着又硬又稳，挑山一挑就散架，半空里最怕打', spool: '跳过甩线就回头，线轴卡在地上，打中它就能把断线鸢拽下来' }
 
 const BOOTY: Record<Booty, { name: string; tint: number }> = { fury: { name: '怒气', tint: 0xffa03c }, mp: { name: '灵力', tint: 0x6fc4ff } }
 
@@ -151,6 +154,153 @@ export function playCue(s: Stagehands, e: GameEvent) {
     case 'windup':
       sfx.windup(e.attack)
       break
+    case 'foeSwing':
+      if (e.attack === 'skim') sfx.glide(world.enemies.filter((n) => n.act === 'skim' && n.id !== e.enemy && n.actFrame > n.windup).length)
+      else if (e.attack === 'bellow') sfx.bellow()
+      else if (e.attack === 'fold') sfx.clack()
+      else if (e.attack === 'glide') sfx.plummet()
+      else if (e.attack === 'weave') sfx.plummet(0.7)
+      else if (e.attack === 'lash') sfx.lash()
+      break
+    case 'stake':
+      sfx.stake()
+      fx.stake(e.x)
+      break
+    case 'splay':
+      sfx.splay()
+      fx.splay(e.x, e.y)
+      break
+    case 'planted':
+      sfx.clack()
+      fx.shout(e.x, e.y - 150, '扎稳了', '#ffd98f')
+      break
+    case 'bagBurst':
+      sfx.bagBurst()
+      fx.bagBurst(e.x, e.y, e.dir)
+      break
+    case 'bowled':
+      sfx.lend()
+      fx.bowled(e.x, e.y, e.dir)
+      break
+    case 'cut':
+      sfx.cut()
+      fx.cut(e.x, e.y)
+      break
+    case 'hawkLost':
+      s.hawks.loose(e.x, e.y, e.dir)
+      break
+    case 'hawkMade':
+      sfx.pop()
+      fx.puff(e.x, e.y - 60)
+      break
+    case 'hawkLand':
+      sfx.hawkLand()
+      fx.dust(e.x, e.y, 7, 3)
+      break
+    case 'shed':
+      sfx.flutter()
+      fx.puff(e.x, e.y)
+      break
+    case 'scrape':
+      sfx.scrape()
+      fx.scrape(e.x, e.dir)
+      break
+    case 'spoolStuck':
+      sfx.spoolStuck()
+      fx.spoolStuck(e.x, e.dir)
+      break
+    case 'spoolBack':
+      sfx.spoolBack()
+      fx.dust(e.x, 0, 6, 3)
+      break
+    case 'caught':
+      sfx.caught()
+      fx.caught(e.x, e.y)
+      hud.say('线攥住了，趁它躺着狠狠地打', '#ffe14d', 110)
+      break
+    case 'soaring':
+      sfx.whoosh()
+      fx.soaring(e.x)
+      hud.say('别让它飞走！跳起来把线轴打下来', '#ffe14d', 170)
+      break
+    case 'heaved':
+      sfx.heave(e.k)
+      fx.heaved(e.x, e.y)
+      break
+    case 'reeled':
+      sfx.caught()
+      fx.reeled(e.x, e.damage)
+      hud.say('线在我手里！', '#ffe14d', 130)
+      break
+    case 'slipped':
+      sfx.snap()
+      fx.slipped(e.x, e.y)
+      hud.say('脱手了！小纸鸢要扎下来，往亮着的空当里站', '#ffb9a0', 190)
+      break
+    case 'rowWarn':
+      sfx.flutter()
+      break
+    case 'rowDive':
+      sfx.plummet(1.5)
+      fx.rowDive(e.x, world.minX, world.maxX)
+      break
+    case 'fled':
+      sfx.snap()
+      sfx.whoosh()
+      fx.cut(e.x, e.y - 40)
+      hud.say('它往岭上跑了', '#ffe9b8', 150)
+      break
+    case 'graze':
+      sfx.graze()
+      fx.graze(e.x, e.y, e.dir)
+      break
+    case 'squall':
+      sfx.bellow()
+      sfx.whirl()
+      fx.squall(e.x, e.y, e.dir, setPower.weasel.reach)
+      break
+    case 'spikes':
+      sfx.stake()
+      sfx.splay()
+      fx.spikes(e.x, e.reach)
+      break
+    case 'petDive':
+      sfx.glide(1)
+      break
+    case 'petHit':
+      fx.petHit(e.x, e.y)
+      break
+    case 'whirlUp':
+      sfx.whoosh()
+      sfx.ride()
+      fx.whirlUp(e.x, e.y, e.reach)
+      break
+    case 'felled':
+      sfx.slam()
+      fx.felled(e.x)
+      break
+    case 'hint':
+      hud.say(HINTS[e.what], '#ffe9b8', 190)
+      break
+    case 'gust':
+      if (!e.sudden) sfx.gustComing()
+      s.gale.rise(e.dir)
+      if (e.first) hud.say('起风了，离了地就会被吹走。把妖怪挑起来，让风送它去撞同伙', '#d6f7ea', 210)
+      break
+    case 'gustBlow':
+      sfx.gustBlow()
+      break
+    case 'lend':
+      sfx.lend()
+      fx.lend(e.x, e.y, e.dir)
+      break
+    case 'ventNear':
+      hud.say('这里有风往上吹，按住跳就能乘着上去', '#d6f7ea', 170)
+      break
+    case 'ride':
+      sfx.ride()
+      fx.updraft(e.x, e.y)
+      break
     case 'shoot':
       sfx.shoot()
       break
@@ -231,7 +381,7 @@ export function playCue(s: Stagehands, e: GameEvent) {
       for (const enemy of world.enemies) if (enemy.x === e.x && enemy.y === e.y) s.rigs.get(enemy.id)?.respawn()
       break
     case 'sectionStart':
-      hud.banner(e.boss ? `Boss · ${enemyDefs[e.boss].name}` : e.title, e.tip)
+      hud.banner(e.boss ? `Boss · ${enemyDefs[e.boss].name}` : e.title, e.tip, !!world.section?.chase)
       if (e.boss && enemyLooks[e.boss].misty) sfx.mirage()
       else if (e.boss) sfx.bell(0.7, 0.7)
       else sfx.windup('butt')
@@ -239,6 +389,50 @@ export function playCue(s: Stagehands, e: GameEvent) {
     case 'sectionClear':
       sfx.levelUp()
       hud.say('此路已清，继续前进')
+      break
+    case 'fork':
+      sfx.chime(1.2)
+      hud.say('前面两条路，走到路牌跟前按 E 选一条', '#ffe9a0', 220)
+      break
+    case 'route':
+      sfx.page()
+      sfx.whoosh()
+      hud.say('', undefined, 0)
+      break
+    case 'crossed':
+      s.snapCamera()
+      break
+    case 'chaseStart':
+      sfx.roar()
+      sfx.gustBlow()
+      fx.shake(7)
+      break
+    case 'fenceBreak':
+      sfx.splay()
+      fx.dust(e.x, 0, 8, 4)
+      fx.shake(3)
+      break
+    case 'trip':
+      sfx.land(12)
+      hud.say('绊了一跤！竹篱要跳过去', '#ffd0b0', 70)
+      break
+    case 'flock':
+      sfx.flutter()
+      break
+    case 'flockHit':
+      sfx.flutter()
+      fx.puff(e.x, e.y)
+      break
+    case 'windBell':
+      sfx.chime(1 + (12 - e.left) * 0.05)
+      if (e.left === 0) hud.say('十二只风铃一只不落', '#ffe9a0', 120)
+      break
+    case 'engulfed':
+      sfx.gust(1)
+      hud.say('黑风追上来了，快跑！', '#ffb9a0', 60)
+      break
+    case 'chaseOver':
+      sfx.whoosh()
       break
     case 'dew':
       sfx.dew()

@@ -5,24 +5,31 @@ import type { SkillId } from '../core/skills'
 import { gearBody, gearBox, tones } from './gear-art'
 import { abyss } from './parts/abyss'
 import { alley } from './parts/alley'
+import { bamboo } from './parts/bamboo'
+import { bamboos } from './parts/bamboos'
 import { bay } from './parts/bay'
 import { bell } from './parts/bell'
 import { brush } from './parts/brush'
 import { brute } from './parts/brute'
 import { catfish } from './parts/catfish'
 import { clam } from './parts/clam'
+import { cliffside } from './parts/cliffside'
 import { cloud } from './parts/cloud'
 import { common } from './parts/common'
 import { copycat } from './parts/copycat'
 import { dojo } from './parts/dojo'
+import { dyeworks } from './parts/dyeworks'
+import { flyer } from './parts/flyer'
 import { grove } from './parts/grove'
 import { guard } from './parts/guard'
 import { haven } from './parts/haven'
 import { heron } from './parts/heron'
+import { hillside } from './parts/hillside'
 import { home } from './parts/home'
 import { icons, innerIcons } from './parts/icons'
 import { jar } from './parts/jar'
 import { kilns } from './parts/kilns'
+import { kite } from './parts/kite'
 import { lotus } from './parts/lotus'
 import { mirage } from './parts/mirage'
 import { monkey } from './parts/monkey'
@@ -33,11 +40,13 @@ import { puffer } from './parts/puffer'
 import { rat } from './parts/rat'
 import { shots } from './parts/shots'
 import { shroom } from './parts/shroom'
+import { swallow } from './parts/swallow'
 import { tablets } from './parts/tablets'
 import { tadpole } from './parts/tadpole'
 import { vine } from './parts/vine'
 import { vinewood } from './parts/vinewood'
 import { waterside } from './parts/waterside'
+import { weasel } from './parts/weasel'
 import { wreck } from './parts/wreck'
 import { wyrm } from './parts/wyrm'
 
@@ -50,8 +59,8 @@ const ART_SCALE = 5
  */
 export const shelves: Record<string, Part>[] = [
   monkey,
-  shroom, jar, brute, vine, bell, heron, puffer, tadpole, rat, guard, copycat, brush, wyrm, catfish, lotus, clam, shots,
-  cloud, grove, kilns, vinewood, tablets, observatory, alley, bay, wreck, waterside, mirage, mural, home, haven, abyss, common, dojo,
+  shroom, jar, brute, vine, bell, heron, puffer, tadpole, rat, guard, copycat, brush, wyrm, catfish, lotus, clam, swallow, weasel, flyer, bamboo, kite, shots,
+  cloud, grove, kilns, vinewood, tablets, observatory, alley, bay, wreck, waterside, mirage, mural, hillside, bamboos, cliffside, dyeworks, home, haven, abyss, common, dojo,
 ]
 const parts: Record<string, Part> = Object.assign({}, ...shelves)
 

@@ -36,7 +36,7 @@ export const mossDef = gradient('sceneMoss', [[0, '#a2d68e'], [0.5, '#458c70'], 
 export const rockDef = gradient('sceneRock', [[0, '#a99bb0'], [0.5, '#6f6586'], [1, '#3a3354']])
 
 /** 带描边的一块 */
-export const slab = (d: string, fill: string, width = 1.6) => `<path d="${d}" fill="${fill.startsWith('#') ? fill : `url(#${fill})`}" stroke="${EDGE}" stroke-width="${width}"/>`
+export const slab = (d: string, fill: string, width = 1.6, edge = EDGE) => `<path d="${d}" fill="${fill.startsWith('#') ? fill : `url(#${fill})`}" stroke="${edge}" stroke-width="${width}"/>`
 export const wash = (d: string, color: string, opacity: number) => `<path d="${d}" fill="${color}" opacity="${opacity}"/>`
 export const ink = (d: string, color: string, width: number, opacity = 1) => `<path d="${d}" fill="none" stroke="${color}" stroke-width="${width}" opacity="${opacity}"/>`
 export const poly = (points: Pt[]) => `M${points.map(([x, y]) => q(x, y)).join('L')}Z`
@@ -71,13 +71,13 @@ const ribbon = (joints: Joint[], from: number, to: number) => {
 }
 
 /** 一段有粗细的枝干或树根：圆滚滚的，带木纹 */
-export function limb(joints: Joint[], [lit, mid, dark]: Hue, width = 1.7) {
+export function limb(joints: Joint[], [lit, mid, dark]: Hue, width = 1.7, edge = EDGE) {
   const grain = [-0.55, -0.1, 0.35].map((k) => ink(flow(lean(joints.slice(0, -1).map(([x, y, h], i): Joint => [x, y, h * (0.86 + roll(i + k * 9) * 0.24)]), k)), dark, 1.2, 0.55)).join('')
-  return slab(ribbon(joints, -1, 1), mid, width) + wash(ribbon(joints, -0.98, -0.3), dark, 0.62) + wash(ribbon(joints, 0.42, 0.94), lit, 0.62) + (joints.length > 2 ? grain : '')
+  return slab(ribbon(joints, -1, 1), mid, width, edge) + wash(ribbon(joints, -0.98, -0.3), dark, 0.62) + wash(ribbon(joints, 0.42, 0.94), lit, 0.62) + (joints.length > 2 ? grain : '')
 }
 
 /** 一团团的树冠：先描出整片的边，再往上叠明暗和碎叶 */
-export function canopy(id: string, puffs: [x: number, y: number, r: number][], [lit, mid, dark]: Hue, seed: number, rim: string) {
+export function canopy(id: string, puffs: [x: number, y: number, r: number][], [lit, mid, dark]: Hue, seed: number, rim: string, edge = EDGE) {
   const top = Math.min(...puffs.map(([, y, r]) => y - r))
   const bottom = Math.max(...puffs.map(([, y, r]) => y + r))
   const balls = (dx: number, dy: number, k: number) => puffs.map(([x, y, r]) => `<circle cx="${r1(x + dx)}" cy="${r1(y + dy)}" r="${r1(r * k)}"/>`).join('')
@@ -95,7 +95,7 @@ export function canopy(id: string, puffs: [x: number, y: number, r: number][], [
     ink(`M${q(x - r * 0.1, y - r * 0.93)}A${r1(r * 0.94)},${r1(r * 0.94)} 0 0 1 ${q(x + r * 0.93, y + r * 0.1)}`, rim, 2, 0.42)
     + ink(`M${q(x - r * 0.9, y + r * 0.1)}A${r1(r * 0.9)},${r1(r * 0.9)} 0 0 0 ${q(x + r * 0.3, y + r * 0.86)}`, dark, 3.2, 0.42)).join('')
   return `<defs><linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="0" y1="${r1(top)}" x2="0" y2="${r1(bottom)}"><stop offset="0" stop-color="${lit}"/><stop offset=".42" stop-color="${mid}"/><stop offset="1" stop-color="${dark}"/></linearGradient></defs>
-    <g stroke="${EDGE}" stroke-width="3.4" fill="${EDGE}">${balls(0, 0, 1)}</g><g fill="url(#${id})">${balls(0, 0, 1)}</g>${arcs}${dabs}`
+    <g stroke="${edge}" stroke-width="3.4" fill="${edge}">${balls(0, 0, 1)}</g><g fill="url(#${id})">${balls(0, 0, 1)}</g>${arcs}${dabs}`
 }
 
 /** 一蓬蕨：几条弯下去的长叶，两边排着小羽片 */

@@ -9,9 +9,10 @@ import { ferry } from './scenery/ferry'
 import { home } from './scenery/home'
 import { VIEW_W, type Backdrop, type Scenery } from './scenery/kit'
 import { mural } from './scenery/mural'
+import { ridge } from './scenery/ridge'
 
 /** 每一关的画法，各在 scenery 里占一个文件 */
-const sceneries: Record<StageDef['id'], Scenery> = { home, dojo, cloud, ferry, mural, abyss }
+const sceneries: Record<StageDef['id'], Scenery> = { home, dojo, cloud, ferry, mural, ridge, abyss }
 
 /** 原创场景的远景：只画一次的几层跟着镜头横移，天空随关卡进度变化 */
 export class Background {
@@ -58,10 +59,10 @@ export class Background {
     this.backdrop.hangDragon?.(scene)
   }
 
-  scroll(cameraX: number, time: number) {
+  scroll(cameraX: number, time: number, wind = 0) {
     for (const l of this.layers) l.g.x = -cameraX * l.factor
     this.glare = this.glare < 0.02 ? 0 : this.glare * 0.86
-    this.backdrop.draw({ cameraX, time, progress: clamp01(cameraX / (this.stage.width * 0.98)), glare: this.glare, lanterns: this.lanterns })
+    this.backdrop.draw({ cameraX, time, progress: clamp01(cameraX / (this.stage.width * 0.98)), glare: this.glare, lanterns: this.lanterns, wind })
   }
 
   /** 打雷时照亮天空 */

@@ -1,4 +1,5 @@
 import { Kit, legato, loose, players, type Tone } from './instruments'
+import { stepOf } from '../core/stage'
 import type { World } from '../core/world'
 import type { Note, Part, Tune } from './score'
 import type { TuneId } from './tunes'
@@ -42,14 +43,16 @@ export function tuneFor({ stage, run, dive, section }: Pick<World, 'stage' | 'ru
   if (stage.id === 'home' || stage.id === 'dojo') return stage.id
   if (dive ? dive.phase === 'done' : run?.phase === 'ending' || run?.phase === 'won') return null
   const fighting = (dive ?? run)?.phase === 'fight'
-  return fighting && section?.boss ? 'boss' : stage.id
+  if (fighting && section?.boss) return 'boss'
+  // 纸鸢岭自己的曲子还没写，先借第一关的
+  return stage.id === 'ridge' ? 'cloud' : stage.id
 }
 
 /** 走到第几段了，从 1 数。乐器一段添一件，靠它决定哪些声部该响 */
-export function reachedPart({ run, section, player }: Pick<World, 'run' | 'section' | 'player'>): number {
+export function reachedPart({ stage, run, section, player, fork }: Pick<World, 'stage' | 'run' | 'section' | 'player' | 'fork'>): number {
   if (!run) return 1
-  const inside = !section || player.x >= section.left - DOORSTEP
-  return Math.max(1, run.section + (inside ? 1 : 0))
+  const inside = !fork && (!section || player.x >= section.left - DOORSTEP)
+  return Math.max(1, stepOf(stage, run) + (inside ? 1 : 0))
 }
 
 /** 正在放的一首。谱子一遍接一遍往后排，余音自然叠进下一遍，所以没有接缝 */

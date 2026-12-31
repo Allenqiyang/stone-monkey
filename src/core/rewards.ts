@@ -37,16 +37,16 @@ export const dropScale = { dojo: 0.5, run: 1, abyss: 0.36 }
 const ELITE_FORTUNE = 0.4
 
 /** 打倒一只会掉装备的几率，以及四档品质的权重。Boss 和妖将必掉 */
-export function dropOdds({ kind, elite }: { kind: EnemyKind; elite?: Affix | null }, scale: number, fortune = 0) {
+export function dropOdds({ kind, elite }: { kind: EnemyKind; elite?: Affix | null }, scale: number, fortune = 0, deep = false) {
   const { drop, boss } = enemyDefs[kind]
   if (!drop) return null
-  return { chance: boss || elite ? 1 : drop.chance * scale, weights: blessed(drop.weights, fortune + (elite ? ELITE_FORTUNE : 0)) }
+  return { chance: boss || elite ? 1 : drop.chance * scale, weights: blessed((deep && drop.deep) || drop.weights, fortune + (elite ? ELITE_FORTUNE : 0)) }
 }
 
 export function dropLoot(w: World, e: Enemy) {
   const rule = enemyDefs[e.kind].drop
   const scale = w.dive ? dropScale.abyss * (1 + w.boon('greed') * boonPower.greed.drop) : w.run ? dropScale.run : dropScale.dojo
-  const odds = dropOdds(e, scale, w.stage.fortune)
+  const odds = dropOdds(e, scale, w.stage.fortune, !!w.dive)
   if (!rule || !odds) return
   if (!e.elite && w.lucky() > odds.chance) return
   for (let i = 0; i < rule.count; i++) {
@@ -55,6 +55,15 @@ export function dropLoot(w: World, e: Enemy) {
     w.loot.push({ id: item.id, item, x: e.x, y: e.y - 40, vx: (i - (rule.count - 1) / 2) * 3 + (w.lucky() - 0.5) * 2, vy: -7 - w.lucky() * 2, age: 0 })
     w.emit({ type: 'drop', x: e.x, y: e.y - 40, item })
   }
+}
+
+/** 岭上打跑的断线鸢抖落一件自己的东西：良品七成，灵品三成。不吃福缘，也不出仙品 */
+export const keepsake = [0, 70, 30, 0]
+export function dropKeepsake(w: World, e: Enemy) {
+  const { theme } = enemyDefs[e.kind].drop!
+  const item = forge(w.bag.nextId++, theme, rollRarity(keepsake, w.lucky()), () => w.lucky())
+  w.loot.push({ id: item.id, item, x: e.x, y: Math.min(-40, e.y - 40), vx: 0, vy: -5, age: 0 })
+  w.emit({ type: 'drop', x: e.x, y: e.y - 40, item })
 }
 
 export function stepLoot(w: World) {
@@ -137,6 +146,11 @@ export function dropDew(w: World, x: number, y: number) {
   w.dews.push(treat(w, x, y, -6))
 }
 
+/** 事先摆在平台上的一颗，不会掉下来 */
+export function placeDew(w: World, x: number, y: number) {
+  w.dews.push({ ...treat(w, x, y, 0), floor: y })
+}
+
 /** 打倒小怪，有几率凝出一颗玉露 */
 export function shedDew(w: World, e: Enemy) {
   if (!w.run || enemyDefs[e.kind].boss) return
@@ -152,7 +166,7 @@ function stepTreat(w: World, n: Treat, full: boolean, take: () => void) {
   const p = w.player
   n.age++
   n.vy = Math.min(n.vy + 0.4, 9)
-  n.y = Math.min(GROUND_Y, n.y + n.vy)
+  n.y = Math.min(n.floor ?? GROUND_Y, n.y + n.vy)
   if (full || n.age < 20 || p.dead > 0 || Math.abs(n.x - p.x) > 40 || Math.abs(n.y - p.y) > 80) return true
   take()
   return false

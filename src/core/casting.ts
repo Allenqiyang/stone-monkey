@@ -4,6 +4,8 @@ import { BOLT_HALF } from './attacks'
 import { atLevel, boonPower, type BoonId } from './boons'
 import { applyHit, kill } from './combat'
 import { enemyDefs } from './enemies'
+import { cutStrings } from './flyer'
+import { pullSpool } from './kite'
 import { blast } from './foe-attacks'
 import { breakVeil, dispel } from './foes'
 import { setPower } from './gear'
@@ -352,6 +354,9 @@ export function stepEntities(w: World) {
 
 function entityHit(w: World, n: Entity, box: Rect, move: MoveId): boolean {
   let any = false
+  cutStrings(w, box)
+  // 天降巨棍分量重，拔河时一下顶三下
+  pullSpool(w, box, move === 'pillar' ? 3 : 1)
   for (const e of w.enemies) {
     if (untouchable(e) || n.hit.has(e.id) || !overlaps(box, hurtbox(e))) continue
     n.hit.add(e.id)

@@ -1,28 +1,36 @@
-import { daze, interrupt, rise, stepAi } from './ai'
+import { attackPhase, daze, interrupt, rise, stepAi } from './ai'
 import { attacks } from './attacks'
 import { spit } from './brush'
 import { boonPower } from './boons'
 import { kill } from './combat'
 import { enemyDefs, spawnEnemy, type Enemy, type Spawn } from './enemies'
+import { stepHawk } from './flyer'
+import { BRACE_FRAMES, splayCap } from './bamboo'
 import { blast, burstCorpse } from './foe-attacks'
 import { approach, clamp, overlaps } from './geometry'
 import { setPower } from './gear'
 import { pairUp } from './guards'
 import { inGilt } from './heirlooms'
+import { crashDown } from './kite'
 import { GROUND_Y, hurtbox, isDead, isFlat, RESPAWN_FRAMES, untouchable } from './state'
 import { crater } from './stunts'
+import { flyAway } from './soar'
+import { flyLoose } from './weasel'
+import { sinkCap } from './wind'
 import type { World } from './world'
 
 /** 打不出硬直的 Boss 醒来后，这段时间里韧性掉得很慢 */
 const STEADY_FRAMES = 260
 /** 这些招式全程自己控制高度，不受重力影响 */
-const steersItself = (e: Enemy) => e.act === 'drop' || e.act === 'dive' || ((e.act === 'dragon' || e.act === 'dot') && e.actFrame <= e.windup) || ((e.act === 'lurk' || (e.act === 'copy' && e.copy === 'plunge')) && !e.grounded)
+export const steersItself = (e: Enemy) => !!e.loose || e.act === 'soar' || e.act === 'drop' || e.act === 'dive' || ((e.act === 'skim' || e.act === 'glide' || e.act === 'rattle' || e.act === 'weave' || e.act === 'lash') && attackPhase(e)?.phase !== 'recovery') || ((e.act === 'dragon' || e.act === 'dot') && e.actFrame <= e.windup) || ((e.act === 'lurk' || (e.act === 'copy' && e.copy === 'plunge')) && !e.grounded)
 
 export function stepEnemy(w: World, e: Enemy) {
   const t = w.tuning.enemy
   // 「疾」：走得快，歇得也短
   const pace = e.elite === 'swift' && !e.act ? 1.55 : 1
   if (pace > 1 && e.cooldown > 1) e.cooldown--
+  if (e.kite?.lead) return
+  if (e.kind === 'flyer') stepHawk(w, e)
   if (e.state === 'dead') {
     if (--e.deadTimer <= 0 && !w.run) {
       // 门神重生后还认得原来那一扇
@@ -36,6 +44,10 @@ export function stepEnemy(w: World, e: Enemy) {
     if (--e.outline <= 0) kill(w, e, 1)
     return
   }
+  if (e.away > 0) {
+    flyAway(e)
+    return
+  }
   if (e.bound > 0) {
     if (--e.bound === 0) release(w, e)
     return
@@ -45,6 +57,7 @@ export function stepEnemy(w: World, e: Enemy) {
   if (++e.calm > 150) e.poise = enemyDefs[e.kind].poise
   if (e.stun > 0) e.stun--
   if (e.steady > 0) e.steady--
+  if (e.braced > 0) e.braced--
   if (e.dizzy > 0 && --e.dizzy === 0 && enemyDefs[e.kind].gates) {
     e.steady = STEADY_FRAMES
     spit(w, e)
@@ -62,6 +75,14 @@ export function stepEnemy(w: World, e: Enemy) {
   if (e.tug > 0) {
     e.tug--
     e.x += (w.player.x + w.player.facing * 62 - e.x) * 0.45
+    return
+  }
+  if (e.loose) {
+    flyLoose(w, e)
+    return
+  }
+  if (e.kite && e.dizzy > 0 && !e.dying) {
+    crashDown(w, e)
     return
   }
   if (e.state === 'idle') stepAi(w, e)
@@ -96,7 +117,7 @@ export function stepEnemy(w: World, e: Enemy) {
     const g = t.gravity * (1 + e.juggle * w.tuning.combat.juggleGravityStep)
     const from = e.y
     e.y += e.vy + g / 2
-    e.vy = Math.min(e.vy + g, t.maxFall)
+    e.vy = Math.min(e.vy + g, t.maxFall, sinkCap(w, e), splayCap(e))
     const floor = e.vy >= 0 ? w.surface(e.x, from, e.y) : null
     if (floor !== null) landEnemy(w, e, floor)
   }
@@ -120,7 +141,8 @@ function floatEnemy(w: World, e: Enemy, hover: number) {
   e.grounded = false
   e.juggle = 0
   e.vy = 0
-  e.y = approach(e.y, target, 2.6)
+  // 断线鸢从高处回来得快些，别让人干等
+  e.y = approach(e.y, target, e.kite && e.y < target ? 6 : 2.6)
   e.vx = approach(e.vx, 0, 0.25)
   e.x = clamp(e.x + e.vx + e.walk, w.minX, w.maxX)
 }
@@ -180,6 +202,7 @@ function landEnemy(w: World, e: Enemy, floor: number) {
   const speed = e.vy
   e.y = floor
   w.emit({ type: 'enemyLand', x: e.x, y: e.y, speed })
+  if (e.kind === 'bamboo') e.braced = BRACE_FRAMES
   if (e.plunge) crater(w, e)
   if (e.state === 'idle' && (!e.act || enemyDefs[e.kind].gates) && !e.dying) {
     // 只是从高处落下，不算被击倒。身形太重的总是稳稳落地

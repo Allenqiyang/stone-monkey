@@ -2,9 +2,10 @@ import type { AttackId } from './attacks'
 import type { GlyphId } from './brush'
 import type { CopyId } from './copying'
 import type { DropRule } from './gear'
+import type { Facing } from './geometry'
 import type { Hitbox } from './moves'
 
-export type EnemyKind = 'dummy' | 'shroom' | 'jar' | 'vine' | 'brute' | 'bell' | 'heron' | 'puffer' | 'catfish' | 'lotus' | 'clam' | 'tadpole' | 'rat' | 'guard' | 'copycat' | 'brush'
+export type EnemyKind = 'dummy' | 'shroom' | 'jar' | 'vine' | 'brute' | 'bell' | 'heron' | 'puffer' | 'catfish' | 'lotus' | 'clam' | 'tadpole' | 'rat' | 'guard' | 'copycat' | 'brush' | 'swallow' | 'weasel' | 'flyer' | 'bamboo' | 'kite'
 
 export interface EnemyDef {
   name: string
@@ -120,6 +121,29 @@ export const enemyDefs: Record<EnemyKind, EnemyDef> = {
     bounty: 50, drop: { theme: 'brush', chance: 1, count: 3, weights: [0, 58, 40.2, 1.8] }, helpers: [['tadpole', 'tadpole'], ['rat', 'tadpole']],
     gates: [[0.75, 'summon'], [0.5, 'dragon'], [0.35, 'summon'], [0.2, 'dragon']],
   },
+  // ---- 第四关，难度从这里陡增 ----
+  swallow: {
+    name: '沙燕', hp: 120, weight: 0.7, xp: 40, speed: 3, poise: 0, turnFrames: 0, hover: 150, body: { x: -28, y: -40, w: 56, h: 40 },
+    bounty: 3, drop: { theme: 'swallow', chance: 0.12, count: 1, weights: [44, 43, 12.8, 0.2] }, squad: { cost: 1.3, from: 13, most: 3 },
+  },
+  weasel: {
+    name: '风囊鼬', hp: 200, weight: 0.9, xp: 60, speed: 2.6, poise: 0, turnFrames: 8, body: { x: -27, y: -66, w: 54, h: 66 },
+    bounty: 5, drop: { theme: 'weasel', chance: 0.26, count: 1, weights: [40, 45, 14.7, 0.3] }, squad: { cost: 1.7, from: 14, most: 1 },
+  },
+  flyer: {
+    name: '牵线童', hp: 190, weight: 0.9, xp: 75, speed: 2.4, poise: 0, turnFrames: 6, body: { x: -22, y: -72, w: 44, h: 72 },
+    bounty: 6, drop: { theme: 'flyer', chance: 0.3, count: 1, weights: [36, 47, 16.7, 0.3] }, squad: { cost: 2.3, from: 16, most: 1, meek: true },
+  },
+  bamboo: {
+    name: '篾骨将', hp: 720, weight: 1.3, xp: 120, speed: 1.1, poise: 110, turnFrames: 34, body: { x: -42, y: -124, w: 84, h: 124 },
+    bounty: 9, drop: { theme: 'bamboo', chance: 0.55, count: 1, weights: [22, 54, 23.5, 0.5] }, squad: { cost: 4.3, from: 18, most: 1, heavy: true },
+  },
+  kite: {
+    // 身体只算龙头。悬着的时候普攻一到四够不着，如意砸、挑山、撼岳站在地上就够得着
+    name: '断线鸢', hp: 2800, weight: 3, xp: 900, speed: 2.2, poise: 320, turnFrames: 14, boss: true, hover: 124, body: { x: -55, y: -96, w: 110, h: 96 },
+    bounty: 80, drop: { theme: 'kite', chance: 1, count: 3, weights: [0, 54, 43, 3], deep: [0, 58, 40.2, 1.8] }, helpers: [['swallow', 'swallow'], ['weasel', 'swallow', 'swallow']],
+    gates: [[0.75, 'summon'], [0.5, 'soar'], [0.35, 'summon'], [0.2, 'soar']],
+  },
 }
 
 /** flat 是门神倒下后剩的那圈白描轮廓：打不到，也还不算倒下 */
@@ -228,7 +252,52 @@ export interface Enemy {
   ink: number
   thirst: number
   glyph: GlyphId | null
+  /** 沙燕掠地、断线鸢俯冲的弯弧：从哪飞到哪，两头和最低处各在多高 */
+  arc: { from: number; to: number; top: number; low: number } | null
+  /** 这一次浮空已经被风送去撞过同伙 */
+  lent: boolean
+  /** 被石猴带的风掀飞，正往哪边去。不用刮阵风也撞得疼同伙 */
+  gusted: Facing | 0
+  /** 风囊鼬破了皮囊正在乱窜：还窜多久、往哪边、从哪里窜起 */
+  loose: { left: number; dir: Facing; from: number } | null
+  /** 牵线童放着的纸鹰；断了线的话，还要多久才扎得好下一只 */
+  hawk: Hawk | null
+  twine: number
+  /** 篾骨将落地后还扎稳多少帧，这段时间挑不动 */
+  braced: number
+  /** 断线鸢出招的盘算和穿拱的路线 */
+  kite: Kite | null
+  /** 打跑为止的那一只；正在飞走的话，还有多少帧飞出去 */
+  flees: boolean
+  away: number
 }
+
+/**
+ * 断线鸢：甩线之后又出了几招、上一招是什么；甩线落空，是不是憋着要立刻俯冲；穿拱的路线，等距的一串点。见 kite.ts。
+ * again 是俯冲的第二趟；spent 是刚从天上被拽下来，躺到醒来为止；rain 是脱手后的纸鸢雨下了多久、每排缺口在哪。见 soar.ts
+ */
+export interface Kite {
+  since: number
+  last: AttackId | null
+  vexed: boolean
+  path: { x: number; y: number }[] | null
+  again: boolean
+  spent: boolean
+  rain: { t: number; gaps: number[] } | null
+  /** 追逐时飞在前头的那一只：不走脾气，怎么飞由 chase.ts 管，打不到 */
+  lead: boolean
+}
+
+/** 牵线童放的纸鹰：此刻飞在哪、要扑的那片地面多高、这一回是不是已经扑过一次。怎么飞见 flyer.ts */
+export interface Hawk {
+  x: number
+  y: number
+  floor: number
+  again: boolean
+}
+/** 纸鹰平时悬在他头顶多高 */
+export const PERCH = 134
+export const newHawk = (x: number, y: number): Hawk => ({ x, y: y - PERCH, floor: 0, again: false })
 
 export interface Spawn {
   kind: EnemyKind
@@ -236,18 +305,24 @@ export interface Spawn {
   /** 出生高度，站在平台上时为负数 */
   y?: number
   elite?: Affix
+  /** 体力打几折。本来就厚的再当妖将，翻上两倍就成磨血了 */
+  frail?: number
+  /** 只露一面：体力只有三成，没有关口也不发怒，打空了就飞走 */
+  flees?: boolean
 }
 
 /** 妖将的体力和体型倍率。Boss 带词条时体型不变 */
 const ELITE_HP = 2.1
 const ELITE_SIZE = 1.24
+/** 只露一面的那一只，体力是平时的几成 */
+const FLEE_HP = 0.3
 /** 「甲」：开场就罩着的厚壳，占体力的比例 */
 const SHELL = 0.35
 
 export function spawnEnemy(id: number, s: Spawn, tough = 1): Enemy {
   const def = enemyDefs[s.kind]
   const leader = !!s.elite && !def.boss
-  const hp = Math.round(def.hp * tough * (leader ? ELITE_HP : 1))
+  const hp = Math.round(def.hp * tough * (leader ? ELITE_HP : 1) * (s.flees ? FLEE_HP : 1) * (s.frail ?? 1))
   return {
     id, kind: s.kind, home: s.x, x: s.x, y: s.y ?? -(def.hover ?? 0), vx: 0, vy: 0, walk: 0, facing: -1, grounded: !def.hover,
     state: 'idle', stun: 0, hitstop: 0, juggle: 0, bounced: false, plunge: false,
@@ -256,6 +331,9 @@ export function spawnEnemy(id: number, s: Spawn, tough = 1): Enemy {
     aimX: s.x, turning: 0, poise: def.poise, calm: 0, dizzy: 0, safe: 0,
     rage: false, summons: 0, snag: 0, shield: s.elite === 'shell' ? Math.round(hp * SHELL) : 0, blocks: 0, ally: 0, reeling: false, phantom: false, veil: 0, tug: 0, gate: 0, steady: 0,
     elite: s.elite ?? null, size: leader ? ELITE_SIZE : 1, burn: 0, loot: null, hole: 0, cornered: 0,
-    mate: 0, outline: 0, mended: false, memo: null, memoLeft: 0, copy: null, wise: 0, span: null, ink: 3, thirst: 0, glyph: null,
+    mate: 0, outline: 0, mended: false, memo: null, memoLeft: 0, copy: null, wise: 0, span: null, ink: 3, thirst: 0, glyph: null, arc: null, lent: false, gusted: 0, loose: null,
+    hawk: s.kind === 'flyer' ? newHawk(s.x, s.y ?? 0) : null, twine: 0, braced: 0,
+    kite: s.kind === 'kite' ? { since: 0, last: null, vexed: false, path: null, again: false, spent: false, rain: null, lead: false } : null,
+    flees: !!s.flees, away: 0,
   }
 }

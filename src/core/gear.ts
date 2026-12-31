@@ -1,7 +1,7 @@
 import { count, numeral, seconds, share, tenths } from './words'
 
 export type Slot = 'weapon' | 'crown' | 'armor' | 'wrist' | 'boots' | 'charm'
-export type Theme = 'shroom' | 'jar' | 'vine' | 'brute' | 'bell' | 'heron' | 'puffer' | 'catfish' | 'lotus' | 'clam' | 'tadpole' | 'rat' | 'guard' | 'copycat' | 'brush'
+export type Theme = 'shroom' | 'jar' | 'vine' | 'brute' | 'bell' | 'heron' | 'puffer' | 'catfish' | 'lotus' | 'clam' | 'tadpole' | 'rat' | 'guard' | 'copycat' | 'brush' | 'swallow' | 'weasel' | 'flyer' | 'bamboo' | 'kite'
 /** 0 凡品，1 良品，2 灵品，3 仙品 */
 export type Rarity = 0 | 1 | 2 | 3
 export type StatId = 'attack' | 'crit' | 'critDamage' | 'hp' | 'guard' | 'speed' | 'spirit' | 'rage' | 'haste' | 'leech'
@@ -10,7 +10,7 @@ export type Stats = Record<StatId, number>
 export const slots: Slot[] = ['weapon', 'crown', 'armor', 'wrist', 'boots', 'charm']
 export const slotNames: Record<Slot, string> = { weapon: '兵器', crown: '头冠', armor: '衣甲', wrist: '护腕', boots: '步履', charm: '佩饰' }
 export const rarityNames = ['凡品', '良品', '灵品', '仙品'] as const
-export const themes: Theme[] = ['shroom', 'jar', 'vine', 'brute', 'bell', 'heron', 'puffer', 'catfish', 'lotus', 'clam', 'tadpole', 'rat', 'guard', 'copycat', 'brush']
+export const themes: Theme[] = ['shroom', 'jar', 'vine', 'brute', 'bell', 'heron', 'puffer', 'catfish', 'lotus', 'clam', 'tadpole', 'rat', 'guard', 'copycat', 'brush', 'swallow', 'weasel', 'flyer', 'bamboo', 'kite']
 
 /** 属性名称与显示方式。hp 是整数，其余都是百分比 */
 export const statNames: Record<StatId, string> = {
@@ -48,6 +48,16 @@ export const setPower = {
   copycat: { skill: 0.15, shade: 0.4, wait: 60, rest: 180 },
   /** 连击每满几下来一条墨龙，扫左右各多远，之后多少帧不再触发 */
   brush: { crit: 0.1, every: 30, damage: 110, reach: 560, rest: 120 },
+  /** 二段跳后头一击多几成，闪身划一下多少伤害 */
+  swallow: { hop: 0.4, graze: 40 },
+  /** 突刺多几成；那阵风多少伤害、吹多远、之后多少帧不再刮 */
+  weasel: { thrust: 0.4, gale: 45, reach: 260, rest: 90 },
+  /** 连击多等多少帧；纸鹰多少伤害、扑多远、隔多少帧扑一次 */
+  flyer: { linger: 60, hawk: 70, reach: 420, every: 360 },
+  /** 撼岳多几成；竹刺多少伤害、左右各多远、过几帧蹿出来、之后多少帧不再触发 */
+  bamboo: { cleave: 0.3, spikes: 90, reach: 160, delay: 6, rest: 120 },
+  /** 怒气满时多几成；第二轮多几成，末一下多少伤害、左右各卷多远 */
+  kite: { fury: 0.15, encore: 0.5, lift: 24, reach: 130 },
 }
 const S = setPower
 
@@ -112,6 +122,26 @@ export const themeDefs: Record<Theme, ThemeDef> = {
   brush: {
     name: '画龙', two: `会心提高${tenths(S.brush.crit)}`, four: `连击每满${numeral(S.brush.every)}下，腾起一条墨龙横扫全场`,
     items: { weapon: '秃毫棍', crown: '龙角冠', armor: '龙鳞墨甲', wrist: '云爪护腕', boots: '腾云履', charm: '点睛坠' },
+  },
+  swallow: {
+    name: '沙燕', two: `二段跳之后的头一击，伤害提高${tenths(S.swallow.hop)}`, four: '离地时可以多闪一次身；闪身穿过的敌人都被划伤',
+    items: { weapon: '燕尾棍', crown: '燕翎冠', armor: '剪纸短打', wrist: '缚翅护腕', boots: '掠地履', charm: '鸢哨坠' },
+  },
+  weasel: {
+    name: '风囊', two: `奔跑突刺的伤害提高${tenths(S.weasel.thrust)}`, four: '奔跑突刺刺出一阵风，把身前的敌人吹飞，撞到同伙两边都受伤',
+    items: { weapon: '风箱棍', crown: '鼓腮冠', armor: '百衲皮甲', wrist: '扎口护腕', boots: '追风履', charm: '风嘴坠' },
+  },
+  flyer: {
+    name: '牵线', two: `连击断得慢，多等${seconds(S.flyer.linger)}`, four: `一只纸鹰跟着你，每隔${seconds(S.flyer.every)}扑一次最近的敌人`,
+    items: { weapon: '线拐棍', crown: '总角巾', armor: '红绫短褂', wrist: '绕线护腕', boots: '放鸢履', charm: '鹰眼坠' },
+  },
+  bamboo: {
+    name: '竹骨', two: `撼岳的伤害提高${tenths(S.bamboo.cleave)}`, four: '打破敌人的霸体时，四周蹿出一圈竹刺',
+    items: { weapon: '撑天竹', crown: '篾圈冠', armor: '竹骨甲', wrist: '扎绳护腕', boots: '高跷履', charm: '竹节坠' },
+  },
+  kite: {
+    name: '龙鸢', two: `怒气满时，伤害提高${tenths(S.kite.fury)}`, four: `空中普攻打完三下还能再来一轮，伤害提高${tenths(S.kite.encore)}，末一下把身边的敌人卷上天`,
+    items: { weapon: '断线棍', crown: '龙鸢冠', armor: '百节鳞衣', wrist: '飘带护腕', boots: '登云履', charm: '线轴坠' },
   },
 }
 
@@ -194,6 +224,8 @@ export interface DropRule {
   count: number
   /** 四档品质的权重 */
   weights: [number, number, number, number]
+  /** 在无底洞里另算的权重。守洞的轮着来，谁给得太多，越深越好这条就乱了 */
+  deep?: [number, number, number, number]
 }
 
 /** 关卡的福缘：品质每高一档，权重就多乘一次，福缘越高越往好的挪。权重是 0 的怎么也不会掉 */

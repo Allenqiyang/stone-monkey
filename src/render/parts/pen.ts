@@ -84,6 +84,14 @@ export const defs = `<defs>${[
   grad('lacquer', '#f08263', '#b23a32', '#5e1a22'),
   grad('bamboo', '#ffe3ac', '#dba057', '#8d5328'),
   grad('plum', '#c39ad0', '#7a5296', '#3d2852'),
+  // 沙燕的黑羽。同样不能太黑，出手前要看得出泛红
+  grad('swift', '#8d91b8', '#51547e', '#2d2e4e'),
+  // 风囊鼬的皮毛和皮囊，牵线童的肚兜，纸鹰
+  grad('ochre', '#ffd98f', '#dc9a40', '#935922'),
+  grad('ochreD', '#b97a34', '#5f3517'),
+  grad('hide', '#e6b088', '#b06a48', '#683629'),
+  grad('madder', '#ff8f8c', '#d8405a', '#8a1f3c'),
+  grad('hawk', '#f0c988', '#b8733a', '#6d3c20'),
   '<radialGradient id="glow"><stop offset="0" stop-color="#fff7c9"/><stop offset=".45" stop-color="#ffb52e"/><stop offset="1" stop-color="#ffb52e" stop-opacity="0"/></radialGradient>',
   '<radialGradient id="eyeG"><stop offset="0" stop-color="#ffffff"/><stop offset=".5" stop-color="#8dfff0"/><stop offset="1" stop-color="#2ad1c4" stop-opacity="0"/></radialGradient>',
 ].join('')}</defs>`
