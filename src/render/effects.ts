@@ -1,6 +1,7 @@
 import Phaser from 'phaser'
 import type { BoonId } from '../core/boons'
 import type { EnemyKind } from '../core/enemies'
+import type { FormKind } from '../core/forms'
 import { easeOut, lerp, poly, type G } from './draw'
 import { enemyLooks } from './looks'
 import { FIRE, MOON, Spectacle, WIND, type Blade } from './spectacle'
@@ -665,8 +666,8 @@ export class Effects {
     this.numbers.push({ x, y, vx: 0, vy: -1.4, life: 46, text, size: 32, color })
   }
 
-  /** 变回来：噗地散成一团烟。皮囊被打破时碎石四溅 */
-  revert(x: number, y: number, broken: boolean) {
+  /** 变回来：噗地散成一团烟。皮囊被打破时，苔石魈碎石四溅，沙燕散成一把纸屑 */
+  revert(x: number, y: number, broken: boolean, kind: FormKind) {
     for (let i = 0; i < 10; i++) {
       this.add({
         tex: pick(['smoke_04', 'smoke_07']), x: x + rand(-34, 34), y: y - rand(6, 100), vx: rand(-2, 2), vy: rand(-1.6, 0.2), drag: 0.93, add: false,
@@ -675,15 +676,20 @@ export class Effects {
     }
     this.add({ tex: 'star_06', x, y: y - 50, from: 40, to: 170, life: 12, tint: 0xffe9a0 })
     if (!broken) return
+    if (kind === 'swallow') {
+      this.shatter(x, y - 26, 0, 22, enemyLooks.swallow.debris, 8)
+      this.shake(5)
+      return
+    }
     for (const side of [-1, 1]) this.shatter(x, y - 60, side, 20, enemyLooks.brute.debris, 13)
     this.add({ tex: 'circle_05', x, y: y - 44, from: 60, to: 420, life: 18, tint: 0xd9d0f0 })
     this.shake(12)
   }
 
-  /** 皮囊挨打：崩下几块石屑，伤害数字是灰的 */
-  skinHit(x: number, y: number, dir: number, damage: number, heavy: boolean) {
+  /** 皮囊挨打：崩下几块石屑或者纸屑，伤害数字是灰的 */
+  skinHit(x: number, y: number, dir: number, damage: number, heavy: boolean, kind: FormKind) {
     this.add({ tex: 'star_08', x, y, from: 30, to: heavy ? 130 : 84, life: 8, rot: rand(0, 3), tint: 0xd9d0f0 })
-    this.shatter(x, y, dir, heavy ? 12 : 5, enemyLooks.brute.debris, 7)
+    this.shatter(x, y, dir, heavy ? 12 : 5, enemyLooks[kind].debris, 7)
     this.numbers.push({ x, y: y - 50, vx: dir * 0.8, vy: -2.2, life: 42, text: `-${damage}`, size: heavy ? 25 : 19, color: '#c9c2e0' })
     this.shake(heavy ? 5 : 2)
   }
@@ -706,6 +712,25 @@ export class Effects {
   rushTrail(x: number, y: number, dir: number) {
     this.dust(x - dir * 30, y, 2, 4)
     this.add({ tex: 'trace_01', x: x - dir * rand(30, 80), y: y - rand(16, 104), rot: Math.PI / 2, from: rand(150, 230), to: 50, sx: 0.36, life: 11, tint: 0xe6dcf4, alpha: 0.7 })
+  }
+
+  /** 沙燕掠地：身后拖一道破空的白线，夹着一丝朱红。dy 是这一帧往下走多少，线顺着弯弧弯 */
+  skimTrail(x: number, y: number, dir: number, dy: number) {
+    this.add({ tex: 'trace_01', x: x - dir * 26, y, vx: dir * 3, vy: dy * 0.3, aim: true, from: 150, to: 40, sx: 0.4, life: 15, tint: 0xdfe6ff, alpha: 0.85, back: true })
+    this.add({ tex: 'trace_01', x: x - dir * 30, y: y + 8, vx: dir * 3, vy: dy * 0.3, aim: true, from: 100, to: 20, sx: 0.3, life: 13, tint: pick([0xff7a5a, 0xffc27a]), alpha: 0.9, back: true })
+  }
+
+  /** 剪风：一路卷起来的风和草叶 */
+  galeTrail(x: number, y: number, dir: number) {
+    for (let i = 0; i < 2; i++) this.add({ tex: 'trace_01', x: x - dir * rand(0, 60), y: y + rand(-46, 30), vx: dir * rand(8, 14), drag: 0.92, aim: true, from: rand(110, 190), to: 30, sx: 0.34, life: 14, tint: pick([0xffffff, 0xd8fff0]), alpha: 0.75 })
+    this.add({ tex: 'twirl_02', x: x - dir * 14, y: y + 16, vy: -2, from: 70, to: 170, sy: 0.4, life: 16, rot: rand(0, 6), tint: 0xbff5e2, alpha: 0.6 })
+    this.shatter(x, y + 10, -dir, 1, [0x8fc45a, 0xc8dc7a, 0xe6cf86], 6)
+  }
+
+  /** 振翅：翅膀底下压出去一口气 */
+  flap(x: number, y: number) {
+    this.add({ tex: 'circle_05', x, y: y - 4, vy: 2.4, drag: 0.9, from: 30, to: 130, sy: 0.3, life: 13, tint: 0xeafff6, alpha: 0.6 })
+    for (const side of [-1, 1]) this.add({ tex: 'trace_01', x: x + side * 20, y: y - 6, vx: side * 2.4, vy: 5, drag: 0.92, aim: true, from: 70, to: 16, sx: 0.36, life: 11, tint: 0xffffff, alpha: 0.6 })
   }
 
   // ---------- 无底洞 ----------

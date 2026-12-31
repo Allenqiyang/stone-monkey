@@ -408,6 +408,11 @@ export type GameEvent =
   | { type: 'transform'; kind: FormKind; x: number; y: number }
   | { type: 'formEnd'; kind: FormKind; reason: FormEnd; x: number; y: number }
   | { type: 'formDeny'; reason: 'fury' | 'dodge' | 'skill' | 'cooldown' }
+  /** 还没学会这种变身；图谱上收服够了，学会了 */
+  | { type: 'formLocked'; kind: FormKind }
+  | { type: 'formLearn'; kind: FormKind }
+  /** 沙燕拍一下翅膀，还剩几下 */
+  | { type: 'flap'; x: number; y: number; left: number }
   | { type: 'reveal'; x: number; y: number; ambush: boolean }
   | { type: 'skinHit'; x: number; y: number; damage: number; dir: Facing; heavy: boolean }
   | { type: 'stomp'; x: number; y: number; reach: number }

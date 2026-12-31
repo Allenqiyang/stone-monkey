@@ -1,6 +1,7 @@
 import { applyHit } from './combat'
 import { enemyDefs, type Enemy } from './enemies'
 import { steersItself } from './foes'
+import { formDefs } from './forms'
 import { approach, clamp, overlaps, type Facing, type Rect } from './geometry'
 import type { InputFrame } from './input'
 import type { MoveId } from './moves'
@@ -33,7 +34,7 @@ const VENT_CATCH = 2.2
 const VENT_NEAR = 170
 
 /** 这些招式自己稳得住，风吹不偏 */
-const rooted: ReadonlySet<MoveId> = new Set<MoveId>(['cloud', 'chase', 'thrust', 'slam', 'stoneRush', 'stoneDrop'])
+const rooted: ReadonlySet<MoveId> = new Set<MoveId>(['cloud', 'chase', 'thrust', 'slam', 'stoneRush', 'stoneDrop', 'wingSkim', 'wingGale'])
 
 /** 此刻往哪边吹。没有风，或者还在预告，就是 0 */
 export const blowing = (w: World): Facing | 0 => (w.wind && w.wind.age > GUST_WARN ? w.wind.dir : 0)
@@ -79,11 +80,11 @@ function blowHero(w: World, dir: Facing) {
   if (!w.player.grounded) pushHero(w, DRIFT.hero * dir)
 }
 
-/** 风把石猴往一边推。闪身、筋斗云这些自己稳得住，变成苔石魈就沉一些 */
+/** 风把石猴往一边推。闪身、筋斗云这些自己稳得住，变了身就看那只妖怪有多重 */
 export function pushHero(w: World, push: number) {
   const p = w.player
   if (p.dodge > 0 || p.hitstop > 0 || (p.move && rooted.has(p.move))) return
-  p.x = clamp(p.x + push / (w.form ? enemyDefs.brute.weight : 1), w.minX, w.maxX)
+  p.x = clamp(p.x + push / (w.form ? enemyDefs[w.form.kind].weight : 1), w.minX, w.maxX)
 }
 
 /** 慢慢飘下来的东西会落在哪：正在刮的、已经预告了的风都算进去。画影子用 */
@@ -142,12 +143,15 @@ function lend(w: World, e: Enemy, dir: Facing) {
 /** 这一点在哪一股气流里 */
 export const ventAt = (w: World, x: number, y: number) => w.stage.vents?.find((v) => Math.abs(x - v.x) <= v.w / 2 && y > -VENT_HEIGHT)
 
-/** 进到气流里，二段跳就补回来；头一次走近时提点一句 */
+/** 进到气流里，二段跳和振翅就补回来；头一次走近时提点一句 */
 export function stepVents(w: World) {
   if (!w.stage.vents?.length) return
   const p = w.player
   const inside = !!ventAt(w, p.x, p.y)
-  if (inside && !w.lofted) p.airJumpsLeft = Math.max(p.airJumpsLeft, w.airJumps)
+  if (inside && !w.lofted) {
+    p.airJumpsLeft = Math.max(p.airJumpsLeft, w.airJumps)
+    if (w.form) w.form.flaps = formDefs[w.form.kind].flaps
+  }
   w.lofted = inside
   if (w.told.has('vent') || !p.grounded || !w.stage.vents.some((v) => Math.abs(v.x - p.x) < VENT_NEAR)) return
   w.told.add('vent')

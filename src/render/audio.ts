@@ -89,6 +89,19 @@ export class Sfx {
       this.burst(240, 900, move === 'stone3' || move === 'stoneDrop' ? 0.32 : 0.2, 0.7, 'lowpass')
       return
     }
+    if (move === 'wingSkim') {
+      this.glide(0)
+      return
+    }
+    if (move === 'wingGale') {
+      this.burst(700, 2600, 0.36, 0.7, 'bandpass', 0.9)
+      this.tone(620, 1500, 0.26, 0.1, 'triangle')
+      return
+    }
+    if (move === 'wing2' || move === 'wingSnip') {
+      this.graze()
+      return
+    }
     if (move === 'thrust') {
       // 突刺：一声由低到高的破风，尾音是棍尖的铮鸣
       this.burst(420, 3600, 0.24, 0.7)
@@ -239,17 +252,32 @@ export class Sfx {
 
   // ---- 七十二变 ----
 
-  /** 噗地一声变了样，跟着是石头落地的闷响 */
-  transform() {
+  /** 噗地一声变了样，跟着是石头落地的闷响；沙燕轻，只扑棱两下 */
+  transform(light = false) {
     ;[330, 494, 740].forEach((f, i) => this.tone(f, f * 2, 0.16, 0.2, 'triangle', i * 0.045))
     this.burst(500, 3400, 0.3, 0.6)
-    this.tone(96, 30, 0.7, 0.9)
+    if (light) {
+      this.flap()
+      this.flap(0.14)
+    } else this.tone(96, 30, 0.7, 0.9)
     this.bell(1.3, 0.24)
   }
 
   revert() {
     ;[880, 660, 494].forEach((f, i) => this.tone(f, f * 0.7, 0.14, 0.16, 'triangle', i * 0.04))
     this.burst(2600, 500, 0.24, 0.45)
+  }
+
+  /** 纸翅膀扑棱一下 */
+  flap(delay = 0) {
+    this.burst(480, 1500, 0.13, 0.5, 'bandpass', 1.1, delay)
+    this.burst(2600, 1100, 0.06, 0.2, 'bandpass', 1.6, delay + 0.03)
+  }
+
+  /** 打在纸皮囊上 */
+  paperHit(heavy: boolean) {
+    this.burst(heavy ? 2200 : 3200, 700, 0.14, 0.6, 'bandpass', 0.9)
+    this.tone(320, 180, 0.08, 0.2, 'triangle')
   }
 
   /** 沉重的脚步 */

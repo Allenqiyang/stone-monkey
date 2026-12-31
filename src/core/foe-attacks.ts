@@ -2,6 +2,7 @@ import { daze, interrupt } from './ai'
 import { attacks, BLAST_RADIUS, GULP_REACH, SHIELD_HP, VEIL_FRAMES, type AttackId } from './attacks'
 import { applyHit } from './combat'
 import { enemyDefs, spawnEnemy, type Booty, type Enemy } from './enemies'
+import { isSolid } from './forms'
 import { addEnemy } from './foes'
 import { approach, clamp, overlaps, type Facing, type Rect } from './geometry'
 import type { MoveId } from './moves'
@@ -124,7 +125,7 @@ export function inhale(w: World, e: Enemy) {
   const gap = mouth - p.x
   const inFront = (p.x - e.x) * e.facing > 0 && Math.abs(gap) < GULP_REACH
   if (inFront && p.dead === 0 && p.dodge === 0 && p.hurt === 0 && p.move !== 'cloud') {
-    const force = (w.form ? 0.35 : 1) * (e.rage ? 3.4 : 2.8) * (1 - (0.45 * Math.abs(gap)) / GULP_REACH)
+    const force = (isSolid(w.form) ? 0.35 : 1) * (e.rage ? 3.4 : 2.8) * (1 - (0.45 * Math.abs(gap)) / GULP_REACH)
     p.x = clamp(p.x + Math.sign(gap) * Math.min(force, Math.abs(gap)), w.minX, w.maxX)
   }
   for (const o of w.enemies) {

@@ -1,11 +1,12 @@
 import { ember, shock } from './casting'
+import { stomp } from './form-brute'
+import { isSolid } from './forms'
 import { approach, clamp, placeBox, type Facing } from './geometry'
 import { gild } from './heirlooms'
 import type { InputFrame } from './input'
 import { CLOUD_SPEED, SMASH_GAP, THRUST_DRAG, type MoveDef } from './moves'
 import { endMove } from './player'
 import { INK_WALK, mired, pound, SLAM_REACH, SWAT_REACH } from './puddles'
-import { stomp } from './shapeshift'
 import { perkPower, skills } from './skills'
 import { GROUND_Y, hurtbox, untouchable } from './state'
 import { moveChase } from './stunts'
@@ -153,7 +154,7 @@ function landPlayer(w: World, floor: number) {
     if (floor === GROUND_Y) pound(w, p.x, 230 * w.bulk)
     return
   }
-  if (w.form && speed > 9 && !p.move) stomp(w, 110, 16)
+  if (isSolid(w.form) && speed > 9 && !p.move) stomp(w, 110, 16)
   if (p.move === 'slam') {
     const def = w.moves.slam
     p.vx = 0

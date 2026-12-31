@@ -1,8 +1,12 @@
 import type { SkillId } from './skills'
 
 /** 变身之后用的招式，姿势由妖怪的骨骼来摆 */
-export type FormMove = 'stone1' | 'stone2' | 'stone3' | 'stoneDrop' | 'stoneRush'
-export const isFormMove = (id: MoveId): id is FormMove => id.startsWith('stone')
+export type StoneMove = 'stone1' | 'stone2' | 'stone3' | 'stoneDrop' | 'stoneRush'
+export type WingMove = 'wing1' | 'wing2' | 'wingSnip' | 'wingSkim' | 'wingGale'
+export type FormMove = StoneMove | WingMove
+/** 苔石魈的招，每一下都重 */
+export const isStoneMove = (id: MoveId): id is StoneMove => id.startsWith('stone')
+export const isFormMove = (id: MoveId): id is FormMove => isStoneMove(id) || id.startsWith('wing')
 /** 石猴自己的招式 */
 export type HeroMove = 'light1' | 'light2' | 'light3' | 'light4' | 'light5' | 'thrust' | 'air1' | 'air2' | 'air3' | 'slam' | SkillId
 export type MoveId = HeroMove | FormMove
@@ -192,6 +196,33 @@ export const defaultMoves: Record<MoveId, MoveDef> = {
     startup: 11, active: 44, recovery: 17, cancelFrom: 64, damage: 52,
     hitstop: 7, hitstun: 46, shake: 7, knockX: 11, knockY: -9, airKnockX: 11, airKnockY: -7,
     hitbox: { x: -16, y: -108, w: 88, h: 106 },
+  }),
+  // ---- 变身沙燕。单下都轻，靠掠地一扫一片 ----
+  wing1: move('沙燕一 · 啄', {
+    startup: 5, active: 3, recovery: 11, cancelFrom: 11, damage: 18,
+    lungeAt: 4, lunge: 5, hitstun: 24,
+    hitbox: { x: -6, y: -52, w: 84, h: 56 },
+  }),
+  wing2: move('沙燕二 · 剪', {
+    startup: 6, active: 4, recovery: 14, cancelFrom: 16, damage: 26,
+    lungeAt: 5, lunge: 4, hitstop: 6, hitstun: 32, knockX: 2, knockY: -9, airKnockY: -7,
+    hitbox: { x: -40, y: -70, w: 120, h: 74 },
+  }),
+  wingSnip: move('沙燕 · 剪尾', {
+    // 停在半空原地剪，够得着悬着的妖怪和拔河的线轴
+    startup: 4, active: 4, recovery: 9, cancelFrom: 11, damage: 15, selfLift: 3.4,
+    hitstop: 4, hitstun: 26, knockX: 1.5, airKnockX: 1, airKnockY: -5,
+    hitbox: { x: -30, y: -72, w: 104, h: 84 },
+  }),
+  wingSkim: move('沙燕 · 掠地', {
+    startup: 5, active: 28, recovery: 5, cancelFrom: 33, damage: 42,
+    hitstop: 3, hitstun: 34, shake: 4, knockX: 1.5, knockY: -8, airKnockX: 1.5, airKnockY: -7,
+    hitbox: { x: -34, y: -58, w: 78, h: 62 },
+  }),
+  wingGale: move('沙燕 · 剪风', {
+    startup: 7, active: 14, recovery: 10, cancelFrom: 24, damage: 46,
+    hitstop: 4, hitstun: 50, shake: 7, knockX: 3, knockY: -12, airKnockX: 3, airKnockY: -9,
+    hitbox: { x: -40, y: -80, w: 110, h: 84 },
   }),
 }
 

@@ -2,6 +2,7 @@ import Phaser from 'phaser'
 import { ascendCost, canAscend, enhanceCost, plusCap } from '../core/gear'
 import { skillIds, upgradeBlock } from '../core/skills'
 import type { LevelId, StationId } from '../core/stage'
+import type { FormKind } from '../core/forms'
 import type { World } from '../core/world'
 import { gearKey, makePart, PART_SCALE } from './art'
 import type { Effects } from './effects'
@@ -81,7 +82,7 @@ export class Homestead {
   private wordsBox = { w: 0, h: 0 }
   private time = 0
   private wordsAge = 0
-  private sawStone = false
+  private sawGuise: FormKind | null = null
   private turn = 0
   private ring = 0
   private yawn = 0
@@ -227,6 +228,7 @@ export class Homestead {
 
   private chat(): string {
     const { bag } = this.world
+    if (this.world.form?.kind === 'swallow') return this.turn % 2 ? '别绕着我这炉子飞，火星子一溅，你可就成灰了。' : '谁家的风筝断了线？……哦，拖着条猴尾巴，是你啊。'
     if (this.world.form) return this.turn % 2 ? '尾巴！尾巴还露在外头呢。' : '哪来的石头精！……哦，围着红围巾，是你啊。'
     const worn = Object.values(bag.worn)
     const tips = ['用不上的装备别扔，投进炉里就是灵砂。', '副属性不合意？淬一回看看，不满意还能留着原来的。', '通关评价拿甲，灵砂给得最多。', '好东西记得上锁，省得手滑熔了。', '锻到顶还嫌不够？升一品，又能接着锻。', '瀑布后头那个洞深不见底，我扔过一块石头，到现在还没听见响。', '下洞记得见好就收，倒在里头，灵砂可要撒掉一半。']
@@ -255,9 +257,9 @@ export class Homestead {
     // 走近了就停下手里的活说话
     if (near) {
       // 当着面变身，话也得跟着改
-      const stone = !!this.world.form
-      if (stone !== this.sawStone) this.wordsAge = 0
-      this.sawStone = stone
+      const guise = this.world.form?.kind ?? null
+      if (guise !== this.sawGuise) this.wordsAge = 0
+      this.sawGuise = guise
       if (this.wordsAge === 0) {
         this.words = this.chat()
         this.speech.setText(this.words)

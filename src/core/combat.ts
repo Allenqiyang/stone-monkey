@@ -6,12 +6,13 @@ import { atLevel, boonPower } from './boons'
 import { enemyDefs, type Enemy } from './enemies'
 import { blast, REFUND_TIMES } from './foe-attacks'
 import { breakVeil, dispel } from './foes'
+import { onWingHit } from './form-swallow'
 import { AMBUSH } from './forms'
 import { setPower } from './gear'
 import { clamp, overlaps, type Facing, type Rect } from './geometry'
 import { fallFlat } from './guards'
 import { callWyrm, inGilt, staffEdge } from './heirlooms'
-import { isFormMove, type HitSpec, type MoveDef, type MoveId } from './moves'
+import { isFormMove, isStoneMove, type HitSpec, type MoveDef, type MoveId } from './moves'
 import { innerPower, MAX_INNER } from './inner'
 import { claim, dropDew, dropLoot, gainMp, gainSand, gainXp, mend, shedDew } from './rewards'
 import { brimming, lingering, sprout } from './ridge-gear'
@@ -27,8 +28,12 @@ import { isRinged, spoil } from './wyrm'
 const DEEP_XP = 0.5
 /** 灼烧的总帧数和每跳间隔 */
 const BURN_FRAMES = 150
+/** 变身以后也算轻的几招 */
+const nimble: ReadonlySet<MoveId> = new Set<MoveId>(['wing1', 'wing2', 'wingSnip'])
+/** 一路贯穿的招，冲势不断 */
+const piercing: ReadonlySet<MoveId> = new Set<MoveId>(['thrust', 'stoneRush', 'wingSkim', 'wingGale'])
 /** 蓑衣鹭架不住的重招 */
-const isHeavy = (move: MoveId, final: boolean) => move in skills || isFormMove(move) || move === 'light5' || move === 'thrust' || move === 'slam' || (move === 'air3' && final)
+const isHeavy = (move: MoveId, final: boolean) => move in skills || (isFormMove(move) && !nimble.has(move)) || move === 'light5' || move === 'thrust' || move === 'slam' || (move === 'air3' && final)
 
 /** 多段招式中间几下的分量。pull 是顺着出手方向带多远 */
 export const tickSpec = (def: MoveDef, pull: number): HitSpec => ({
@@ -61,7 +66,8 @@ export function resolveMelee(w: World) {
     applyHit(w, e, { ...spec, damage: spec.damage * edge }, p.facing, move, box, final)
 
     // 突刺一路贯穿，后面几个只略顿一下，冲势不断
-    const stop = (move === 'thrust' || move === 'stoneRush') && p.hasHit ? 2 : final ? def.hitstop : def.tickStop
+    const stop = piercing.has(move) && p.hasHit ? 2 : final ? def.hitstop : def.tickStop
+    if (w.form?.kind === 'swallow') onWingHit(w, w.form, e)
     if (!p.hasHit) onFirstHit(w, move)
     p.hasHit = true
     p.hitstop = Math.max(p.hitstop, Math.round(stop * w.tuning.combat.hitstopScale))
@@ -152,7 +158,7 @@ export function applyHit(w: World, e: Enemy, spec: HitSpec, dir: Facing, move: M
   // 灯罩碎掉之前，体力和动作都不受影响
   const soaked = e.shield > 0
   if (soaked) {
-    e.shield = Math.max(0, e.shield - damage * (move in skills || isFormMove(move) ? 1.5 : 1))
+    e.shield = Math.max(0, e.shield - damage * (move in skills || isStoneMove(move) ? 1.5 : 1))
     if (e.shield === 0) w.emit({ type: 'shieldBreak', x: e.x, y: e.y })
   } else e.hp -= damage
   e.calm = 0
@@ -191,7 +197,7 @@ export function applyHit(w: World, e: Enemy, spec: HitSpec, dir: Facing, move: M
     const steady = e.steady > 0 ? 0.25 : 1
     // 门神埋头补画时下盘不稳，一挑就起
     const uprooted = (e.act === 'repaint' && move === 'launcher') || tips(e, move, foe)
-    e.poise -= (move === 'pillar' && steady === 1) || uprooted ? Infinity : damage * (foe ? 1 : 1 + inner.weight * innerPower.weight.poise) * (move in skills || isFormMove(move) ? 1.7 : 1) * (exposed ? 1.5 : 1) * steady
+    e.poise -= (move === 'pillar' && steady === 1) || uprooted ? Infinity : damage * (foe ? 1 : 1 + inner.weight * innerPower.weight.poise) * (move in skills || isStoneMove(move) ? 1.7 : 1) * (exposed ? 1.5 : 1) * steady
     armored = e.poise > 0
     if (armored && move === 'launcher' && !foe && planted(e)) w.emit({ type: 'planted', x: e.x, y: e.y })
     if (!armored) {

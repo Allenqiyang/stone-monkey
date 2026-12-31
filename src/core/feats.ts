@@ -1,5 +1,6 @@
 import { BOSS_EVERY } from './abyss'
 import { enemyDefs, type EnemyKind } from './enemies'
+import { formDefs, formKinds } from './forms'
 import type { Grade, LevelId } from './stage'
 import type { World } from './world'
 
@@ -58,6 +59,10 @@ export function hunt(w: World, kind: EnemyKind) {
   if (kind === 'dummy') return
   const n = ++w.feats.hunts[kind]
   if (huntGoals(kind).includes(n)) credit(w, `收服${enemyDefs[kind].name}满 ${n} 只`)
+  for (const form of formKinds) {
+    const { learn } = formDefs[form]
+    if (learn?.from === kind && learn.count === n) w.emit({ type: 'formLearn', kind: form })
+  }
 }
 
 const order: Grade[] = ['甲', '乙', '丙']

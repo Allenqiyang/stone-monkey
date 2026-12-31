@@ -1,6 +1,6 @@
 import { itemName, rarityNames, setPower } from '../core/gear'
 import { enemyDefs, type Booty } from '../core/enemies'
-import { formDefs } from '../core/forms'
+import { formDefs, type FormKind } from '../core/forms'
 import { THRUST_DRAG } from '../core/moves'
 import { SPLASH_REACH } from '../core/puddles'
 import type { GameEvent } from '../core/world'
@@ -11,7 +11,12 @@ import type { GameScene } from './scene'
 /** 反馈一件事要用到的人手 */
 type Stagehands = Pick<GameScene, 'world' | 'sfx' | 'effects' | 'hud' | 'monkey' | 'skin' | 'rigs' | 'floaters' | 'background' | 'hooks' | 'openPit' | 'finish' | 'gale' | 'hawks' | 'snapCamera'>
 
-const DENY_LINES = { dodge: '石头身子，闪不动', skill: '变身时只会 J 和 U，按 Q 变回来', cooldown: '还在喘气，等等再冲', fury: '怒气攒满才能变身' }
+const DENY_LINES = { skill: '变身时只会 J 和 U，按 Q 变回来', fury: '怒气攒满才能变身' }
+/** 各种变身自己的话：怎么打、闪不动、看家本事没歇好 */
+const FORM_LINES: Record<FormKind, { how: string; dodge: string; cooldown: string }> = {
+  brute: { how: 'J 抡拳，U 蛮冲', dodge: '石头身子，闪不动', cooldown: '还在喘气，等等再冲' },
+  swallow: { how: 'K 连拍能飞，空中按住下再按 J 掠地，U 剪风', dodge: '翅膀收不住，闪不了，飞起来躲', cooldown: '风还没攒够，等等再剪' },
+}
 
 /** 头一回碰上时提点一句 */
 const HINTS = { string: '纸鹰打不死。跳起来一棍打在线上，线就断了', bag: '风囊鼬鼓风的时候，绕到背后打破它的皮囊', frame: '篾骨将站着又硬又稳，挑山一挑就散架，半空里最怕打', spool: '跳过甩线就回头，线轴卡在地上，打中它就能把断线鸢拽下来' }
@@ -53,28 +58,47 @@ export function playCue(s: Stagehands, e: GameEvent) {
       fx.dust(e.x, e.y, 6)
       break
     case 'transform':
-      sfx.transform()
+      sfx.transform(e.kind === 'swallow')
       fx.transform(e.x, e.y)
-      hud.say(world.enemies.some((n) => n.state !== 'dead' && n.kind !== 'dummy') ? '妖怪还没认出你，先下手就是偷袭' : `变成了${formDefs[e.kind].name}，J 抡拳，U 蛮冲`, '#d8f0a0', 130)
+      hud.say(world.enemies.some((n) => n.state !== 'dead' && n.kind !== 'dummy') ? '妖怪还没认出你，先下手就是偷袭' : `变成了${formDefs[e.kind].name}，${FORM_LINES[e.kind].how}`, '#d8f0a0', 130)
       break
     case 'formEnd':
       sfx.revert()
-      if (e.reason === 'broken') sfx.shatter()
-      fx.revert(e.x, e.y, e.reason === 'broken')
+      if (e.reason === 'broken' && e.kind === 'swallow') sfx.paperHit(true)
+      else if (e.reason === 'broken') sfx.shatter()
+      fx.revert(e.x, e.y, e.reason === 'broken', e.kind)
       if (e.reason === 'broken') hud.say('皮囊碎了，本体没事', '#ffd0b0')
       break
     case 'formDeny':
       sfx.deny()
-      hud.say(DENY_LINES[e.reason], '#ffb9a0')
+      hud.say(e.reason === 'dodge' || e.reason === 'cooldown' ? FORM_LINES[world.form?.kind ?? 'brute'][e.reason] : DENY_LINES[e.reason], '#ffb9a0')
       if (e.reason === 'fury') hud.denyForm()
+      break
+    case 'formLocked': {
+      const { name, learn } = formDefs[e.kind]
+      sfx.deny()
+      hud.say(`收服满 ${learn!.count} 只${enemyDefs[learn!.from].name}才学得会变${name}，现在 ${world.feats.hunts[learn!.from]} 只`, '#ffb9a0', 110)
+      hud.denyForm()
+      break
+    }
+    case 'formLearn':
+      sfx.insight(true)
+      fx.levelUp(world.player.x, world.player.y)
+      hud.proclaim(`学会变${formDefs[e.kind].name}了！按住下再按 Q`)
+      break
+    case 'flap':
+      sfx.flap()
+      fx.flap(e.x, e.y)
+      s.skin?.flap()
       break
     case 'reveal':
       if (e.ambush) hud.say('', undefined, 0)
       else hud.say('露馅了', '#ffb9a0')
       break
     case 'skinHit':
-      sfx.stoneHit(e.heavy)
-      fx.skinHit(e.x, e.y, e.dir, e.damage, e.heavy)
+      if (world.form?.kind === 'swallow') sfx.paperHit(e.heavy)
+      else sfx.stoneHit(e.heavy)
+      fx.skinHit(e.x, e.y, e.dir, e.damage, e.heavy, world.form?.kind ?? 'brute')
       s.skin?.hit(e.heavy, !e.heavy)
       break
     case 'stomp':

@@ -5,7 +5,7 @@ import { MAX_FURY, skillIds, skills, upgradeBlock, xpToNext, type SkillId } from
 import { affixDefs, omenDefs } from '../core/abyss'
 import { isShut } from '../core/ai'
 import { boonDefs, type BoonId } from '../core/boons'
-import { FORM_FURY, formDefs } from '../core/forms'
+import { FORM_FURY, formDefs, formKinds, knowsForm, type FormKind } from '../core/forms'
 import { inkMood, PARCH_WAIT } from '../core/brush'
 import { enemyDefs, type Enemy } from '../core/enemies'
 import { quarry } from '../core/stunts'
@@ -36,6 +36,15 @@ const slotX = (i: number) => VIEW_W - 24 - (slots.length - i - 0.5) * (SLOT + 6)
 const SLOT_Y = VIEW_H - 40
 /** 变身的位置，与技能隔开一点 */
 const FORM_X = slotX(0) - SLOT - 20
+
+/** 变身后换上的头像：用哪个零件、画多大，束额戴在哪。位置相对圆心 */
+const faces: Record<FormKind, { part: string; x: number; y: number; scale: number; band: { x: number; y: number; scale: number } }> = {
+  brute: { part: 'bruteHead', x: 0, y: 0, scale: 0.94, band: { x: 0, y: 0, scale: 0.94 } },
+  swallow: { part: 'swallowHead', x: -4, y: -4, scale: 1.3, band: { x: -1.4, y: -1.4, scale: 0.94 } },
+}
+/** 变身图标上头那一排小头像 */
+const FACE_Y = SLOT_Y - SLOT / 2 - 22
+const faceX = (kind: FormKind) => FORM_X + (formKinds.indexOf(kind) - (formKinds.length - 1) / 2) * 42
 
 /** 断线鸢的线此刻是松是紧 */
 function kiteMood({ act, away }: Enemy, { spool }: World) {
@@ -86,8 +95,11 @@ export class Hud {
   private formIcon: Phaser.GameObjects.Image
   private formTime: Phaser.GameObjects.Text
   private portrait: Phaser.GameObjects.Image
-  private skinFace: Phaser.GameObjects.Image
+  private skinFaces = {} as Record<FormKind, Phaser.GameObjects.Image>
   private skinBand: Phaser.GameObjects.Image
+  /** 能变的几种，怒气满时并排亮在变身图标上头；没学会的是剪影，写着还差几只 */
+  private formFaces = {} as Record<FormKind, Phaser.GameObjects.Image>
+  private formKeys = {} as Record<FormKind, Phaser.GameObjects.Text>
   private formFlash = 0
   private freshChip: { id: BoonId; life: number } | null = null
   /** 还没看过的新装备数量 */
@@ -106,11 +118,14 @@ export class Hud {
     this.over = scene.add.graphics()
     root.add(this.g)
     this.portrait = makePart(scene, 'head').setPosition(42, 64).setScale(PART_SCALE * 1.15)
-    this.skinFace = makePart(scene, 'bruteHead').setPosition(41, 54).setScale(PART_SCALE * 0.94).setVisible(false)
+    for (const kind of formKinds) {
+      const { part, x, y, scale } = faces[kind]
+      this.skinFaces[kind] = makePart(scene, part).setPosition(41 + x, 54 + y).setScale(PART_SCALE * scale).setVisible(false)
+    }
     const band = makePart(scene, 'stoneBand').setPosition(41, 54).setScale(PART_SCALE * 0.94)
     this.skinBand = band.setVisible(false)
     this.formIcon = makePart(scene, 'icon-shift').setPosition(FORM_X, SLOT_Y).setScale((PART_SCALE * SLOT) / 40)
-    root.add([this.portrait, this.skinFace, band, this.formIcon])
+    root.add([this.portrait, ...Object.values(this.skinFaces), band, this.formIcon])
     slots.forEach((id, i) => {
       this.icons[id] = makePart(scene, `icon-${id}`).setPosition(slotX(i), SLOT_Y).setScale((PART_SCALE * SLOT) / 40)
       this.flashes[id] = 0
@@ -123,6 +138,12 @@ export class Hud {
       root.add([key, this.cooldowns[id]])
     })
     this.formTime = text(FORM_X, SLOT_Y, 16, '#ffffff').setOrigin(0.5)
+    for (const kind of formKinds) {
+      const { part, x, y, scale } = faces[kind]
+      this.formFaces[kind] = makePart(scene, part).setPosition(faceX(kind) + x * 0.5, FACE_Y + y * 0.5).setScale(PART_SCALE * scale * 0.5)
+      this.formKeys[kind] = text(faceX(kind), FACE_Y - 21, 12, '#ffe9b8').setOrigin(0.5, 1)
+      root.add([this.formFaces[kind], this.formKeys[kind]])
+    }
     root.add([text(FORM_X - SLOT / 2 + 3, SLOT_Y + SLOT / 2 + 2, 12, '#ffe9b8').setOrigin(0, 1).setText('Q'), this.formTime])
     this.level = text(80, 14, 14, '#ffe9b8')
     this.hint = text(VIEW_W - 24, SLOT_Y - 48, 14, '#ffe14d').setOrigin(1, 0.5)
@@ -376,14 +397,24 @@ export class Hud {
   private drawForm(world: World) {
     const { form, hero } = world
     const o = this.over
-    for (const image of [this.skinFace, this.skinBand]) image.setVisible(!!form)
+    for (const kind of formKinds) this.skinFaces[kind].setVisible(form?.kind === kind)
+    this.skinBand.setVisible(!!form)
     this.portrait.setVisible(!form)
     this.formTime.setVisible(!!form)
     const ready = !form && (world.freeForm || hero.fury >= FORM_FURY)
     this.formIcon.setTint(form || ready ? 0xffffff : 0x8a86a8)
+    for (const kind of formKinds) {
+      const { learn } = formDefs[kind]
+      const known = knowsForm(world, kind) || world.stage.id === 'dojo'
+      this.formFaces[kind].setVisible(ready).setTint(known ? 0xffffff : 0x2b2636)
+      this.formKeys[kind].setVisible(ready).setText(known ? (kind === 'brute' ? 'Q' : 'S+Q') : `${world.feats.hunts[learn!.from]}/${learn!.count}`)
+      if (ready) this.g.fillStyle(0x17141f, 0.72).fillCircle(faceX(kind), FACE_Y, 17).lineStyle(2, known ? 0xb98a3f : 0x5a5468, 1).strokeCircle(faceX(kind), FACE_Y, 17)
+    }
     if (this.formFlash > 0) o.lineStyle(3, 0xff5a4a, this.formFlash / 14).strokeCircle(FORM_X, SLOT_Y, SLOT / 2)
     else if (ready && !world.freeForm) o.lineStyle(3, 0xc6f06a, 0.6 + Math.sin(this.time * 0.2) * 0.4).strokeCircle(FORM_X, SLOT_Y, SLOT / 2 + 2)
     if (!form) return
+    const { band } = faces[form.kind]
+    this.skinBand.setPosition(41 + band.x, 54 + band.y).setScale(PART_SCALE * band.scale)
     const def = formDefs[form.kind]
     const left = Math.max(0, form.left / def.frames)
     this.level.setText(`${def.name}　　皮囊 ${form.hp} / ${form.maxHp}　本体 ${Math.ceil(world.player.hp)}`)
@@ -397,7 +428,7 @@ export class Hud {
   private formSlot(world: World, id: SkillId, x: number) {
     const { form } = world
     const mine = id === 'launcher'
-    this.icons[id].setTexture(mine ? 'icon-rush' : `icon-${id}`).setTint(mine ? 0xffffff : 0x3a3548)
+    this.icons[id].setTexture(mine ? (form?.kind === 'swallow' ? 'icon-gale' : 'icon-rush') : `icon-${id}`).setTint(mine ? 0xffffff : 0x3a3548)
     const wait = mine && form ? form.art : 0
     this.cooldowns[id].setVisible(wait > 0).setText((wait / 60).toFixed(1))
     if (wait > 0) this.over.fillStyle(0x120e1c, 0.74).slice(x, SLOT_Y, SLOT / 2 - 3, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * wait) / formDefs[form!.kind].artCooldown, false).fillPath()

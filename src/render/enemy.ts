@@ -11,7 +11,7 @@ import { InkMonkey } from './copycat'
 import { clamp01, easeOut, lerp, type G } from './draw'
 
 /** 变身后玩家自己的出招姿势，妖怪不会用到 */
-export type GuiseAct = 'punch' | 'chop'
+export type GuiseAct = 'punch' | 'chop' | 'peck1' | 'snip' | 'gale' | 'float'
 
 /** 驱动动画的状态。wind、strike、rec 分别是前摇、判定、后摇的进度，不在该阶段时为 0 */
 interface Mood {
@@ -36,6 +36,8 @@ interface Mood {
   leak: number
   /** 断线鸢顺着飞的方向低头昂头多少，正的朝下 */
   dip: number
+  /** 变成沙燕后刚拍了一下翅膀，1 是刚拍，0 是拍完了 */
+  beat: number
 }
 
 interface Shift {
@@ -193,10 +195,10 @@ const bones: Record<EnemyKind, Bone[]> = {
     { key: 'brushArm', x: 37, y: -76, move: (m) => ({ rot: brushArm(m, 1), dx: brushDip(m) * -4, dy: brushDip(m) * 12 }) },
   ],
   swallow: [
-    { key: 'swallowTail', x: -20, y: -20, move: (m) => ({ rot: sin(m.t * 0.13) * 0.12 - m.hurt * 0.5 + (m.act === 'skim' && m.strike > 0 ? sin(m.t * 0.8) * 0.05 : 0), sy: m.act === 'skim' ? 1 - swing(m, 0.45, 0.5) : 1 }) },
+    { key: 'swallowTail', x: -20, y: -20, move: (m) => ({ rot: sin(m.t * 0.13) * 0.12 - m.hurt * 0.5 + (m.act === 'skim' && m.strike > 0 ? sin(m.t * 0.8) * 0.05 : 0), sy: m.act === 'skim' ? 1 - swing(m, 0.45, 0.5) : m.act === 'snip' ? 1 + swing(m, 0.7, -0.6) : m.act === 'gale' ? 1 - swing(m, -0.3, 0.55) : 1 }) },
     { key: 'swallowWing', x: 5, y: -25, dark: true, move: (m) => ({ rot: swallowWing(m) + 0.42, sx: 0.9, sy: 0.9 }) },
     { key: 'swallowBody', x: 0, y: -19, move: (m) => ({ sy: 1 + sin(m.t * 0.16) * 0.03 }) },
-    { key: 'swallowHead', x: 18, y: -24, move: (m) => ({ rot: sin(m.t * 0.09) * 0.06 - m.hurt * 0.4 + (m.act === 'skim' ? swing(m, 0.2, -0.12) : 0), dy: sin(m.t * 0.16 + 0.6) * 1.2 }) },
+    { key: 'swallowHead', x: 18, y: -24, move: swallowHead },
     { key: 'swallowWing', x: 0, y: -22, move: (m) => ({ rot: swallowWing(m) }) },
   ],
   weasel: [
@@ -355,10 +357,27 @@ const flyerLeg = (m: Mood, offset: number): Shift => (m.dizzy ? { rot: -1.3, dy:
 /** 两手攥着线拐；哭的时候抬手抹眼睛 */
 const flyerArm = (m: Mood) => (m.dizzy ? -1.1 + sin(m.t * 0.5) * 0.16 : -0.3 + flyerPull(m) + m.hurt * 0.9 + sin(m.t * 0.06) * 0.04)
 
+/** 啄的时候往前一探 */
+function swallowHead(m: Mood): Shift {
+  return {
+    rot: sin(m.t * 0.09) * 0.06 - m.hurt * 0.4 + (m.act === 'skim' ? swing(m, 0.2, -0.12) : m.act === 'peck1' ? swing(m, -0.3, 0.34) : 0),
+    dx: m.act === 'peck1' ? swing(m, -6, 13) : 0,
+    dy: sin(m.t * 0.16 + 0.6) * 1.2 + (m.act === 'peck1' ? swing(m, -3, 5) : 0),
+  }
+}
+
+/** 猴哥变的沙燕：和苔石魈一样系一道朱红束额，缩小了戴 */
+const swallowBand: Bone = { key: 'stoneBand', x: 20, y: -22, move: (m) => { const { rot, dx = 0, dy = 0 } = swallowHead(m); return { rot, dx, dy, sx: 0.72, sy: 0.72 } } }
+
 /** 沙燕的翅膀：平时一扇一扇，掠下来时收拢贴着身子，重新飞高时使劲扑 */
 function swallowWing(m: Mood) {
   const flap = -0.15 + sin(m.t * 0.24) * 0.55
   if (m.hurt > 0.5) return 0.5 + sin(m.t * 0.7) * 0.6
+  // 下面几样只有猴哥变的才用得到：振翅先高高扬起再压到底，滑翔时摊平了微微颤
+  if (m.beat > 0) return lerp(-0.7, 0.62, m.beat)
+  if (m.act === 'float') return -0.34 + sin(m.t * 0.5) * 0.05
+  if (m.act === 'gale') return swing(m, 0.6, -0.8)
+  if (m.act === 'snip') return swing(m, 0.2, -0.5)
   if (m.act !== 'skim') return flap
   if (m.wind > 0) return lerp(flap, -0.86, easeOut(m.wind))
   return m.strike > 0 ? -0.86 + sin(m.t * 0.9) * 0.05 : -0.2 + sin(m.t * 0.6) * 0.75
@@ -500,7 +519,12 @@ function stance(kind: EnemyKind, m: Mood): Required<Shift> {
     else out.rot = m.dip + sin(m.t * 0.05) * 0.04
   } else if (kind === 'swallow') {
     // 身子顺着弯弧转：先扎下去，过了最低处再昂起头
-    out.rot = m.act !== 'skim' ? m.walk * 0.1 : m.wind > 0 ? -0.3 * sin(m.wind * Math.PI) + 0.7 * m.wind ** 3 : m.strike > 0 ? 0.95 * (1 - m.strike * 2) : -0.4 * settle(m.rec)
+    // 剪：翻个身，把剪刀尾甩到前头去；剪风：收紧身子拉得细长
+    if (m.act === 'snip') out.rot = -Math.PI * 2 * easeOut(m.wind > 0 ? m.wind * 0.2 : m.strike > 0 ? 0.2 + m.strike * 0.5 : 0.7 + m.rec * 0.3)
+    else if (m.act === 'gale') Object.assign(out, { rot: swing(m, -0.3, 0.06), dx: swing(m, -10, 8), sx: 1 + swing(m, -0.12, 0.34), sy: 1 - swing(m, -0.1, 0.24) })
+    else if (m.act === 'peck1') Object.assign(out, { rot: swing(m, -0.16, 0.2), dx: swing(m, -8, 12) })
+    else if (m.act === 'float') out.rot = m.beat > 0 ? -0.34 * m.beat : 0.05
+    else out.rot = m.act !== 'skim' ? m.walk * 0.1 : m.wind > 0 ? -0.3 * sin(m.wind * Math.PI) + 0.7 * m.wind ** 3 : m.strike > 0 ? 0.95 * (1 - m.strike * 2) : -0.4 * settle(m.rec)
   } else if (kind === 'tadpole' && m.act === 'lurk') {
     // 先往下一沉，再整个摊成一汪；蹿出来时拉得细长，落地拍扁了趴着
     if (m.wind > 0) Object.assign(out, { sx: 1 + 0.75 * m.wind ** 2.4, sy: 1 - 0.82 * m.wind ** 2.4 })
@@ -541,6 +565,9 @@ const POP_FRAMES = 14
 /** 这些招不伤人，前摇里不泛红，也不冒惊叹号 */
 const harmless: ReadonlySet<AttackId> = new Set(['repaint', 'dip', 'dragon', 'soar'])
 
+/** 沙燕拍一下翅膀用多少帧 */
+const FLAP_FRAMES = 15
+
 /** 玩家变成的妖怪：出招进度由招式帧直接给，不看妖怪自己的招式表 */
 export interface Guise {
   act: AttackId | GuiseAct | null
@@ -552,7 +579,7 @@ export interface Guise {
 }
 
 /** 站着不动，什么也没做 */
-const still: Mood = { t: 0, hurt: 0, air: false, walk: 0, act: null, wind: 0, strike: 0, rec: 0, dizzy: false, open: 0, loaded: false, ink: 1, parched: false, leak: 0, dip: 0 }
+const still: Mood = { t: 0, hurt: 0, air: false, walk: 0, act: null, wind: 0, strike: 0, rec: 0, dizzy: false, open: 0, loaded: false, ink: 1, parched: false, leak: 0, dip: 0, beat: 0 }
 
 /** 站定时各个零件的位置，图谱拿去拼立绘。老蜃半张着口。临摹生借的是石猴的骨架，不在这里 */
 export const standing = (kind: EnemyKind): Bit[] =>
@@ -583,6 +610,7 @@ export class EnemyRig {
   private pop = POP_FRAMES
   private time = Math.random() * 200
   private mood: Mood = still
+  private beat = 0
   /** 上一帧在哪，用来看断线鸢正往哪边飞 */
   private was = { x: 0, y: 0 }
   /** 血条的延迟扣血部分 */
@@ -595,7 +623,7 @@ export class EnemyRig {
     this.height = body.h
     this.width = body.w
     this.lagHp = hp
-    this.bones = mine ? [...bones[kind].slice(0, -1), bruteBand, bones[kind].at(-1)!] : bones[kind]
+    this.bones = mine ? [...bones[kind].slice(0, -1), kind === 'swallow' ? swallowBand : bruteBand, bones[kind].at(-1)!] : bones[kind]
     this.images = this.bones.map((b) => (jade ? makePart(scene, b.key).setTexture(jadeKey(b.key)) : makePart(scene, b.key)))
     this.ape = kind === 'copycat' ? new InkMonkey(scene) : null
     this.inner = scene.add.container(0, this.height / 2, this.ape ? [this.ape.root] : this.images)
@@ -636,6 +664,7 @@ export class EnemyRig {
     // 玩家变的妖怪要定格在拳头打实的那一刻，所以停顿时也得更新姿势
     if (e.hitstop > 0 && !this.guise) return
     this.squash *= 0.8
+    this.beat = Math.max(0, this.beat - 1 / FLAP_FRAMES)
     if (e.bound > 0) return
     this.time += slowed ? 0.33 : e.hitstop > 0 ? 0 : (this.guise?.pace ?? 1)
     this.hurt = e.state === 'idle' ? this.hurt * 0.85 : Math.max(0.55, this.hurt * 0.95)
@@ -652,6 +681,7 @@ export class EnemyRig {
       ink: lerp(this.mood.ink, e.ink / INK_FULL, 0.12), parched: e.dizzy > 0 && e.thirst >= PARCH_WAIT,
       leak: e.loose ? Math.max(0.02, e.loose.left / LOOSE_FRAMES) : 0,
       dip: e.kite ? this.heading(e) : 0,
+      beat: this.beat,
       ...(guise && { wind: guise.wind, strike: guise.strike, rec: guise.rec }),
     }
     this.ape?.tick(e, this.time, this.mood.dizzy, moves)
@@ -664,6 +694,16 @@ export class EnemyRig {
     else if (!e.grounded) this.rot += (away * (1.3 + Math.min(0.5, e.juggle * 0.08)) - this.rot) * 0.09
     else if (e.state === 'down') this.rot += (away * (e.stun > 12 ? 1.45 : 0) - this.rot) * (e.stun > 12 ? 0.4 : 0.22)
     else this.rot += (away * 0.24 - this.rot) * 0.5
+  }
+
+  /** 变成沙燕时拍了一下翅膀 */
+  flap() {
+    this.beat = 1
+  }
+
+  /** 身子此刻歪了多少，围巾和尾巴要跟着转 */
+  get lean() {
+    return stance(this.kind, this.mood).rot
   }
 
   /** 飞得快的时候头朝着飞的方向，慢下来就放平 */
