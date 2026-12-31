@@ -149,6 +149,9 @@ function weatherAt(x: number): Weather {
   }
 }
 
+/** 这一处平常多大风，0 到 1。草和布幡看它，山风的声音也看它 */
+export const calmAt = (x: number) => weatherAt(x).calm
+
 function drawSky(g: G, [top, high, low, foot]: Weather['sky']) {
   g.clear()
   g.fillGradientStyle(top, top, high, high, 1).fillRect(-20, -20, VIEW_W + 40, 160)
