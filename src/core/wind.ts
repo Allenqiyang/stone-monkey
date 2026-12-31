@@ -4,7 +4,7 @@ import { steersItself } from './foes'
 import { approach, clamp, overlaps, type Facing, type Rect } from './geometry'
 import type { InputFrame } from './input'
 import type { MoveId } from './moves'
-import { hurtbox, isDead, isFlat, untouchable } from './state'
+import { GROUND_Y, hurtbox, isDead, isFlat, untouchable, type Shot } from './state'
 import type { World } from './world'
 
 /** 风只有一条规矩：站在地上的谁也吹不动，离了地的什么都吹得动。风本身不伤人 */
@@ -79,6 +79,17 @@ export function pushHero(w: World, push: number) {
   const p = w.player
   if (p.dodge > 0 || p.hitstop > 0 || (p.move && rooted.has(p.move))) return
   p.x = clamp(p.x + push / (w.form ? enemyDefs.brute.weight : 1), w.minX, w.maxX)
+}
+
+/** 慢慢飘下来的东西会落在哪：正在刮的、已经预告了的风都算进去。画影子用 */
+export function driftTo(w: World, s: Shot): number {
+  const n = w.wind
+  let { x, vx } = s
+  for (let i = 1, left = (GROUND_Y - 4 - s.y) / s.vy; i <= left; i++) {
+    x += vx
+    if (n && n.age + i > GUST_WARN && n.age + i <= GUST_WARN + n.blow) vx += DRIFT.shot * n.dir
+  }
+  return x
 }
 
 /** 被打飞在半空。定住的不算，正被赶月砸下来的也不算 */

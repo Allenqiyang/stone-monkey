@@ -1047,6 +1047,38 @@ export class Effects {
     this.shake(5)
   }
 
+  /** 龙头擦过低谷，扬起一蓬土 */
+  scrape(x: number, dir: number) {
+    this.dust(x, 0, 9, 5)
+    this.shatter(x, -8, dir, 7, enemyLooks.kite.debris, 7)
+    this.shake(3)
+  }
+
+  /** 线轴咚地一声卡进地里 */
+  spoolStuck(x: number, dir: number) {
+    this.dust(x, 0, 10, 5)
+    this.shatter(x, -10, -dir, 9, [0xc98d55, 0x6f4426, 0xfff6e2], 7)
+    this.add({ tex: 'circle_05', x, y: -16, from: 30, to: 170, life: 14, tint: 0xffe14d })
+    this.shake(4)
+  }
+
+  /** 拽住了线轴 */
+  caught(x: number, y: number) {
+    this.add({ tex: 'star_06', x, y, from: 60, to: 260, life: 12, rot: 0.6, tint: 0xffffff })
+    for (let i = 0; i < 2; i++) this.add({ tex: 'circle_05', x, y, from: 40, to: 240 + i * 120, life: 18, delay: i * 5, tint: 0xffe14d })
+    this.shatter(x, y, 0, 12, [0xfff6e2, 0xffe14d, 0xc98d55], 9)
+    this.shout(x, y - 74, '拽住了', '#ffe14d')
+    this.punch = Math.max(this.punch, 0.06)
+    this.shake(8)
+  }
+
+  /** 断线鸢一头栽到地上 */
+  felled(x: number) {
+    this.shock(x, true)
+    this.shatter(x, -40, 0, 20, enemyLooks.kite.debris, 10)
+    this.shake(12)
+  }
+
   /** 坐在地上哭，眼泪往两边飞 */
   weep(x: number, y: number) {
     for (const side of [-1, 1]) this.shatter(x + side * 9, y, side, 1, [0x9fd8ff, 0xdff3ff], 3)

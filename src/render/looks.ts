@@ -43,6 +43,10 @@ export const enemyLooks: Record<EnemyKind, EnemyLook> = {
   weasel: { debris: [0xdc9a40, 0xb06a48, 0xfff1d4] },
   flyer: { debris: [0xd8405a, 0xf6cfa3, 0xfff6e2], crest: 22 },
   bamboo: { debris: [0xd9a45c, 0xffe6b0, 0xfffaf0, 0xc9604f], crest: 24 },
+  kite: {
+    debris: [0xfffaf0, 0xe0402e, 0x4fb4d6, 0xf7bd3e], ring: 0xff9a6a, crest: 6,
+    lines: { summon: '断线鸢抖了抖身子，抖下几只沙燕', rage: '龙头涨得通红，断线鸢非要上天不可', down: '线攥在手里，它总算肯落地了' },
+  },
 }
 
 /** 每种飞行物的贴图与拖尾颜色 */
@@ -51,6 +55,7 @@ export const shotLooks: Partial<Record<AttackId, { key: string; trail: number }>
   drip: { key: 'oilDrop', trail: 0xff8a3c },
   pearls: { key: 'pearlShot', trail: 0xb9a5ff },
   splash: { key: 'inkShot', trail: 0x8d86c8 },
+  rattle: { key: 'discShot', trail: 0xffc48a },
 }
 
 /** 各档品质的光色和字色 */

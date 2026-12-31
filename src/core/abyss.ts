@@ -31,7 +31,7 @@ export interface Floor {
 }
 
 /** 每五层一位守洞的 Boss，按这个顺序轮换。以后加 Boss 只在这里加一项 */
-export const keepers: EnemyKind[] = ['bell', 'clam', 'brush']
+export const keepers: EnemyKind[] = ['bell', 'clam', 'brush', 'kite']
 export const BOSS_EVERY = 5
 export const isBossFloor = (depth: number) => depth % BOSS_EVERY === 0
 

@@ -1,6 +1,7 @@
 import { applyHit, tickSpec } from './combat'
 import { setPower } from './gear'
 import { clamp, overlaps, placeBox, type Rect } from './geometry'
+import { pullSpool } from './kite'
 import { CLOUD_SPEED, isActive, totalFrames, type MoveId } from './moves'
 import { PUDDLE_HALF } from './puddles'
 import type { SkillId } from './skills'
@@ -57,6 +58,7 @@ export function stepShade(w: World, n: Entity) {
   if (!isActive(def, n.age)) return
   if (move === 'cloud') n.x = clamp(n.x + n.facing * CLOUD_SPEED, w.minX, w.maxX)
   const box = placeBox(def.hitbox, n.x, n.y, n.facing)
+  pullSpool(w, box)
   for (const e of [...w.enemies]) {
     if (untouchable(e) || e.dying || !overlaps(box, hurtbox(e))) continue
     const seen = log.get(e.id) ?? { count: 0, frame: -Infinity }
@@ -86,6 +88,7 @@ export function stepSetWyrm(w: World, n: Entity) {
   n.x += n.facing * WYRM_PACE
   // 场地外面的不管
   const box: Rect = { x: Math.min(from, n.x) - 30, y: -210, w: WYRM_PACE + 60, h: 216 }
+  pullSpool(w, box)
   for (const e of [...w.enemies]) {
     if (untouchable(e) || e.dying || n.hit.has(e.id) || !overlaps(box, hurtbox(e))) continue
     n.hit.add(e.id)

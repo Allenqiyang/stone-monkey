@@ -127,7 +127,7 @@ describe('楼层', () => {
       expect(depthPower(d + 1).damage).toBeGreaterThan(depthPower(d).damage)
       expect(floorSand(d + 1, 'calm')).toBeGreaterThanOrEqual(floorSand(d, 'calm'))
     }
-    expect([5, 10, 15, 20, 30].map((d) => forecast(floorAt(5, d)))).toEqual(['哑钟', '老蜃', '秃笔翁', '哑钟', '秃笔翁'].map((n) => expect.stringContaining(n)))
+    expect([5, 10, 15, 20, 25, 40].map((d) => forecast(floorAt(5, d)))).toEqual(['哑钟', '老蜃', '秃笔翁', '断线鸢', '哑钟', '断线鸢'].map((n) => expect.stringContaining(n)))
     expect(forecast(floorAt(5, 1))).toBe('寻常')
     const elite = Array.from({ length: 4 }, (_, i) => floorAt(5, i + 1)).find((f) => f.omen === 'elite')!
     expect(forecast(elite)).toContain(affixDefs[elite.affix!].glyph)

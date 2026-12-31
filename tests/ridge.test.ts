@@ -1,19 +1,21 @@
 import { describe, expect, it } from 'vitest'
 import { floorAt } from '../src/core/abyss'
-import { attackPhase, interrupt } from '../src/core/ai'
+import { attackPhase, begin, interrupt } from '../src/core/ai'
 import { attacks, BELLOW_REACH, FOLD_NEAR, HAWK_HEIGHT, SKIM_GAP, SKIM_LOCK, SKIM_SPAN, STOOP_HALF, STOOP_LOCK, type AttackId } from '../src/core/attacks'
 import { BRACE_FRAMES, STAKE_GAP, STAKE_HALF, STAKES } from '../src/core/bamboo'
 import { applyHit } from '../src/core/combat'
 import { enemyDefs, type Enemy, type EnemyKind, type Spawn } from '../src/core/enemies'
+import { credit } from '../src/core/feats'
 import { CRY_FRAMES, handOf, STRING_SAFE, stringOf, TWINE_FRAMES } from '../src/core/flyer'
-import { crossing, type Facing } from '../src/core/geometry'
+import { crossing, overlaps, placeBox, type Facing } from '../src/core/geometry'
 import type { Button } from '../src/core/input'
+import { ARCH_GAP, DISC_FALL, DISC_GAP, DISCS, DISCS_ON_BODY, GLIDE_BACK, GLIDE_HIGH, GLIDE_LOCK, glideAt, jointAt, LASH_FAR, PULL_DAZE, STUCK_FRAMES, WEAVE_LOCK } from '../src/core/kite'
 import { cloudTerrace, dojo, lanternMural, sunkenFerry, type StageDef } from '../src/core/stage'
 import { skimAt } from '../src/core/swallow'
 import { BELLOW_GUST, LOOSE_DAZE, LOOSE_FRAMES } from '../src/core/weasel'
-import { blowing, DRIFT, GUST_BLOW, GUST_WARN, LEND_DAMAGE, raiseGust, VENT_HALF, VENT_HEIGHT, VENT_RISE, VENT_SINK, ventAt } from '../src/core/wind'
-import { World, type GameEvent, type Shot } from '../src/core/world'
-import { frame } from './bots'
+import { blowing, DRIFT, driftTo, GUST_BLOW, GUST_WARN, LEND_DAMAGE, raiseGust, VENT_HALF, VENT_HEIGHT, VENT_RISE, VENT_SINK, ventAt } from '../src/core/wind'
+import { hurtbox, World, type GameEvent, type Shot } from '../src/core/world'
+import { careful, frame, masher, skilled, train, veteran, type Bot } from './bots'
 
 function run(w: World, n: number, input = frame()) {
   const events: GameEvent[] = []
@@ -974,6 +976,531 @@ describe('篾骨将', () => {
     }
     expect(lent('dummy')).toBe(LEND_DAMAGE)
     expect(lent('bamboo')).toBe(LEND_DAMAGE * enemyDefs.bamboo.weight)
+  })
+})
+
+describe('断线鸢', () => {
+  const HOVER = enemyDefs.kite.hover!
+  /** 断线鸢悬在石猴右边 gap 远。场地默认 1120 宽，和守洞那层差不多，石猴在正中 */
+  const kite = (gap = 200, over: Partial<StageDef> = {}, x = 560) => {
+    const w = yard([{ kind: 'kite', x: x + gap }], { width: 1120, ...over })
+    w.player.x = x
+    const [e] = w.enemies
+    e.facing = gap >= 0 ? -1 : 1
+    return { w, e }
+  }
+  const use = (w: World, e: Enemy, id: AttackId) => {
+    begin(w, e, id)
+    e.cooldown = 0
+  }
+  const hurt = (events: GameEvent[]) => count(events, 'playerHit')
+  /** 从出招打到收招，每一帧按 play 给的输入走 */
+  const through = (w: World, e: Enemy, id: AttackId, play: (t: number) => ReturnType<typeof frame> = () => frame()) => {
+    use(w, e, id)
+    const events: GameEvent[] = []
+    for (let t = 1; t < 400 && e.act === id; t++) {
+      w.step(play(t))
+      events.push(...w.events)
+    }
+    return events
+  }
+  /** 第 at 帧起跳，一直按住 */
+  const hop = (at: number) => (t: number) => frame(t === at ? ['jump'] : [], t >= at && t < at + 40 ? ['jump'] : [])
+
+  it('悬着的时候，普攻一到四站在地上够不着，如意砸、挑山、撼岳够得着；跳起来都打得到', () => {
+    const reaches = (move: 'light1' | 'light2' | 'light3' | 'light4' | 'light5' | 'launcher' | 'cleave' | 'air1', y = 0) => {
+      const { w, e } = kite(60)
+      // 上下浮动 9，两头都算
+      return [HOVER - 9, HOVER + 9].map((h) => {
+        e.y = -h
+        return overlaps(placeBox(w.moves[move].hitbox, w.player.x, y, 1), hurtbox(e))
+      })
+    }
+    for (const move of ['light1', 'light2', 'light3', 'light4'] as const) expect(reaches(move), move).toEqual([false, false])
+    for (const move of ['light5', 'launcher', 'cleave'] as const) expect(reaches(move), move).toEqual([true, true])
+    expect(reaches('air1', -100)).toEqual([true, true])
+  })
+
+  it('四招都不沾地面的规矩：悬空出招，不会被重力拉下来，收招后飘回原来的高度', () => {
+    for (const id of ['glide', 'rattle', 'weave', 'lash'] as const) {
+      const { w, e } = kite()
+      w.immortal = true
+      through(w, e, id)
+      e.cooldown = 9999
+      e.kite!.vexed = false
+      run(w, 90)
+      expect(Math.abs(e.y + HOVER), id).toBeLessThan(12)
+      expect(e.grounded, id).toBe(false)
+    }
+  })
+
+  describe('俯冲', () => {
+    it('退开拉高再冲过来，最低点在玩家脚下，站着不动会挨打', () => {
+      const { w, e } = kite()
+      use(w, e, 'glide')
+      run(w, attacks.glide.windup)
+      expect(Math.abs(e.x - w.player.x)).toBeGreaterThan(GLIDE_BACK - 10)
+      expect(e.y).toBeCloseTo(-GLIDE_HIGH, 0)
+      expect(e.span!.active).toBeCloseTo(attacks.glide.active, -1)
+      const lowest = Array.from({ length: 101 }, (_, i) => glideAt(e, i / 100)).sort((a, b) => b.y - a.y)[0]
+      expect(Math.abs(lowest.x - w.player.x)).toBeLessThan(90)
+      expect(lowest.y).toBeCloseTo(-20, 0)
+      expect(hurt(run(w, 60))).toBe(1)
+    })
+
+    it('看准了普通跳一下就躲过，前后有一段余地；顺风逆风也跳得过', () => {
+      const safe = (dir: Facing | 0, at: number) => {
+        const { w, e } = kite()
+        const play = hop(at)
+        use(w, e, 'glide')
+        const events: GameEvent[] = []
+        for (let t = 1; t < 130; t++) {
+          // 只在出手的一瞬看风向；风里跳起来也会漂，一起算进去
+          if (dir && t === 30) blow(w, dir)
+          w.step(play(t))
+          events.push(...w.events)
+        }
+        return hurt(events) === 0
+      }
+      for (const dir of [0, 1, -1] as const) {
+        const good = Array.from({ length: 60 }, (_, i) => i + 20).filter((at) => safe(dir, at))
+        expect(good.length, `风向 ${dir}`).toBeGreaterThanOrEqual(6)
+      }
+    })
+
+    it('锁死之后，一路跑开或者迎着闪过去，也躲得过', () => {
+      for (const dir of ['left', 'right'] as const) {
+        const { w, e } = kite()
+        w.player.running = true
+        const from = attacks.glide.windup - GLIDE_LOCK
+        expect(hurt(through(w, e, 'glide', (t) => (t < from ? frame() : frame([], [dir])))), dir).toBeLessThanOrEqual(1)
+      }
+      const away = kite()
+      expect(hurt(through(away.w, away.e, 'glide', (t) => (t < 28 ? frame() : frame(t === 28 || t === 32 ? ['left'] : [], ['left']))))).toBe(0)
+      const { w, e } = kite()
+      use(w, e, 'glide')
+      const events = until(w, () => e.actFrame > e.windup && Math.abs(e.x - w.player.x) < 110, 90)
+      events.push(...run(w, 1, frame(['dodge'], ['right'])), ...run(w, 50))
+      expect(hurt(events)).toBe(0)
+    })
+
+    it('顺风快，逆风慢', () => {
+      const long = (dir: Facing | 0) => {
+        const { w, e } = kite()
+        w.immortal = true
+        use(w, e, 'glide')
+        run(w, attacks.glide.windup - 1)
+        if (dir) blow(w, dir)
+        run(w, 1)
+        return e.span!.active
+      }
+      expect(long(-1)).toBeLessThan(long(0) * 0.85)
+      expect(long(1)).toBeGreaterThan(long(0) * 1.2)
+    })
+
+    it('玩家贴着场边时，从宽敞的那一边冲过来', () => {
+      for (const [x, gap] of [[50, -10], [50, 60], [1070, 10], [1070, -60]]) {
+        const { w, e } = kite(gap, {}, x)
+        w.immortal = true
+        use(w, e, 'glide')
+        run(w, attacks.glide.windup)
+        expect(Math.abs(e.x - x), `${x}`).toBeGreaterThan(GLIDE_BACK - 20)
+      }
+    })
+  })
+
+  describe('抖节', () => {
+    it('五片从头顶飘下来，间隔一样宽，当中一片在玩家头上；站着不动挨打，往旁边半步的空当里没事', () => {
+      const { w, e } = kite()
+      const events = through(w, e, 'rattle')
+      const xs = events.flatMap((n) => (n.type === 'shed' ? [n.x] : [])).sort((a, b) => a - b)
+      expect(xs).toHaveLength(DISCS)
+      xs.forEach((x, i) => expect(x).toBeCloseTo(560 + (i - 2) * DISC_GAP))
+      expect(hurt(events.concat(run(w, DISC_FALL)))).toBe(1)
+
+      for (const side of [1, -1]) {
+        for (const off of [40, DISC_GAP / 2, DISC_GAP - 40]) {
+          const s = kite()
+          use(s.w, s.e, 'rattle')
+          const seen = run(s.w, s.e.windup)
+          s.w.player.x += side * off
+          expect(hurt(seen.concat(run(s.w, 150))), `${side * off}`).toBe(0)
+        }
+      }
+    })
+
+    it('能打回去，飞向龙头，打得它掉血', () => {
+      const { w, e } = kite()
+      use(w, e, 'rattle')
+      run(w, e.windup)
+      // 退开半步，当中那片正落在棍子跟前
+      w.player.x -= 50
+      until(w, () => w.shots.some((s) => Math.abs(s.x - w.player.x - 50) < 5 && s.y > -90), 160)
+      const hp = e.hp
+      const events = run(w, 1, frame(['attack'])).concat(run(w, 40))
+      expect(count(events, 'reflect')).toBe(1)
+      expect(hurt(events)).toBe(0)
+      expect(e.hp).toBeLessThan(hp)
+    })
+
+    it('刮着风时五片一起往下风偏，影子一直画在真正的落点上', () => {
+      const { w, e } = kite()
+      w.immortal = true
+      use(w, e, 'rattle')
+      run(w, e.windup)
+      // 人走开，别把落下来的接住了
+      w.player.x = 80
+      raiseGust(w, 1)
+      const guess = new Map<number, number>()
+      const real = new Map<number, number>()
+      const at = new Map<number, number>()
+      for (let t = 0; t < 120; t++) {
+        for (const s of w.shots) at.set(s.id, s.x)
+        const before = w.shots.map((s) => s.id)
+        w.step(frame())
+        for (const s of w.shots) if (!guess.has(s.id)) guess.set(s.id, driftTo(w, s))
+        for (const id of before) if (!w.shots.some((s) => s.id === id)) real.set(id, at.get(id)!)
+      }
+      expect(guess.size).toBeGreaterThanOrEqual(4)
+      const drifts = [...guess].map(([id, x]) => {
+        // 最后一帧飘到地上就散了，差那一帧
+        expect(Math.abs(x - (real.get(id) ?? x))).toBeLessThan(6)
+        return x
+      })
+      expect(Math.max(...drifts)).toBeGreaterThan(560 + DISC_GAP * 2)
+    })
+  })
+
+  describe('穿拱', () => {
+    it('站在拱洞里从头到尾没事，每个拱洞至少有 128 宽站得住；站在低谷上会挨打', () => {
+      const hit = (off: number, x = 560) => {
+        const { w, e } = kite(200, {}, x)
+        use(w, e, 'weave')
+        const events = run(w, attacks.weave.windup)
+        w.player.x = x + off
+        return hurt(events.concat(run(w, 160)))
+      }
+      for (const side of [1, -1]) {
+        for (let off = -64; off <= 64; off += 16) expect(hit(side * (ARCH_GAP / 2) + off), `${side} ${off}`).toBe(0)
+      }
+      for (const low of [-ARCH_GAP, 0, ARCH_GAP]) expect(hit(low), `${low}`).toBe(1)
+    })
+
+    it('锁死之后，从脚下走进拱洞来得及；贴着场边也一样', () => {
+      for (const [x, dir] of [[560, 'left'], [560, 'right'], [50, 'right'], [1070, 'left']] as const) {
+        const { w, e } = kite(200 * (x > 800 ? -1 : 1), {}, x)
+        const away = dir === 'left' ? -1 : 1
+        const goal = x + (away * ARCH_GAP) / 2
+        const events = through(w, e, 'weave', (t) => (t > attacks.weave.windup - WEAVE_LOCK && (goal - w.player.x) * away > 0 ? frame([], [dir]) : frame()))
+        expect(hurt(events), `${x} ${dir}`).toBe(0)
+      }
+    })
+
+    it('身子跟着龙头钻完三个低谷才算完，龙头和身子一直在场子里', () => {
+      for (const x of [560, 300, 60, 1060]) {
+        const { w, e } = kite(200, {}, x)
+        w.immortal = true
+        use(w, e, 'weave')
+        run(w, e.windup)
+        const last = e.span!.active
+        expect(last).toBeLessThanOrEqual(attacks.weave.active + 4)
+        let low = 0
+        for (let t = 1; t <= last; t++) {
+          w.step(frame())
+          if (w.player.hitstop || e.hitstop) t--
+          if (t > last) break
+          expect(e.x).toBeGreaterThanOrEqual(w.minX)
+          expect(e.x).toBeLessThanOrEqual(w.maxX)
+          const tail = jointAt(e, DISCS_ON_BODY - 1)
+          if (tail && tail.y > -60) low = t
+        }
+        // 收招之前，尾巴已经离开最后一个低谷
+        expect(low, `${x}`).toBeGreaterThan(0)
+        expect(last - low, `${x}`).toBeGreaterThanOrEqual(3)
+      }
+    })
+  })
+
+  describe('甩线', () => {
+    /** 跳过甩线，让线轴卡在地上 */
+    const stuck = (over: Partial<Enemy> = {}, x = 560) => {
+      const s = kite(200, {}, x)
+      Object.assign(s.e, over)
+      use(s.w, s.e, 'lash')
+      const events = until(s.w, () => s.w.spool?.phase === 'stuck', 90, frame())
+      return { ...s, events }
+    }
+    /** 站到线轴边上给它一下 */
+    const grab = (w: World) => {
+      Object.assign(w.player, { x: w.spool!.x + 60, y: 0, vy: 0, grounded: true, facing: -1, hurt: 0, move: null, hitstop: 0 })
+      return run(w, 1, frame(['attack'])).concat(until(w, () => w.spool?.phase !== 'stuck', 20))
+    }
+
+    it('贴地扫过来，站着挨打，跳起来躲得过；线轴落在玩家身后，最远 420', () => {
+      const stand = kite()
+      expect(hurt(through(stand.w, stand.e, 'lash'))).toBe(1)
+      const good = Array.from({ length: 50 }, (_, i) => i + 8).filter((at) => {
+        const { w, e } = kite()
+        return hurt(through(w, e, 'lash', hop(at))) === 0
+      })
+      expect(good.length).toBeGreaterThanOrEqual(20)
+      const { w, e } = kite()
+      use(w, e, 'lash')
+      run(w, 36)
+      const { from, to } = w.spool!
+      expect(from).toBeGreaterThan(560 + 100)
+      expect(to).toBe(560 - LASH_FAR)
+    })
+
+    it('卡住 150 帧，发怒后 110 帧，这段时间不出招也不挪窝；跑过去打来得及', () => {
+      for (const rage of [false, true]) {
+        const { w, e } = stuck({ rage })
+        w.immortal = true
+        const x = e.x
+        let n = 0
+        for (; w.spool?.phase === 'stuck'; n++) {
+          w.step(frame())
+          if (w.spool) expect([e.act, e.x]).toEqual(['lash', x])
+        }
+        expect(n).toBe(STUCK_FRAMES[+rage])
+      }
+      const { w, e } = kite()
+      const events = through(w, e, 'lash', (t) => {
+        if (t < 64) return hop(36)(t)
+        const gap = w.spool ? w.player.x - w.spool.x : 0
+        if (gap > 70) return frame(t % 8 === 0 && !w.player.running ? ['left'] : [], ['left'])
+        return frame(t % 4 === 0 ? ['attack'] : [], ['left'])
+      })
+      expect(hurt(events)).toBe(0)
+      expect(count(events, 'caught')).toBe(1)
+    })
+
+    it('打中线轴就拽住了：栽到线轴跟前，躺满 220 帧不会飘回去，受伤加重；醒来再飘上去', () => {
+      const { w, e } = stuck()
+      const spool = w.spool!.x
+      expect(count(grab(w), 'caught')).toBe(1)
+      expect(e).toMatchObject({ act: null, dizzy: PULL_DAZE })
+      const events = until(w, () => e.grounded, 40)
+      expect(count(events, 'felled')).toBe(1)
+      expect(Math.abs(e.x - spool)).toBeLessThan(150)
+      const from = e.x
+      w.player.x = 1000
+      let lying = 0
+      while (e.dizzy > 1) {
+        w.step(frame())
+        expect([e.y, e.x, e.grounded, e.act]).toEqual([0, from, true, null])
+        lying++
+      }
+      expect(lying).toBeGreaterThan(180)
+      const blow = (dizzy: number) => {
+        const s = kite(60)
+        Object.assign(s.e, { dizzy, y: 0, grounded: true })
+        const hp = s.e.hp
+        applyHit(s.w, s.e, s.w.moves.light1, 1, 'light1', hurtbox(s.e), true)
+        return hp - s.e.hp
+      }
+      expect(blow(100)).toBe(Math.round(blow(0) * 1.5))
+      e.cooldown = 9999
+      run(w, 80)
+      expect(Math.abs(e.y + HOVER)).toBeLessThan(12)
+      expect(w.spool).toBeNull()
+    })
+
+    it('身外身、擎天柱、打回去的飞行物碰到线轴也算；没卡住之前打不中', () => {
+      const clone = stuck()
+      clone.w.entities.push({ id: 700, kind: 'clone', x: clone.w.spool!.x - 60, y: 0, facing: 1, age: 1, life: 60, scale: 1, hit: new Set() })
+      expect(count(run(clone.w, 12), 'caught')).toBe(1)
+      const pillar = stuck()
+      pillar.w.entities.push({ id: 700, kind: 'pillar', x: pillar.w.spool!.x, y: 0, facing: 1, age: 1, life: 60, scale: 1, hit: new Set() })
+      expect(count(run(pillar.w, 20), 'caught')).toBe(1)
+      const fire = stuck()
+      fire.w.shots.push(shot({ x: fire.w.spool!.x + 80, y: -20, vx: -8, reflected: true }))
+      expect(count(run(fire.w, 12), 'caught')).toBe(1)
+
+      const { w, e } = kite()
+      use(w, e, 'lash')
+      run(w, 30)
+      const events = run(w, 1, frame(['attack'], ['attack', 'right'])).concat(run(w, 14))
+      expect(count(events, 'caught')).toBe(0)
+    })
+
+    it('没人去打，它把线抽回去，下一招立刻俯冲', () => {
+      const { w, e } = stuck()
+      w.immortal = true
+      const events = until(w, () => e.act !== 'lash', 200)
+      expect(count(events, 'spoolBack')).toBe(1)
+      expect(w.spool).toBeNull()
+      const next = until(w, () => e.act !== null, 60)
+      expect(next.length).toBeLessThan(60)
+      expect(e.act).toBe('glide')
+    })
+
+    it('贴着墙角站没便宜占：它飞到靠墙的那一头甩，线轴照样落得远远的', () => {
+      for (const x of [50, 130, 250, 870, 990, 1070]) {
+        for (const gap of [200, -200]) {
+          const { w, e } = kite(gap, {}, x)
+          w.immortal = true
+          e.x = Math.max(w.minX, Math.min(w.maxX, e.x))
+          use(w, e, 'lash')
+          until(w, () => w.spool?.phase === 'stuck', 90)
+          expect(Math.abs(w.spool!.x - x), `${x} ${gap}`).toBeGreaterThan(200)
+          expect(Math.abs(w.spool!.x - x), `${x} ${gap}`).toBeLessThanOrEqual(LASH_FAR)
+        }
+      }
+    })
+
+    it('它被打断了，线轴跟着没了，也不会憋着俯冲', () => {
+      const { w, e } = stuck()
+      e.poise = 1
+      applyHit(w, e, w.moves.light5, 1, 'light5', hurtbox(e), true)
+      expect(e.dizzy).toBeGreaterThan(0)
+      run(w, 2)
+      expect(w.spool).toBeNull()
+      expect(e.kite!.vexed).toBe(false)
+    })
+  })
+
+  it('韧性打空也会掉下来躺满 160 帧；醒来后有一阵韧性掉得慢', () => {
+    const { w, e } = kite(60)
+    e.poise = 1
+    applyHit(w, e, w.moves.light5, 1, 'light5', hurtbox(e), true)
+    expect(e.dizzy).toBe(160)
+    until(w, () => e.grounded, 40)
+    w.player.x = 200
+    while (e.dizzy > 1) {
+      w.step(frame())
+      expect(e.y).toBe(0)
+    }
+    run(w, 1)
+    expect(e.steady).toBeGreaterThan(200)
+  })
+
+  it('每三招必有一次甩线，发怒后每四招一次；其余的不和上一次重样', () => {
+    for (const rage of [false, true]) {
+      const { w, e } = kite()
+      w.immortal = true
+      Object.assign(e, { rage, cooldown: 0 })
+      const moves: AttackId[] = []
+      for (let t = 0; t < 60 * 90; t++) {
+        w.step(frame())
+        for (const n of w.events) if (n.type === 'windup' && n.enemy === e.id) moves.push(n.attack)
+      }
+      const every = rage ? 4 : 3
+      expect(moves.length).toBeGreaterThan(20)
+      for (let i = 0; i + every <= moves.length; i++) expect(moves.slice(i, i + every).filter((m) => m === 'lash'), moves.join(' ')).toHaveLength(1)
+      for (let i = 1; i < moves.length; i++) {
+        expect(moves[i], moves.join(' ')).not.toBe(moves[i - 1])
+        if (moves[i - 1] === 'lash') expect(moves[i]).toBe('glide')
+      }
+      expect(new Set(moves)).toEqual(new Set(['glide', 'rattle', 'weave', 'lash']))
+    }
+  })
+
+  it('甩线甩到一半被打断的不算数，醒来接着甩', () => {
+    const { w, e } = kite()
+    w.immortal = true
+    e.kite!.since = 2
+    use(w, e, 'lash')
+    run(w, 20)
+    e.poise = 1
+    applyHit(w, e, w.moves.light5, 1, 'light5', hurtbox(e), true)
+    w.player.x = 200
+    until(w, () => e.act !== null, 500)
+    expect(e.act).toBe('lash')
+  })
+
+  it('跌破七成五抖下两只沙燕，只有一次；晕着的时候不喊，等醒了再说', () => {
+    const { w, e } = kite(60)
+    w.immortal = true
+    const poke = () => applyHit(w, e, w.moves.light1, 1, 'light1', hurtbox(e), true)
+    Object.assign(e, { hp: Math.ceil(e.maxHp * 0.75) + 1, dizzy: 60 })
+    poke()
+    expect(e).toMatchObject({ act: null, gate: 0 })
+    expect(e.dizzy).toBe(60)
+    e.dizzy = 0
+    poke()
+    expect(e).toMatchObject({ act: 'summon', gate: 1 })
+    const events = until(w, () => e.act !== 'summon', 120)
+    expect(count(events, 'spawn')).toBe(2)
+    expect(w.enemies.filter((o) => o.kind === 'swallow')).toHaveLength(2)
+    e.hp = 5
+    poke()
+    expect(e.dying).toBe(true)
+    // 倒下时帮手散去，线轴也没了
+    expect(w.enemies.filter((o) => o.kind === 'swallow').every((o) => o.state === 'dead')).toBe(true)
+  })
+
+  it('关口没闯完，伤害再高也打不倒；晕着的时候被打倒，照样散得干净', () => {
+    const { w, e } = kite(60)
+    applyHit(w, e, { ...w.moves.light1, damage: 99999 }, 1, 'light1', hurtbox(e), true)
+    expect(e).toMatchObject({ hp: 1, dying: false })
+    const s = kite(60)
+    Object.assign(s.e, { gate: 1, hp: 5, dizzy: 200, y: 0, grounded: true })
+    applyHit(s.w, s.e, s.w.moves.light1, 1, 'light1', hurtbox(s.e), true)
+    expect(s.e.dying).toBe(true)
+    until(s.w, () => s.e.state === 'dead', 200)
+  })
+
+  /** 一块平地，没有台子也没有气流，从头打到尾 */
+  const duel = (bot: Bot, seed: number) => {
+    const w = veteran(17)
+    w.luck = seed * 7919
+    w.immortal = true
+    w.enterStage({ ...dojo, width: 1180, start: 260, spawns: [], steles: [], platforms: [], vents: undefined, power: { hp: 2, damage: 1.8 }, sections: [{ title: '', tip: '', left: 0, right: 1180, boss: true, waves: [[{ kind: 'kite', x: 800 }]] }] })
+    let [caught, back] = [0, 0]
+    for (let t = 0; t < 60 * 400 && w.run!.phase !== 'won'; t++) {
+      w.step(bot(w, t))
+      caught += count(w.events, 'caught')
+      back += count(w.events, 'spoolBack')
+    }
+    return { won: w.run!.phase === 'won', caught, back, hurt: w.run!.damageTaken }
+  }
+
+  it('没有台子和气流也打得完；会躲的多半拽得住线轴，挨的打远比乱按少', () => {
+    for (const seed of [1, 2, 3]) {
+      const smart = duel(skilled(careful), seed)
+      expect(smart.won).toBe(true)
+      expect(smart.caught).toBeGreaterThan(smart.back * 2)
+      expect(smart.hurt).toBeLessThan(duel(masher, seed).hurt * 0.4)
+    }
+  })
+
+  it('拽下来一次掉一颗玉露，灵力从这里来；练武场里不掉', () => {
+    for (const real of [true, false]) {
+      const w = veteran(17)
+      w.immortal = true
+      w.enterStage({ ...dojo, width: 1180, start: 260, spawns: real ? [] : [{ kind: 'kite', x: 460 }], steles: [], vents: undefined, sections: real ? [{ title: '', tip: '', left: 0, right: 1180, boss: true, waves: [[{ kind: 'kite', x: 800 }]] }] : [] })
+      until(w, () => !!w.boss && w.boss.safe === 0, 300, frame([], ['right']))
+      begin(w, w.boss!, 'lash')
+      until(w, () => w.spool?.phase === 'stuck', 90)
+      w.dews = []
+      Object.assign(w.player, { x: w.spool!.x + 60, y: 0, vy: 0, grounded: true, hurt: 0, move: null, hitstop: 0 })
+      until(w, () => w.spool?.phase === 'caught', 20, frame(['attack'], ['attack', 'left']))
+      expect(w.dews).toHaveLength(+real)
+    }
+  })
+
+  it('守在无底洞第二十层，会躲会放技能的多半打得过，不会磨太久', () => {
+    const times = Array.from({ length: 10 }, (_, i) => i + 1).flatMap((s) => {
+      const w = veteran(28, 2, 5)
+      Object.assign(w.feats, { grades: { cloud: '乙', ferry: '乙', mural: '乙' }, depth: 15 })
+      credit(w)
+      train(w)
+      w.luck = s * 7919
+      w.startDive(20, s * 37)
+      expect(w.dive!.floor.stage.sections[0].waves[0][0].kind).toBe('kite')
+      w.dive!.picks = 10
+      let t = 0
+      for (; t < 60 * 300 && !['clear', 'done'].includes(w.dive!.phase); t++) {
+        if (w.dive!.phase === 'pick') w.takeBoon(w.dive!.offer[0]) || w.takeBreath()
+        w.step(skilled(careful)(w, t))
+      }
+      return w.dive!.phase === 'clear' ? [t / 60] : []
+    })
+    // 二十四场里赢二十二场，留足余地
+    expect(times.length).toBeGreaterThanOrEqual(7)
+    // 赢下来的里头，一半在三分钟以内
+    expect(times.sort((a, b) => a - b)[Math.floor(times.length / 2)]).toBeLessThan(180)
   })
 })
 

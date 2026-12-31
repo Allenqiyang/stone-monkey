@@ -19,6 +19,7 @@ import { playCue } from './cues'
 import { clamp01, lerp, type G } from './draw'
 import { GoldenDragon, InkDragon } from './dragon'
 import { HawkKites } from './hawk'
+import { KiteTails } from './kite'
 import { Effects, preloadEffects, prepareEffects } from './effects'
 import { MOON } from './spectacle'
 import { EnemyRig, type Guise } from './enemy'
@@ -129,6 +130,7 @@ export class GameScene extends Phaser.Scene {
   readonly gale = new Gale()
   hawks!: HawkKites
   private stakes!: StakeRow
+  private tails!: KiteTails
   private homestead: Homestead | null = null
   private pit: Pit | null = null
   /** 灯灭时的暗幕，盖在角色上、特效下 */
@@ -203,6 +205,7 @@ export class GameScene extends Phaser.Scene {
     this.golden = new GoldenDragon(this, front)
     this.hawks = new HawkKites(this, this.orbLayer)
     this.stakes = new StakeRow(this, pillarLayer)
+    this.tails = new KiteTails(this, pillarLayer)
     this.rideCloud = makePart(this, 'cloud').setVisible(false)
     this.stage.add([
       props, this.ground, back, this.backdrop, wall, this.shadows, pillarLayer, this.enemyLayer, cloneLayer, ghostLayer, scarfG, this.monkey.puppet.root, this.skinLayer,
@@ -333,6 +336,7 @@ export class GameScene extends Phaser.Scene {
     this.pit?.destroy()
     this.shade.removeAll(true)
     this.hawks.clear()
+    this.tails.clear()
     this.pit = stage.id === 'abyss' ? new Pit(this, this.shade, this.orbLayer, this.signs, this.world, RENDER_SCALE * ZOOM) : null
     this.sfx.ambience(stage.id === 'ferry' ? 'rain' : stage.id === 'home' ? 'falls' : stage.id === 'abyss' ? 'cave' : null)
     if (this.homestead) this.hud.banner(stage.name, this.hooks.cleared('cloud') ? '歇歇脚，再出发' : '四处走走，按 E 打交道；山门在右手边')
@@ -416,6 +420,7 @@ export class GameScene extends Phaser.Scene {
     this.effects.tick()
     this.gale.tick(this.world)
     this.hawks.tick()
+    this.tails.tick(this.world, this.time0)
     this.homestead?.tick()
     this.pit?.tick()
     // 洞顶不时滴下一滴水
@@ -495,10 +500,14 @@ export class GameScene extends Phaser.Scene {
     const { boss } = this.world
     // 蜃景期间不能偏向真身，否则镜头就泄了底
     if (boss && boss.veil === 0) focus = p.x + Math.max(-420, Math.min(420, boss.x - p.x)) * (boss.safe > 20 ? 0.55 : 0.36)
+    // 线轴甩到身后去了，镜头跟着往那边让；穿拱要看得全三个低谷，就不偏了
+    const { spool } = this.world
+    if (spool && spool.phase !== 'caught') focus = p.x + Math.max(-420, Math.min(420, spool.x - p.x)) * 0.36
+    else if (boss?.act === 'weave') focus = p.x
     const left = locked && section ? section.left : 0
     const right = locked && section ? section.right : stage.width
-    // 秃笔翁腾到半空时镜头抬一点，免得只看见半截
-    const lift = boss && !boss.grounded && (boss.act === 'dragon' || boss.act === 'dot') ? -46 : 0
+    // 秃笔翁腾到半空时镜头抬一点，免得只看见半截。断线鸢只能抬一点点，不然地上的预警会被技能图标盖住
+    const lift = !boss || boss.grounded ? 0 : boss.act === 'dragon' || boss.act === 'dot' ? -46 : boss.kind === 'kite' ? -16 : 0
     return { x: Math.max(left, Math.min(right - SPAN, focus - SPAN / 2)), y: Math.min(lift, (p.y + 130) * 0.6) }
   }
 
@@ -701,6 +710,10 @@ export class GameScene extends Phaser.Scene {
     this.golden.draw(world, this.time0)
     this.hawks.draw(this.overlay, world, this.time0, alpha)
     this.stakes.draw(world)
+    this.tails.draw(this.shadows, this.overlay, world, this.time0, alpha, (e) => {
+      const from = o.enemies.get(e.id) ?? e
+      return { x: near(from.x, e.x), y: near(from.y, e.y) }
+    })
     this.monkey.reach = world.reach
     this.drawMonkey(px, py)
     // 受击后的无敌时间用闪烁表示

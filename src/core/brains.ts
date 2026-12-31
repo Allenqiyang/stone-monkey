@@ -5,6 +5,7 @@ import { copies } from './copying'
 import { enemyDefs, type Enemy, type EnemyKind } from './enemies'
 import { clamp, type Facing } from './geometry'
 import { fallenMate, flanked, free, mateOf, mendSpot, pincer, rebound, regroup } from './guards'
+import { nextMove, vexed } from './kite'
 import type { Puddle } from './state'
 import { inTurn, perchFor, roomFor } from './swallow'
 import type { World } from './world'
@@ -377,6 +378,18 @@ export const brains: Record<EnemyKind, Brain | null> = {
     wander: lumber(112),
     rise: steady(30),
   },
+  kite: {
+    urge: (_w, e) => vexed(e),
+    choose: (w, e) => nextMove(w, e),
+    wander(w, e, { dist, toward }) {
+      const { speed } = enemyDefs.kite
+      // 在玩家斜上方飘着，跳起来正好够得着
+      const want = 165 + Math.sin(w.frame * 0.02) * 45
+      if (dist > want + 30) e.walk = toward * speed
+      else if (dist < want - 60) e.walk = -toward * speed * 0.7
+    },
+    rise: steady(14),
+  },
 }
 
 /** 场上同时最多几只纸鹰在扑 */
@@ -468,6 +481,8 @@ export const staunch = (w: World, e: Enemy) => !!nextGate(e) || (e.kind === 'bru
 export function cornered(w: World, e: Enemy) {
   const gate = nextGate(e)
   if (!gate || e.hp >= e.maxHp * gate[0]) return false
+  // 被拽下来、打晕了，就躺到醒来为止，不急着喊帮手
+  if (e.kind === 'kite') return !(gate[1] === 'summon' && e.dizzy > 0)
   if (e.kind !== 'brush') return true
   // 正点着睛、刚被龙咬晕，都先等一等；墨龙还在飞，也画不了下一条
   const phase = w.wyrm?.phase

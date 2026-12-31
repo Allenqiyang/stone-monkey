@@ -11,6 +11,7 @@ import { approach, clamp, overlaps } from './geometry'
 import { setPower } from './gear'
 import { pairUp } from './guards'
 import { inGilt } from './heirlooms'
+import { crashDown } from './kite'
 import { GROUND_Y, hurtbox, isDead, isFlat, RESPAWN_FRAMES, untouchable } from './state'
 import { crater } from './stunts'
 import { flyLoose } from './weasel'
@@ -20,7 +21,7 @@ import type { World } from './world'
 /** 打不出硬直的 Boss 醒来后，这段时间里韧性掉得很慢 */
 const STEADY_FRAMES = 260
 /** 这些招式全程自己控制高度，不受重力影响 */
-export const steersItself = (e: Enemy) => !!e.loose || e.act === 'drop' || e.act === 'dive' || (e.act === 'skim' && attackPhase(e)?.phase !== 'recovery') || ((e.act === 'dragon' || e.act === 'dot') && e.actFrame <= e.windup) || ((e.act === 'lurk' || (e.act === 'copy' && e.copy === 'plunge')) && !e.grounded)
+export const steersItself = (e: Enemy) => !!e.loose || e.act === 'drop' || e.act === 'dive' || ((e.act === 'skim' || e.act === 'glide' || e.act === 'rattle' || e.act === 'weave' || e.act === 'lash') && attackPhase(e)?.phase !== 'recovery') || ((e.act === 'dragon' || e.act === 'dot') && e.actFrame <= e.windup) || ((e.act === 'lurk' || (e.act === 'copy' && e.copy === 'plunge')) && !e.grounded)
 
 export function stepEnemy(w: World, e: Enemy) {
   const t = w.tuning.enemy
@@ -72,6 +73,10 @@ export function stepEnemy(w: World, e: Enemy) {
   }
   if (e.loose) {
     flyLoose(w, e)
+    return
+  }
+  if (e.kite && e.dizzy > 0 && !e.dying) {
+    crashDown(w, e)
     return
   }
   if (e.state === 'idle') stepAi(w, e)
@@ -130,7 +135,8 @@ function floatEnemy(w: World, e: Enemy, hover: number) {
   e.grounded = false
   e.juggle = 0
   e.vy = 0
-  e.y = approach(e.y, target, 2.6)
+  // 断线鸢从高处回来得快些，别让人干等
+  e.y = approach(e.y, target, e.kite && e.y < target ? 6 : 2.6)
   e.vx = approach(e.vx, 0, 0.25)
   e.x = clamp(e.x + e.vx + e.walk, w.minX, w.maxX)
 }

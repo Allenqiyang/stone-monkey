@@ -6,6 +6,7 @@ export type AttackId =
   | 'lurk' | 'pilfer' | 'burrow' | 'shut' | 'swat' | 'repaint' | 'copy'
   | 'swab' | 'splash' | 'glyph' | 'dip' | 'dragon' | 'dot'
   | 'skim' | 'bellow' | 'nip' | 'stoop' | 'stake' | 'fold'
+  | 'glide' | 'rattle' | 'weave' | 'lash'
 
 export interface AttackDef {
   name: string
@@ -217,6 +218,26 @@ export const attacks: Record<AttackId, AttackDef> = {
   fold: {
     name: '合骨', windup: 36, active: 6, recovery: 50, cooldown: 90, damage: 20, stun: 28, knockX: 8, knockY: -7,
     token: true, box: { x: 0, y: -130, w: 140, h: 130 },
+  },
+  // ---- Boss 断线鸢，见 kite.ts ----
+  glide: {
+    // 判定多长看冲多远，风向也算在内。判定比龙头小一圈，跳得过去
+    name: '俯冲', windup: 44, active: 46, recovery: 30, cooldown: 50, damage: 17, stun: 26, knockX: 7, knockY: -7,
+    token: false, box: { x: -44, y: -88, w: 92, h: 84 },
+  },
+  rattle: {
+    name: '抖节', windup: 40, active: 40, recovery: 36, cooldown: 60, damage: 10, stun: 18, knockX: 3, knockY: -3,
+    token: false, box: none,
+  },
+  weave: {
+    // 判定多长看路线多长，靠近场边时路线短一截
+    name: '穿拱', windup: 54, active: 110, recovery: 30, cooldown: 60, damage: 14, stun: 24, knockX: 5, knockY: -8,
+    token: false, box: none,
+  },
+  lash: {
+    // 收招就是线轴卡在地上的那一阵，发怒后短一些
+    name: '甩线', windup: 36, active: 26, recovery: 150, cooldown: 40, damage: 12, stun: 22, knockX: 5, knockY: -5,
+    token: false, box: none,
   },
 }
 

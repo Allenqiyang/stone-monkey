@@ -14,7 +14,7 @@ type Stagehands = Pick<GameScene, 'world' | 'sfx' | 'effects' | 'hud' | 'monkey'
 const DENY_LINES = { dodge: '石头身子，闪不动', skill: '变身时只会 J 和 U，按 Q 变回来', cooldown: '还在喘气，等等再冲', fury: '怒气攒满才能变身' }
 
 /** 头一回碰上时提点一句 */
-const HINTS = { string: '纸鹰打不死。跳起来一棍打在线上，线就断了', bag: '风囊鼬鼓风的时候，绕到背后打破它的皮囊', frame: '篾骨将站着又硬又稳，挑山一挑就散架，半空里最怕打' }
+const HINTS = { string: '纸鹰打不死。跳起来一棍打在线上，线就断了', bag: '风囊鼬鼓风的时候，绕到背后打破它的皮囊', frame: '篾骨将站着又硬又稳，挑山一挑就散架，半空里最怕打', spool: '跳过甩线就回头，线轴卡在地上，打中它就能把断线鸢拽下来' }
 
 const BOOTY: Record<Booty, { name: string; tint: number }> = { fury: { name: '怒气', tint: 0xffa03c }, mp: { name: '灵力', tint: 0x6fc4ff } }
 
@@ -158,6 +158,9 @@ export function playCue(s: Stagehands, e: GameEvent) {
       if (e.attack === 'skim') sfx.glide(world.enemies.filter((n) => n.act === 'skim' && n.id !== e.enemy && n.actFrame > n.windup).length)
       else if (e.attack === 'bellow') sfx.bellow()
       else if (e.attack === 'fold') sfx.clack()
+      else if (e.attack === 'glide') sfx.plummet()
+      else if (e.attack === 'weave') sfx.plummet(0.7)
+      else if (e.attack === 'lash') sfx.lash()
       break
     case 'stake':
       sfx.stake()
@@ -193,6 +196,31 @@ export function playCue(s: Stagehands, e: GameEvent) {
     case 'hawkLand':
       sfx.hawkLand()
       fx.dust(e.x, e.y, 7, 3)
+      break
+    case 'shed':
+      sfx.flutter()
+      fx.puff(e.x, e.y)
+      break
+    case 'scrape':
+      sfx.scrape()
+      fx.scrape(e.x, e.dir)
+      break
+    case 'spoolStuck':
+      sfx.spoolStuck()
+      fx.spoolStuck(e.x, e.dir)
+      break
+    case 'spoolBack':
+      sfx.spoolBack()
+      fx.dust(e.x, 0, 6, 3)
+      break
+    case 'caught':
+      sfx.caught()
+      fx.caught(e.x, e.y)
+      hud.say('线攥住了，趁它躺着狠狠地打', '#ffe14d', 110)
+      break
+    case 'felled':
+      sfx.slam()
+      fx.felled(e.x)
       break
     case 'hint':
       hud.say(HINTS[e.what], '#ffe9b8', 190)

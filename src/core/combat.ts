@@ -281,6 +281,7 @@ export function kill(w: World, e: Enemy, dir: Facing) {
     w.shots = []
     w.bolts = []
     w.wyrm = null
+    w.spool = null
     w.emit({ type: 'bossDown', kind: e.kind, x: e.x, y: e.y })
     for (const o of w.enemies) {
       if (o === e || o.state === 'dead') continue

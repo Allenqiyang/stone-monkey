@@ -630,6 +630,52 @@ export class Sfx {
     })
   }
 
+  /** 断线鸢冲下来：呼地一声由高到低，纸片哗哗地响 */
+  plummet(k = 1) {
+    this.burst(2800 * k, 420 * k, 0.5, 0.7, 'bandpass', 1.2)
+    this.tone(620 * k, 170 * k, 0.45, 0.2, 'triangle')
+    for (let i = 0; i < 5; i++) this.burst(1700 - i * 180, 900, 0.05, 0.22, 'bandpass', 2.4, 0.05 + i * 0.07)
+  }
+
+  /** 抖下一片圆纸鸢 */
+  flutter() {
+    ;[0, 0.05, 0.1].forEach((t, i) => this.burst(2300 - i * 300, 1200, 0.045, 0.3, 'bandpass', 2.6, t))
+    this.tone(740, 520, 0.12, 0.08, 'triangle')
+  }
+
+  /** 龙头擦着地皮过去 */
+  scrape() {
+    this.burst(700, 260, 0.2, 0.6, 'lowpass')
+    this.burst(2100, 1100, 0.14, 0.26)
+  }
+
+  /** 线轴贴地甩出去：木头咕噜噜地滚 */
+  lash() {
+    this.burst(500, 1900, 0.3, 0.55, 'bandpass', 1.6)
+    for (let i = 0; i < 6; i++) this.tone(170 + (i % 2) * 50, 120, 0.05, 0.26, 'square', i * 0.055)
+  }
+
+  /** 线轴卡住：木头磕在石头上，线跟着嗡地绷紧 */
+  spoolStuck() {
+    this.tone(240, 90, 0.12, 0.7, 'square')
+    this.burst(1500, 500, 0.09, 0.8)
+    this.tone(196, 206, 0.8, 0.16, 'sawtooth', 0.06)
+  }
+
+  /** 把线抽回去：越抽越高 */
+  spoolBack() {
+    this.swell(400, 2200, 0.35, 0.4, 3)
+    this.tone(260, 780, 0.3, 0.13, 'triangle')
+  }
+
+  /** 拽住了：线绷得嗡的一声，紧跟着往下坠 */
+  caught() {
+    this.tone(330, 330, 0.55, 0.32, 'sawtooth')
+    this.tone(660, 655, 0.5, 0.16, 'triangle')
+    this.burst(3200, 1400, 0.1, 0.7)
+    this.tone(900, 140, 0.42, 0.24, 'triangle', 0.1)
+  }
+
   /** 纸鹰扎在地上 */
   hawkLand() {
     this.burst(2400, 500, 0.12, 0.5)
@@ -699,6 +745,17 @@ export class Sfx {
       s.tone(1500, 1050, 0.3, 0.12, 'triangle')
       s.tone(1120, 860, 0.22, 0.08, 'triangle', 0.2)
     },
+    // 断线鸢：俯冲前竹骨绷一下，抖节哗啦啦，穿拱一长声，甩线先把线轴抡起来
+    glide: (s) => {
+      s.tone(330, 700, 0.5, 0.17, 'triangle')
+      s.burst(700, 1900, 0.5, 0.2, 'bandpass', 2)
+    },
+    rattle: (s) => [0, 0.1, 0.2, 0.3, 0.4].forEach((t, i) => s.burst(1500 + i * 220, 900, 0.06, 0.32, 'bandpass', 2.4, t)),
+    weave: (s) => {
+      s.roar()
+      s.tone(220, 440, 0.7, 0.14, 'triangle')
+    },
+    lash: (s) => [0, 0.17, 0.32, 0.45].forEach((t, i) => s.burst(420 + i * 160, 900 + i * 240, 0.13, 0.36, 'bandpass', 2, t)),
     skim: (s) => [0, 0.08].forEach((t) => s.tone(1180, 1720, 0.09, 0.12, 'triangle', t)),
   }
 

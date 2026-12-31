@@ -7,6 +7,7 @@ import type { Enemy } from '../src/core/enemies'
 import { stringOf } from '../src/core/flyer'
 import { crossing, placeBox } from '../src/core/geometry'
 import { fallenMate, mateOf } from '../src/core/guards'
+import { ARCH_GAP, GLIDE_SPEED, lashSpan, SPOOL_SIZE, SWEEP } from '../src/core/kite'
 import { forge, newBag, slots, type Rarity } from '../src/core/gear'
 import { innerBlock, innerIds } from '../src/core/inner'
 import type { Button, InputFrame } from '../src/core/input'
@@ -15,7 +16,7 @@ import { skillIds, upgradeBlock } from '../src/core/skills'
 import { canChase } from '../src/core/stunts'
 import { skimAt } from '../src/core/swallow'
 import { holdsBag } from '../src/core/weasel'
-import { blowing } from '../src/core/wind'
+import { blowing, driftTo } from '../src/core/wind'
 import { isBrewing, isFlat, World } from '../src/core/world'
 import { DOT_HEIGHT, isRinged, PASS_WARN, WYRM_SPEED } from '../src/core/wyrm'
 
@@ -220,6 +221,55 @@ function popBag(w: World, t: number): InputFrame | null {
   return frame(!p.running && t % 8 === 0 ? [dir] : [], [dir])
 }
 
+/** 断线鸢：跳过甩线就回头打线轴，俯冲跳或闪，穿拱站到拱洞里，圆纸鸢往空当里走 */
+function faceKite(w: World, t: number): InputFrame | null {
+  const p = w.player
+  const e = w.enemies.find((o) => o.kind === 'kite' && o.state !== 'dead')
+  if (!e || p.hurt > 0) return null
+  const now = attackPhase(e)
+  const go = (x: number, run = false): InputFrame => {
+    const dir: Button = x > p.x ? 'right' : 'left'
+    return frame(run && !p.running && t % 8 === 0 ? [dir] : [], [dir])
+  }
+  const left = Math.max(0, e.windup - e.actFrame)
+  if (e.act === 'lash' && now?.phase !== 'recovery') {
+    const { from, to } = w.spool ?? lashSpan(w, e)
+    const pace = Math.abs(to - from) / attacks.lash.active
+    // 还有几帧扫到脚边，负的是已经扫过去了
+    const wait = left + ((p.x - (w.spool?.x ?? from)) * e.facing - SWEEP.w / 2 - 16) / pace
+    if (wait > -5) {
+      if (!p.grounded) return frame([], ['jump'])
+      if (wait <= 9) return p.move ? frame(['dodge'], [e.facing > 0 ? 'left' : 'right']) : p.dodge > 0 ? frame() : frame(['jump'], ['jump'])
+      if (wait < 24) return frame()
+    }
+  }
+  const spool = w.spool
+  if (spool && spool.phase !== 'caught' && now?.phase !== 'windup') {
+    if (Math.abs(spool.x - p.x) > SPOOL_SIZE / 2 + 60) return go(spool.x, true)
+    return frame(t % 3 ? [] : ['attack'], ['attack', spool.x > p.x ? 'right' : 'left'])
+  }
+  if (e.act === 'glide' && now?.phase !== 'recovery') {
+    // 还有几帧冲到头顶
+    const wait = left + ((p.x - e.x) * e.facing) / GLIDE_SPEED
+    if (wait > -7 && wait < 34 && Math.abs(p.x - e.aimX) < 170) {
+      if (p.dodge > 0) return frame()
+      if (!p.grounded) return frame([], ['jump'])
+      if (wait <= 21 && wait >= 15 && !p.move) return frame(['jump'], ['jump'])
+      return wait <= 6 && wait > 0 ? frame(['dodge'], [e.facing > 0 ? 'left' : 'right']) : frame()
+    }
+  }
+  if (e.act === 'weave' && now?.phase !== 'recovery') {
+    const spots = [-0.5, 0.5].map((k) => e.aimX + k * ARCH_GAP).filter((x) => x > w.minX && x < w.maxX)
+    const to = spots.sort((a, b) => Math.abs(a - p.x) - Math.abs(b - p.x))[0]
+    return Math.abs(to - p.x) > 12 ? go(to) : frame()
+  }
+  const disc = w.shots.find((s) => s.act === 'rattle' && !s.reflected && Math.abs(driftTo(w, s) - p.x) < 38)
+  if (disc) return go(p.x + (p.x >= driftTo(w, disc) ? 50 : -50))
+  // 两边都快落到地上了，就在空当里等着
+  if (p.grounded && w.shots.some((s) => s.act === 'rattle' && !s.reflected && s.y > -170 && Math.abs(driftTo(w, s) - p.x) < 95)) return frame()
+  return null
+}
+
 /** 看得懂预警：该闪就闪，该跳就跳，会打回鬼火 */
 export const careful: Bot = (w, t) => {
   const p = w.player
@@ -232,6 +282,8 @@ export const careful: Bot = (w, t) => {
     return left <= 2 && left > -14
   })
   if (danger) return p.dodge > 0 ? frame() : frame(['dodge'])
+  const kite = faceKite(w, t)
+  if (kite) return kite
   const bird = meetSwallow(w)
   if (bird) return bird
   const hawk = hopStakes(w) ?? faceHawk(w, t) ?? popBag(w, t)

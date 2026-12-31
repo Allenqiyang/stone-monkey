@@ -4,6 +4,7 @@ import { STAKE_HALF, STAKES } from '../core/bamboo'
 import { copies, LEAP_FRAMES } from '../core/copying'
 import { enemyDefs, type Enemy } from '../core/enemies'
 import { placeBox } from '../core/geometry'
+import { ARCH_GAP, DISC_GAP, DISCS, GLIDE_LOCK, glideAt, lashSpan, WEAVE_LOCK } from '../core/kite'
 import { CLOUD_SPEED } from '../core/moves'
 import { skimAt } from '../core/swallow'
 import type { World } from '../core/world'
@@ -171,6 +172,63 @@ const painters: Record<AttackId, Painter | null> = {
     const floor = e.arc.low + 12
     g.fillStyle(0xff4a36, locked ? 0.55 : 0.2 + 0.2 * k).fillEllipse(e.aimX, floor, 190 * (0.4 + k * 0.6), 19)
     if (locked) g.lineStyle(3, 0xffe14d, 0.95).strokeEllipse(e.aimX, floor, 194, 22)
+  },
+  glide(g, e, k) {
+    // 它要飞的那道弯弧，和最低处会扫到的地方
+    if (!e.arc) return
+    const locked = e.windup - e.actFrame < GLIDE_LOCK
+    for (let i = 1; i < 34; i++) {
+      if (i / 34 > 0.25 + k) break
+      const { x, y } = glideAt(e, i / 34)
+      const near = 1 - Math.min(1, Math.abs(x - e.aimX) / 230)
+      g.fillStyle(0x1c1728, 0.5 * k).fillCircle(x, y - 46, 5.4 + 2.4 * near)
+      g.fillStyle(locked ? 0xff4a36 : 0xffa07a, 0.5 + 0.5 * k).fillCircle(x, y - 46, 3.4 + 2.4 * near)
+    }
+    const floor = e.arc.low + 24
+    g.fillStyle(0xff4a36, locked ? 0.55 : 0.2 + 0.2 * k).fillEllipse(e.aimX, floor, 250 * (0.4 + k * 0.6), 21)
+    if (locked) g.lineStyle(3, 0xffe14d, 0.95).strokeEllipse(e.aimX, floor, 254, 24)
+  },
+  rattle(g, e, k, _time, world) {
+    // 五片各落在哪，两片当中站得住
+    for (let i = 0; i < DISCS; i++) {
+      const x = e.aimX + (i - (DISCS - 1) / 2) * DISC_GAP
+      if (x < world.minX || x > world.maxX) continue
+      g.fillStyle(0xff4a36, 0.12 + 0.3 * k).fillEllipse(x, 4, 58 * (0.4 + 0.6 * k), 16)
+      g.lineStyle(2.4, 0xff4a36, 0.3 + 0.6 * k).strokeEllipse(x, 4, 60, 17)
+    }
+  },
+  weave(g, e, k, time, world) {
+    // 三个低谷是红的，拱洞里站得住
+    const path = e.kite?.path
+    if (!path) return
+    const locked = e.windup - e.actFrame < WEAVE_LOCK
+    const dir = Math.sign(path[1].x - path[0].x) || 1
+    for (let i = 0; i + 3 < path.length; i += 3) {
+      // 只画那几道拱，掉头飞回来的那一段不画
+      if (i / path.length > k * 1.3 || (path[i + 3].x - path[i].x) * dir <= 0.5 || path[i].y < -220) break
+      const lit = (time * 0.6 - i / 3) % 14
+      g.fillStyle(0x1c1728, 0.45).fillCircle(path[i].x, path[i].y, 5)
+      g.fillStyle(locked ? 0xff4a36 : 0xffa07a, lit >= 0 && lit < 4 ? 1 : 0.62).fillCircle(path[i].x, path[i].y, 3.2)
+    }
+    for (const n of [-1, 0, 1]) {
+      const x = e.aimX + n * ARCH_GAP
+      if (x < world.minX || x > world.maxX) continue
+      g.fillStyle(0xff4a36, locked ? 0.55 : 0.18 + 0.24 * k).fillEllipse(x, 4, 116 * (0.5 + 0.5 * k), 20)
+      if (locked) g.lineStyle(3, 0xffe14d, 0.95).strokeEllipse(x, 4, 120, 23)
+    }
+  },
+  lash(g, e, k, time, world) {
+    // 线轴贴着地皮扫过去的一整条，尽头是它会卡住的地方
+    const { from, to } = lashSpan(world, e)
+    const dir = e.facing
+    const long = Math.abs(to - from) * Math.min(1, k * 1.5)
+    g.fillStyle(0xff4a36, 0.14 + 0.22 * k).fillRect(Math.min(from, from + dir * long), -3, long, 13)
+    for (let i = 0; i * 44 < long - 20; i++) {
+      const x = from + dir * i * 44
+      const lit = (time * 0.32 - i) % 6
+      g.fillStyle(0xff4a36, lit >= 0 && lit < 2 ? 0.95 : 0.35).fillTriangle(x, -7, x, 14, x + dir * 26, 4)
+    }
+    g.lineStyle(3, 0xffe14d, 0.3 + 0.65 * k).strokeEllipse(to, 4, 56, 18)
   },
   // 写字的预警从前摇一直画到最后一笔，画在 calligraphy.ts
   glyph: null,

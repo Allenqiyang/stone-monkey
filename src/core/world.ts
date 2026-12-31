@@ -17,6 +17,7 @@ import { stepHeirlooms } from './heirlooms'
 import { innerPower, LEECH_CAP, type InnerId } from './inner'
 import { InputBuffer, type InputFrame } from './input'
 import { stepRun } from './journey'
+import { stepSpool, yank } from './kite'
 import { cloneMoves, isActive, type MoveDef, type MoveId } from './moves'
 import { hurtPlayer, stepPlayer, struggle, trackDoubleTap } from './player'
 import { stepPuddles } from './puddles'
@@ -24,7 +25,7 @@ import { pickUp, stepLoot, stepTreats } from './rewards'
 import { stepShots } from './shots'
 import { MAX_MP, maxHp, newHero, perkPower, skillIds, type Hero, type SkillId } from './skills'
 import { dojo, STATION_REACH, type Section, type StageDef, type Station } from './stage'
-import { EDGE, GROUND_Y, grown, isDead, newRun, type Bolt, type Combo, type DenyReason, type Echo, type Entity, type GameEvent, type Gilt, type Gust, type HurtResult, type Leak, type Lesson, type LevelRun, type Loot, type Player, type PlayerHit, type Puddle, type Shot, type Treat, type Trial } from './state'
+import { EDGE, GROUND_Y, grown, isDead, newRun, type Bolt, type Combo, type DenyReason, type Echo, type Entity, type GameEvent, type Gilt, type Gust, type HurtResult, type Leak, type Lesson, type LevelRun, type Loot, type Player, type PlayerHit, type Puddle, type Shot, type Spool, type Treat, type Trial } from './state'
 import { stepStorm } from './storm'
 import { cloneTuning, type Tuning } from './tuning'
 import { stepVents, stepWind } from './wind'
@@ -56,6 +57,8 @@ export class World {
   wyrmRest = 0
   /** 秃笔翁画在墙上的龙 */
   wyrm: Wyrm | null = null
+  /** 断线鸢甩出来的线轴 */
+  spool: Spool | null = null
   /** 上一帧是不是踩在墨里，和这一趟已经提点过的事 */
   wet = false
   told = new Set<'ink' | 'pair' | 'gust' | 'vent' | Lesson>()
@@ -199,6 +202,7 @@ export class World {
     this.leaks = []
     this.leakClock = 0
     this.wyrm = null
+    this.spool = null
     this.gilt = []
     this.echoes = []
     this.shadeRest = 0
@@ -338,9 +342,11 @@ export class World {
 
     resolveMelee(this)
     snip(this)
+    yank(this)
     stepShots(this, foesMove)
     if (foesMove) stepStorm(this)
     if (foesMove) stepWyrm(this)
+    if (foesMove) stepSpool(this)
     if (foesMove) stepWind(this)
     stepVents(this)
     stepPuddles(this)

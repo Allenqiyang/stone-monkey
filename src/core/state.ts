@@ -89,6 +89,19 @@ export interface Gust {
   blow: number
 }
 
+/** 断线鸢甩出来的线轴：贴地扫过去，再卡在地里。拽住之后，线一直绷到它醒来。见 kite.ts */
+export interface Spool {
+  owner: number
+  x: number
+  y: number
+  dir: Facing
+  from: number
+  to: number
+  phase: 'out' | 'stuck' | 'caught'
+  /** 这一段过了多少帧 */
+  age: number
+}
+
 /** 地上的一洼墨。踩进去跑不快，从空中砸下去能把它溅干净 */
 export interface Puddle {
   id: number
@@ -214,8 +227,8 @@ export const MIRAGE_LIFE = 40
 /** 莲灯四件套：灯罩重新撑起需要的帧数 */
 export const WARD_FRAMES = setPower.lotus.ward
 
-/** 头一回碰上时要提点的：割线、破囊、挑散架子 */
-export type Lesson = 'string' | 'bag' | 'frame'
+/** 头一回碰上时要提点的：割线、破囊、挑散架子、打线轴 */
+export type Lesson = 'string' | 'bag' | 'frame' | 'spool'
 
 /** aloft 是没有敌人在半空，赶月追不了 */
 export type DenyReason = 'mp' | 'fury' | 'cooldown' | 'locked' | 'aloft'
@@ -362,6 +375,13 @@ export type GameEvent =
   | { type: 'stake'; x: number }
   | { type: 'splay'; x: number; y: number }
   | { type: 'planted'; x: number; y: number }
+  | { type: 'shed'; x: number; y: number }
+  | { type: 'scrape'; x: number; dir: Facing }
+  | { type: 'spoolStuck'; x: number; dir: Facing }
+  | { type: 'spoolBack'; x: number; to: number }
+  /** 拽住了线轴，to 是它要摔在哪 */
+  | { type: 'caught'; x: number; y: number; dir: Facing; to: number }
+  | { type: 'felled'; x: number }
   | { type: 'hint'; what: Lesson }
 
 export interface Combo {

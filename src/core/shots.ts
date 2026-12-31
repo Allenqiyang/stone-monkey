@@ -4,6 +4,7 @@ import { BRUSH_POOL } from './brush'
 import { applyHit } from './combat'
 import { setPower } from './gear'
 import { overlaps, type Rect } from './geometry'
+import { pullSpool } from './kite'
 import { hurtPlayer } from './player'
 import { pour } from './puddles'
 import { MAX_FURY } from './skills'
@@ -40,6 +41,7 @@ export function stepShots(w: World, foesMove: boolean) {
       return true
     }
     if (s.reflected) {
+      if (pullSpool(w, box)) return pop()
       const target = w.enemies.find((e) => !untouchable(e) && !e.dying && overlaps(box, hurtbox(e)))
       if (target) {
         // 趁老蜃张口打进嘴里，格外疼

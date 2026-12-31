@@ -25,6 +25,7 @@ import { home } from './parts/home'
 import { icons, innerIcons } from './parts/icons'
 import { jar } from './parts/jar'
 import { kilns } from './parts/kilns'
+import { kite } from './parts/kite'
 import { lotus } from './parts/lotus'
 import { mirage } from './parts/mirage'
 import { monkey } from './parts/monkey'
@@ -54,7 +55,7 @@ const ART_SCALE = 5
  */
 export const shelves: Record<string, Part>[] = [
   monkey,
-  shroom, jar, brute, vine, bell, heron, puffer, tadpole, rat, guard, copycat, brush, wyrm, catfish, lotus, clam, swallow, weasel, flyer, bamboo, shots,
+  shroom, jar, brute, vine, bell, heron, puffer, tadpole, rat, guard, copycat, brush, wyrm, catfish, lotus, clam, swallow, weasel, flyer, bamboo, kite, shots,
   cloud, grove, kilns, vinewood, tablets, observatory, alley, bay, wreck, waterside, mirage, mural, home, haven, abyss, common, dojo,
 ]
 const parts: Record<string, Part> = Object.assign({}, ...shelves)

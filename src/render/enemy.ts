@@ -34,6 +34,8 @@ interface Mood {
   parched: boolean
   /** 风囊鼬漏着气乱窜，1 是刚破，0 是瘪了 */
   leak: number
+  /** 断线鸢顺着飞的方向低头昂头多少，正的朝下 */
+  dip: number
 }
 
 interface Shift {
@@ -230,6 +232,26 @@ const bones: Record<EnemyKind, Bone[]> = {
     { key: 'bambooHead', x: 3, y: -101, move: (m) => splay(m, 14, -30, 0.6, { rot: bambooLean(m) * 0.7 + sin(m.t * 0.05) * 0.03 - m.hurt * 0.2, dx: bambooLean(m) * 58, dy: -abs(step(m, 0)) * 4 + abs(bambooLean(m)) * 8 }) },
     { key: 'bambooArm', x: 28, y: -90, move: (m) => splay(m, 36, -6, -1.3, { rot: bambooArm(m, 1), dx: bambooLean(m) * 46 }) },
   ],
+  kite: [
+    { key: 'kiteMane', x: -14, y: -50, dark: true, move: (m) => ({ rot: sin(m.t * 0.07) * 0.05 - m.hurt * 0.12, sx: 1 + sin(m.t * 0.13) * 0.03, sy: 1 + sin(m.t * 0.11) * 0.04 }) },
+    { key: 'kiteHorn', x: -2, y: -86, dark: true, move: (m) => ({ rot: 0.22 + sin(m.t * 0.06) * 0.03 }) },
+    { key: 'kiteWhisker', x: 48, y: -46, dark: true, move: (m) => ({ rot: 0.5 + sin(m.t * 0.1 + 1) * 0.2 + m.dip * 0.4 }) },
+    { key: 'kiteBeard', x: 6, y: -28, move: (m) => ({ rot: 0.16 + sin(m.t * 0.08) * 0.1 + m.dip * 0.5 + kiteJaw(m) * 0.5, dy: kiteJaw(m) * 14 }) },
+    { key: 'kiteJaw', x: -4, y: -36, move: (m) => ({ rot: 0.04 + kiteJaw(m) }) },
+    { key: 'kiteHead', x: 0, y: -48, move: (m) => ({ rot: -kiteJaw(m) * 0.3 - m.hurt * 0.12 }) },
+    { key: 'kiteHorn', x: -14, y: -84, move: (m) => ({ rot: sin(m.t * 0.06) * 0.03 }) },
+    { key: 'kiteWhisker', x: 54, y: -44, move: (m) => ({ rot: 0.2 + sin(m.t * 0.1) * 0.2 + m.dip * 0.4 }) },
+  ],
+}
+
+/** 断线鸢的嘴张多大：出手前张开，冲过来时咧着，晕了就耷拉着 */
+function kiteJaw(m: Mood) {
+  if (m.dizzy) return 0.34 + sin(m.t * 0.2) * 0.05
+  if (m.act === 'rattle') return m.wind > 0 ? 0.1 : m.strike > 0 ? 0.24 + sin(m.t * 1.2) * 0.12 : 0.1 * settle(m.rec)
+  // 线轴卡住了，咬着牙往回扯
+  if (m.act === 'lash') return m.wind > 0 ? 0.3 * m.wind : m.strike > 0 ? 0.4 : sin(m.t * 0.9) * 0.03
+  if (m.act) return m.wind > 0 ? 0.32 * easeOut(m.wind) : m.strike > 0 ? 0.36 : 0.36 * settle(m.rec)
+  return 0.06 + sin(m.t * 0.05) * 0.04
 }
 
 /** 秃笔翁正悬在墙前画龙或者点睛 */
@@ -469,6 +491,13 @@ function stance(kind: EnemyKind, m: Mood): Required<Shift> {
   } else if (kind === 'weasel') {
     if (m.leak) Object.assign(out, { rot: m.t * 0.42, sx: 0.94, sy: 0.94 })
     else if (m.act === 'nip') out.dx = swing(m, -8, 16)
+  } else if (kind === 'kite') {
+    // 顺着飞的方向低头昂头；摔在地上就歪着；扯线的时候一下一下往后挣；抖节时整个身子打摆子
+    if (m.dizzy) Object.assign(out, m.air ? { rot: 0.7 } : { rot: 0.24 + sin(m.t * 0.08) * 0.03, dy: -7 })
+    else if (m.act === 'lash' && m.rec > 0) Object.assign(out, { rot: -0.2 + sin(m.t * 0.42) * 0.09, dx: -abs(sin(m.t * 0.21)) * 13 })
+    else if (m.act === 'lash') Object.assign(out, { rot: swing(m, -0.34, 0.5), dx: swing(m, -14, 16) })
+    else if (m.act === 'rattle' && (m.strike > 0 || m.wind > 0.6)) Object.assign(out, { rot: sin(m.t * 1.1) * 0.12, dx: sin(m.t * 1.6) * 4 })
+    else out.rot = m.dip + sin(m.t * 0.05) * 0.04
   } else if (kind === 'swallow') {
     // 身子顺着弯弧转：先扎下去，过了最低处再昂起头
     out.rot = m.act !== 'skim' ? m.walk * 0.1 : m.wind > 0 ? -0.3 * sin(m.wind * Math.PI) + 0.7 * m.wind ** 3 : m.strike > 0 ? 0.95 * (1 - m.strike * 2) : -0.4 * settle(m.rec)
@@ -523,7 +552,7 @@ export interface Guise {
 }
 
 /** 站着不动，什么也没做 */
-const still: Mood = { t: 0, hurt: 0, air: false, walk: 0, act: null, wind: 0, strike: 0, rec: 0, dizzy: false, open: 0, loaded: false, ink: 1, parched: false, leak: 0 }
+const still: Mood = { t: 0, hurt: 0, air: false, walk: 0, act: null, wind: 0, strike: 0, rec: 0, dizzy: false, open: 0, loaded: false, ink: 1, parched: false, leak: 0, dip: 0 }
 
 /** 站定时各个零件的位置，图谱拿去拼立绘。老蜃半张着口。临摹生借的是石猴的骨架，不在这里 */
 export const standing = (kind: EnemyKind): Bit[] =>
@@ -554,6 +583,8 @@ export class EnemyRig {
   private pop = POP_FRAMES
   private time = Math.random() * 200
   private mood: Mood = still
+  /** 上一帧在哪，用来看断线鸢正往哪边飞 */
+  private was = { x: 0, y: 0 }
   /** 血条的延迟扣血部分 */
   lagHp: number
   guise: Guise | null = null
@@ -620,6 +651,7 @@ export class EnemyRig {
       loaded: !!e.loot,
       ink: lerp(this.mood.ink, e.ink / INK_FULL, 0.12), parched: e.dizzy > 0 && e.thirst >= PARCH_WAIT,
       leak: e.loose ? Math.max(0.02, e.loose.left / LOOSE_FRAMES) : 0,
+      dip: e.kite ? this.heading(e) : 0,
       ...(guise && { wind: guise.wind, strike: guise.strike, rec: guise.rec }),
     }
     this.ape?.tick(e, this.time, this.mood.dizzy, moves)
@@ -632,6 +664,15 @@ export class EnemyRig {
     else if (!e.grounded) this.rot += (away * (1.3 + Math.min(0.5, e.juggle * 0.08)) - this.rot) * 0.09
     else if (e.state === 'down') this.rot += (away * (e.stun > 12 ? 1.45 : 0) - this.rot) * (e.stun > 12 ? 0.4 : 0.22)
     else this.rot += (away * 0.24 - this.rot) * 0.5
+  }
+
+  /** 飞得快的时候头朝着飞的方向，慢下来就放平 */
+  private heading(e: Enemy) {
+    const [dx, dy] = [e.x - this.was.x, e.y - this.was.y]
+    this.was = { x: e.x, y: e.y }
+    const flying = (e.act === 'glide' || e.act === 'weave') && Math.hypot(dx, dy) > 4
+    const want = flying ? Math.max(-1.25, Math.min(1.25, Math.atan2(dy, abs(dx)))) : 0
+    return lerp(this.mood.dip, want, flying ? 0.45 : 0.16)
   }
 
   draw(e: Enemy, x: number, y: number) {

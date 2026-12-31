@@ -5,7 +5,7 @@ import type { DropRule } from './gear'
 import type { Facing } from './geometry'
 import type { Hitbox } from './moves'
 
-export type EnemyKind = 'dummy' | 'shroom' | 'jar' | 'vine' | 'brute' | 'bell' | 'heron' | 'puffer' | 'catfish' | 'lotus' | 'clam' | 'tadpole' | 'rat' | 'guard' | 'copycat' | 'brush' | 'swallow' | 'weasel' | 'flyer' | 'bamboo'
+export type EnemyKind = 'dummy' | 'shroom' | 'jar' | 'vine' | 'brute' | 'bell' | 'heron' | 'puffer' | 'catfish' | 'lotus' | 'clam' | 'tadpole' | 'rat' | 'guard' | 'copycat' | 'brush' | 'swallow' | 'weasel' | 'flyer' | 'bamboo' | 'kite'
 
 export interface EnemyDef {
   name: string
@@ -139,6 +139,13 @@ export const enemyDefs: Record<EnemyKind, EnemyDef> = {
     name: '篾骨将', hp: 720, weight: 1.3, xp: 120, speed: 1.1, poise: 110, turnFrames: 34, body: { x: -42, y: -124, w: 84, h: 124 },
     bounty: 9, squad: { cost: 4.3, from: 18, most: 1, heavy: true, meek: true },
   },
+  kite: {
+    // 身体只算龙头。悬着的时候普攻一到四够不着，如意砸、挑山、撼岳站在地上就够得着
+    name: '断线鸢', hp: 2800, weight: 3, xp: 900, speed: 2.2, poise: 320, turnFrames: 14, boss: true, hover: 124, body: { x: -55, y: -96, w: 110, h: 96 },
+    // 自己的套装还没做，掉落先照搬秃笔翁的，守洞的总不能什么都不掉
+    bounty: 80, drop: { theme: 'brush', chance: 1, count: 3, weights: [0, 58, 40.2, 1.8] }, helpers: [['swallow', 'swallow'], ['weasel', 'swallow', 'swallow']],
+    gates: [[0.75, 'summon']],
+  },
 }
 
 /** flat 是门神倒下后剩的那圈白描轮廓：打不到，也还不算倒下 */
@@ -247,7 +254,7 @@ export interface Enemy {
   ink: number
   thirst: number
   glyph: GlyphId | null
-  /** 沙燕掠地的弯弧：从哪飞到哪，两头和最低处各在多高 */
+  /** 沙燕掠地、断线鸢俯冲的弯弧：从哪飞到哪，两头和最低处各在多高 */
   arc: { from: number; to: number; top: number; low: number } | null
   /** 这一次浮空已经被风送去撞过同伙 */
   lent: boolean
@@ -258,6 +265,16 @@ export interface Enemy {
   twine: number
   /** 篾骨将落地后还扎稳多少帧，这段时间挑不动 */
   braced: number
+  /** 断线鸢出招的盘算和穿拱的路线 */
+  kite: Kite | null
+}
+
+/** 断线鸢：甩线之后又出了几招、上一招是什么；甩线落空，是不是憋着要立刻俯冲；穿拱的路线，等距的一串点。见 kite.ts */
+export interface Kite {
+  since: number
+  last: AttackId | null
+  vexed: boolean
+  path: { x: number; y: number }[] | null
 }
 
 /** 牵线童放的纸鹰：此刻飞在哪、要扑的那片地面多高、这一回是不是已经扑过一次。怎么飞见 flyer.ts */
@@ -299,5 +316,6 @@ export function spawnEnemy(id: number, s: Spawn, tough = 1): Enemy {
     elite: s.elite ?? null, size: leader ? ELITE_SIZE : 1, burn: 0, loot: null, hole: 0, cornered: 0,
     mate: 0, outline: 0, mended: false, memo: null, memoLeft: 0, copy: null, wise: 0, span: null, ink: 3, thirst: 0, glyph: null, arc: null, lent: false, loose: null,
     hawk: s.kind === 'flyer' ? newHawk(s.x, s.y ?? 0) : null, twine: 0, braced: 0,
+    kite: s.kind === 'kite' ? { since: 0, last: null, vexed: false, path: null } : null,
   }
 }

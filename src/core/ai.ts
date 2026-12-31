@@ -11,6 +11,7 @@ import { aimStoop, stoop } from './flyer'
 import { bless, deflect, inhale, mirage, pinch, reel, selfDestruct, shoot, strike, summon, surge, trample, wave } from './foe-attacks'
 import { approach, clamp, placeBox, type Facing, type Rect } from './geometry'
 import { fallenMate, mateOf, mend, outOfStep, shut, shutBroken, shutTogether } from './guards'
+import { aim, castLash, glide, lash, launchGlide, launchWeave, noteMove, rattle, reelIn, weave } from './kite'
 import { hurtPlayer } from './player'
 import { pour } from './puddles'
 import { RESPAWN_FRAMES } from './state'
@@ -160,6 +161,10 @@ export function begin(w: World, e: Enemy, id: AttackId) {
   e.aimX = w.player.x
   if (id === 'shut') shutTogether(w, e)
   if (id === 'skim') aimSkim(w, e, 0)
+  if (e.kite) {
+    noteMove(e, id)
+    aim(w, e, 0)
+  }
   if (id === 'bellow') w.hint('bag')
   if (id === 'stake' || id === 'fold') w.hint('frame')
   if (id === 'stoop') {
@@ -212,6 +217,7 @@ function runAttack(w: World, e: Enemy) {
     if (id === 'dive') swoop(w, e, f)
     if (id === 'skim') aimSkim(w, e, f)
     if (id === 'stoop') aimStoop(w, e, f)
+    if (e.kite) aim(w, e, f)
     // 要钻的、要蘸的那洼墨被溅干净了，只好另找出路
     if ((id === 'burrow' || id === 'dip') && e.hole && !w.puddles.some((n) => n.id === e.hole)) {
       interrupt(e, 0)
@@ -239,6 +245,7 @@ function runAttack(w: World, e: Enemy) {
     return
   }
   if (id === 'lurk') flop(e, t - d.active)
+  if (id === 'lash' && t === d.active + d.recovery) reelIn(w, e)
   if (t > d.active + d.recovery) {
     // 蛮冲没撞到墙，也会因为刹不住车晕一小会儿
     if (id === 'charge') daze(w, e, 70)
@@ -347,6 +354,9 @@ function release(w: World, e: Enemy, id: AttackId) {
   else if (id === 'dragon') w.emit({ type: 'sketched', x: w.wyrm!.x, y: w.wyrm!.y })
   else if (id === 'dot') awaken(w)
   else if (id === 'skim') launchSkim(w, e)
+  else if (id === 'glide') launchGlide(w, e)
+  else if (id === 'weave') launchWeave(e)
+  else if (id === 'lash') castLash(w, e)
   // 出手才耗墨，前摇里被打断的不算
   if (id === 'swab' || id === 'splash' || id === 'glyph') e.ink--
   if (id === 'swab') swabPool(w, e)
@@ -371,6 +381,10 @@ function during(w: World, e: Enemy, id: AttackId, t: number) {
   else if (id === 'bellow') bellow(w, e, t)
   else if (id === 'stoop') stoop(w, e, t)
   else if (id === 'stake') stake(w, e, t)
+  else if (id === 'glide') glide(w, e, t)
+  else if (id === 'rattle') rattle(w, e, t)
+  else if (id === 'weave') weave(w, e, t)
+  else if (id === 'lash') lash(w, e, t)
   else if (id === 'fold') {
     strike(w, e, box, d)
     chaseUp(w, e, t)
