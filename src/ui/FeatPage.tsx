@@ -1,6 +1,7 @@
 import { BOSS_EVERY } from '../core/abyss'
 import { enemyDefs } from '../core/enemies'
 import { dwellers, featPoints, featPower, huntGoals, type Quarry } from '../core/feats'
+import { formDefs } from '../core/forms'
 import { journey, stages } from '../core/stage'
 import type { World } from '../core/world'
 import { figureUrl } from '../render/art'
@@ -32,7 +33,7 @@ export function FeatPage({ world }: { world: World }) {
       </div>
       <Pit depth={feats.depth} />
       <p className="feats-note">
-        头一回立下的战绩另给技能点，共换来 <b className="cinnabar">{featPoints(feats)}</b> 点。小怪收服满 {featPower.hunts.join('、')} 只，Boss 打赢 {featPower.bosses.join('、')} 次，各得 1 点，练武场里的不算。
+        头一回立下的战绩另给技能点，共换来 <b className="cinnabar">{featPoints(feats)}</b> 点。小怪收服满 {featPower.hunts.join('、')} 只，Boss 打赢 {featPower.bosses.join('、')} 次，各得 1 点，练武场里的不算。沙燕收服满 {formDefs.swallow.learn!.count} 只，还能学会变沙燕。
       </p>
     </div>
   )

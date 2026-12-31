@@ -7,7 +7,7 @@ import { FixedClock } from '../core/clock'
 import { isSecond } from '../core/guards'
 import { isActive, type FormMove } from '../core/moves'
 import { enemyDefs, spawnEnemy, type Enemy } from '../core/enemies'
-import { FORM_INTRO } from '../core/forms'
+import { FORM_INTRO, type FormKind } from '../core/forms'
 import { emptyInput } from '../core/input'
 import type { LevelId, StageDef, Station, StationId } from '../core/stage'
 import { blowing, GUST_WARN } from '../core/wind'
@@ -30,7 +30,7 @@ import { drawGlyphs } from './calligraphy'
 import { drawInk } from './ink'
 import { Keyboard } from './keyboard'
 import { enemyLooks, shotLooks } from './looks'
-import { ClonePool, GhostTrail, MonkeyRig, ShadeRig } from './monkey'
+import { ClonePool, GhostTrail, MonkeyRig, ShadeRig, type Disguise } from './monkey'
 import { moodAt } from './scenery/abyss'
 import { HORIZON, VIEW_H, VIEW_W } from './scenery/kit'
 import { calmAt } from './scenery/ridge'
@@ -55,9 +55,12 @@ const NUMBER_POOL = 24
 const MAX_CLONES = 18
 
 /** 变身后的招式各用妖怪的哪套动作 */
-const guiseActs: Record<FormMove, Guise['act']> = { stone1: 'punch', stone2: 'chop', stone3: 'slam', stoneDrop: 'slam', stoneRush: 'charge' }
-/** 变身后围巾系的位置和尾巴根，以脚底为原点、面朝右 */
-const disguises = { brute: { neck: { x: -14, y: -82 }, hip: { x: -26, y: -30 } } }
+const guiseActs: Record<FormMove, Guise['act']> = { stone1: 'punch', stone2: 'chop', stone3: 'slam', stoneDrop: 'slam', stoneRush: 'charge', wing1: 'peck1', wing2: 'snip', wingSnip: 'snip', wingSkim: 'skim', wingGale: 'gale' }
+/** 变身后围巾系的位置和尾巴根，以脚底为原点、面朝右。heart 是身子绕着转的那一点，shadow 是影子多宽 */
+const disguises: Record<FormKind, Disguise & { heart: number; shadow: number }> = {
+  brute: { neck: { x: -14, y: -82 }, hip: { x: -26, y: -30 }, heart: -58, shadow: 84 },
+  swallow: { neck: { x: 6, y: -27 }, hip: { x: -16, y: -14 }, heart: -20, shadow: 50 },
+}
 
 
 export interface ViewOptions {
@@ -125,6 +128,8 @@ export class GameScene extends Phaser.Scene {
   skin: EnemyRig | null = null
   private skinLayer!: Phaser.GameObjects.Container
   private actor: Enemy = spawnEnemy(0, { kind: 'brute', x: 0 })
+  /** 变成沙燕时上一帧飞在多高 */
+  private wingY = 0
   private dragon!: InkDragon
   /** 第三关套装的墨影和墨龙 */
   private inkShade!: ShadeRig
@@ -449,6 +454,7 @@ export class GameScene extends Phaser.Scene {
     const { world, monkey } = this
     const { form, player: p } = world
     if (!form) {
+      if (this.skin) this.stage.moveBelow<Phaser.GameObjects.GameObject>(this.scarfG, monkey.puppet.root)
       this.skin?.root.destroy()
       this.skin = null
       monkey.disguise = null
@@ -458,8 +464,9 @@ export class GameScene extends Phaser.Scene {
       this.skin = new EnemyRig(this, form.kind, true)
       this.skinLayer.add(this.skin.root)
       this.skin.respawn()
+      // 沙燕身子小，围巾和尾巴压在它前头才看得见，和真沙燕才分得清
+      if (form.kind === 'swallow') this.stage.moveAbove<Phaser.GameObjects.GameObject>(this.scarfG, this.skinLayer)
     }
-    monkey.disguise = disguises[form.kind]
     const guise: Guise = { act: null, wind: 0, strike: 0, rec: 0, pace: p.running && !p.move ? 1.7 : 1 }
     if (p.move) {
       const def = world.moves[p.move]
@@ -471,10 +478,15 @@ export class GameScene extends Phaser.Scene {
       // 判定第一帧拳头就要到位，不能慢半拍
       else if (t <= def.active) guise.strike = Math.max(0.34, t / def.active)
       else guise.rec = Math.min(1, (t - def.active) / def.recovery)
-    }
+    } else if (form.kind === 'swallow' && !p.grounded) guise.act = 'float'
     this.skin.guise = guise
     Object.assign(this.actor, { x: p.x, y: p.y, facing: p.facing, grounded: p.grounded, hitstop: p.hitstop, walk: !p.move && Math.abs(p.vx) > 0.6 ? p.facing : 0, size: world.bulk, hp: form.hp })
     this.skin.tick(this.actor, false)
+    // 沙燕会翻身，围巾和尾巴跟着身子转
+    const { neck, hip, heart } = disguises[form.kind]
+    const tilt = form.kind === 'swallow' ? this.skin.lean : 0
+    const turn = ({ x, y }: { x: number; y: number }) => ({ x: x * Math.cos(tilt) - (y - heart) * Math.sin(tilt), y: heart + x * Math.sin(tilt) + (y - heart) * Math.cos(tilt) })
+    monkey.disguise = { neck: turn(neck), hip: turn(hip) }
   }
 
   /** 小怪列表变化（如重置）时，同步创建或销毁对应的骨骼 */
@@ -564,8 +576,24 @@ export class GameScene extends Phaser.Scene {
     this.hud.gainBoon(id)
   }
 
+  /** 沙燕：掠地拖一道白线，贴着地时带起土；剪风一路卷着草叶 */
+  private emitWingEffects() {
+    const { player: p, moves } = this.world
+    const dropped = p.y - this.wingY
+    this.wingY = p.y
+    if (!p.move || p.hitstop > 0 || !isActive(moves[p.move], p.moveFrame)) return
+    if (p.move === 'wingSkim') {
+      this.effects.skimTrail(p.x, p.y - 20, p.facing, dropped)
+      if (p.y > this.world.floorBelow(p.x, p.y) - 30) this.effects.dust(p.x - p.facing * 20, p.y + 6, 2, 3)
+    } else if (p.move === 'wingGale') this.effects.galeTrail(p.x, p.y - 24, p.facing)
+  }
+
   /** 石头身子走一步震一下；蛮冲时刨土带风 */
   private emitFormEffects() {
+    if (this.world.form?.kind === 'swallow') {
+      this.emitWingEffects()
+      return
+    }
     const p = this.world.player
     const gait = p.running ? 14 : 24
     if (p.grounded && !p.move && Math.abs(p.vx) > 1.2 && this.time0 % gait === 0) {
@@ -724,7 +752,7 @@ export class GameScene extends Phaser.Scene {
     })
     for (let i = world.enemies.length; i < this.runes.length; i++) this.runes[i].setVisible(false)
     for (const n of world.entities) if (n.kind === 'clone' && n.age > 0) this.shadow(n.x, n.y, 40)
-    this.shadow(px, py, world.form ? 84 : 46)
+    this.shadow(px, py, world.form ? disguises[world.form.kind].shadow : 46)
     drawVents(this.shadows, world, this.time0, !!this.trek)
     drawBraced(this.shadows, world)
     drawWarnings(this.shadows, world, this.time0)

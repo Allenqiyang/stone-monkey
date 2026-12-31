@@ -1,6 +1,7 @@
 import { daze, interrupt } from './ai'
 import { sweep } from './casting'
 import { applyHit } from './combat'
+import { isSolid } from './forms'
 import { clamp } from './geometry'
 import { GROUND_Y, isDead, isSunk } from './state'
 import type { World } from './world'
@@ -42,7 +43,7 @@ export function pour(w: World, x: number, life = PUDDLE_LIFE) {
 export const inkAt = (w: World, x: number) => w.puddles.find((n) => Math.abs(n.x - x) <= PUDDLE_HALF)
 
 /** 石猴正踩在墨里。石头身子不怕墨 */
-export const mired = (w: World) => !w.form && w.player.grounded && w.player.y >= GROUND_Y && !!inkAt(w, w.player.x)
+export const mired = (w: World) => !isSolid(w.form) && w.player.grounded && w.player.y >= GROUND_Y && !!inkAt(w, w.player.x)
 
 /** 重重砸在地上：reach 以内的墨溅起来打翻四周，swat 以内潜着的墨蝌蚪被拍出来 */
 export function pound(w: World, x: number, reach: number, swat = reach) {

@@ -1,5 +1,6 @@
 import { attacks } from './attacks'
 import { spawnEnemy, type Enemy } from './enemies'
+import { isSolid } from './forms'
 import { strike } from './foe-attacks'
 import { clamp, overlaps, placeBox, type Rect } from './geometry'
 import { GLIDE_BACK, GLIDE_HIGH, GLIDE_LOCK, glideAt, launchGlide } from './kite'
@@ -124,7 +125,7 @@ function stepFences(w: World, n: Chase) {
     f.broken = 1
     w.emit({ type: 'fenceBreak', x: f.x, dir: p.facing })
     // 正闪着、冲着，或者变成了石头身子，直接撞穿
-    if (smashed || p.dodge > 0 || w.form || p.move === 'cloud' || p.move === 'thrust' || p.hurt > 0) continue
+    if (smashed || p.dodge > 0 || isSolid(w.form) || p.move === 'cloud' || p.move === 'thrust' || p.hurt > 0) continue
     endMove(w)
     p.hurt = FENCE.trip
     p.vx = 0

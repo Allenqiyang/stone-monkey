@@ -1,6 +1,7 @@
 import { boonPower } from './boons'
 import { feather, fireSkill, nova, trySkills } from './casting'
 import { endDive } from './dive'
+import { isSlipping } from './form-swallow'
 import { FORM_INTRO } from './forms'
 import { setPower } from './gear'
 import type { Facing } from './geometry'
@@ -131,7 +132,7 @@ function tryActions(w: World, input: InputFrame, dir: number) {
   const window = w.tuning.combat.bufferFrames
   const def = p.move ? w.moves[p.move] : null
 
-  if (w.buffer.has('shift', window) && tryShift(w)) return
+  if (w.buffer.has('shift', window) && tryShift(w, input)) return
   if (w.form) {
     tryForm(w, w.form, input, dir)
     return
@@ -281,6 +282,7 @@ export function hurtPlayer(w: World, hit: PlayerHit, dir: Facing): HurtResult {
   const committed = !!def && p.moveFrame <= def.startup + def.active
   // 筋斗云和擎天柱施放期间无敌
   if (committed && (p.move === 'cloud' || p.move === 'pillar')) return 'immune'
+  if (isSlipping(w)) return 'immune'
   if (w.ward) {
     w.ward = false
     w.wardClock = 0
