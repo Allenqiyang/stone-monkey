@@ -48,6 +48,8 @@ const groups: [string, EnemyKind[]][] = [
   ['牵线童', ['flyer']],
   ['风囊鼬带两只菇伞童', ['weasel', 'shroom', 'shroom']],
   ['牵线童和沙燕', ['flyer', 'swallow']],
+  ['篾骨将', ['bamboo']],
+  ['篾骨将和风囊鼬', ['bamboo', 'weasel']],
 ]
 
 describe('难度', () => {

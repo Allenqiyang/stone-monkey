@@ -92,16 +92,16 @@ function blowFoe(w: World, e: Enemy, dir: Facing) {
 }
 
 /** 被半空飞来的妖怪撞上：算石猴打的，受伤并且掀起来，Boss 只掉血 */
-export function bowl(w: World, e: Enemy, dir: Facing, body: Rect) {
+export function bowl(w: World, e: Enemy, dir: Facing, body: Rect, heft = 1) {
   const lift = enemyDefs[e.kind].boss ? {} : { hitstop: 6, knockX: 4, knockY: -9, airKnockX: 4, airKnockY: -7 }
   w.emit({ type: 'bowled', x: e.x, y: e.y - 40, dir })
   // 按重招算，蓑衣鹭架不住
-  applyHit(w, e, { ...bump(w), ...lift }, dir, 'air3', body, true)
+  applyHit(w, e, { ...bump(w, heft), ...lift }, dir, 'air3', body, true)
 }
 
 /** 体力翻了几倍的关里，写死的伤害要跟着补一截，不然跟挠痒一样 */
-const bump = (w: World) => ({
-  damage: LEND_DAMAGE * Math.sqrt(w.stage.power?.hp ?? 1), hitstop: 3, hitstun: 44, knockX: 0, knockY: 0, airKnockX: 0, airKnockY: 0, shake: 5,
+const bump = (w: World, heft: number) => ({
+  damage: LEND_DAMAGE * heft * Math.sqrt(w.stage.power?.hp ?? 1), hitstop: 3, hitstun: 44, knockX: 0, knockY: 0, airKnockX: 0, airKnockY: 0, shake: 5,
 })
 
 /** 借风：半空的妖怪撞上还站着、悬着的同伙，两边都受伤，被撞的也掀起来。每次浮空只撞一回 */
@@ -111,11 +111,13 @@ function lend(w: World, e: Enemy, dir: Facing) {
   if (!other) return
   e.lent = true
   w.emit({ type: 'lend', x: (e.x + other.x) / 2, y: (e.y + other.y) / 2 - 40, dir })
-  bowl(w, other, dir, body)
+  // 飞过来的越重，撞得越疼
+  const heft = Math.max(1, enemyDefs[e.kind].weight)
+  bowl(w, other, dir, body, heft)
   if (e.dying) return
   // 撞完接着漂，不会停下
   const { vx, vy } = e
-  applyHit(w, e, bump(w), dir, 'air3', body, true)
+  applyHit(w, e, bump(w, heft), dir, 'air3', body, true)
   if (!e.dying) Object.assign(e, { vx, vy })
 }
 

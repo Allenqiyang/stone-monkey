@@ -1,5 +1,6 @@
 import { attackPhase } from '../core/ai'
 import { attacks, BLAST_RADIUS, BOLT_HALF, BOLT_LOCK, BOLT_WARN, DIVE_LOCK, DROP_LOCK, DROP_REACH, GULP_REACH, HOOK_HEIGHT, HOOK_RANGE, QUAKE_REACH, SKIM_LOCK, SNARE_LOCK, SNARE_RADIUS, STOOP_HALF, STOOP_LOCK, type AttackId } from '../core/attacks'
+import { STAKE_HALF, STAKES } from '../core/bamboo'
 import { copies, LEAP_FRAMES } from '../core/copying'
 import { enemyDefs, type Enemy } from '../core/enemies'
 import { placeBox } from '../core/geometry'
@@ -128,6 +129,16 @@ const painters: Record<AttackId, Painter | null> = {
   // 画龙和点睛都画在墙上，见 dragon.ts
   dragon: null,
   dot: null,
+  stake(g, e, k) {
+    // 三处要冒竹刺的地方，由近到远挨个亮起来。站在两圈中间就没事
+    STAKES.forEach((far, i) => {
+      const lit = Math.max(0, Math.min(1, k * 1.7 - i * 0.3))
+      const x = e.x + e.facing * far
+      g.fillStyle(0xff4a36, 0.16 + 0.5 * lit).fillEllipse(x, 4, STAKE_HALF * 2 + 14, 18)
+      g.lineStyle(2.6, lit === 1 ? 0xffe14d : 0xff4a36, 0.35 + 0.6 * lit).strokeEllipse(x, 4, STAKE_HALF * 2 + 18, 21)
+    })
+  },
+  fold: reachMark,
   bellow(g, e, k, time) {
     // 要吹过去的那一片：一排箭头往前跑
     for (let i = 0; i < 8; i++) {

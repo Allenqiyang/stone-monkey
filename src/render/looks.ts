@@ -42,6 +42,7 @@ export const enemyLooks: Record<EnemyKind, EnemyLook> = {
   swallow: { debris: [0x51547e, 0xfffaf0, 0xe0402e, 0xdba057] },
   weasel: { debris: [0xdc9a40, 0xb06a48, 0xfff1d4] },
   flyer: { debris: [0xd8405a, 0xf6cfa3, 0xfff6e2], crest: 22 },
+  bamboo: { debris: [0xd9a45c, 0xffe6b0, 0xfffaf0, 0xc9604f], crest: 24 },
 }
 
 /** 每种飞行物的贴图与拖尾颜色 */

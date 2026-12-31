@@ -1,5 +1,6 @@
 import { hunt } from './feats'
 import { attackPhase, daze, interrupt, isExposed, isShut } from './ai'
+import { frailty, planted, tips } from './bamboo'
 import { cornered, counter, rally, staunch } from './brains'
 import { atLevel, boonPower } from './boons'
 import { enemyDefs, type Enemy } from './enemies'
@@ -120,6 +121,7 @@ export function applyHit(w: World, e: Enemy, spec: HitSpec, dir: Facing, move: M
   const shut = isShut(e)
   if (shut) power *= 0.3
   if (inGilt(w, e)) power *= 1 + setPower.tadpole.hurt
+  power *= frailty(e)
   let crit = false
   let ambush = false
   // 妖怪之间的误伤和落石，要跟得上无底洞里越来越厚的体力
@@ -182,12 +184,13 @@ export function applyHit(w: World, e: Enemy, spec: HitSpec, dir: Facing, move: M
   const { boss, poise } = enemyDefs[e.kind]
   // 漏着气乱窜的时候打不停它
   let armored = soaked || (!!e.loose && !lethal)
-  if (poise > 0 && !soaked && !spoilt && w.aggro && !bound && !lethal && e.dizzy === 0 && (e.grounded || boss) && e.state === 'idle') {
+  if (poise > 0 && !soaked && !spoilt && w.aggro && !bound && !lethal && e.dizzy === 0 && (e.grounded || boss) && (e.state === 'idle' || (e.state === 'down' && planted(e)))) {
     const steady = e.steady > 0 ? 0.25 : 1
     // 门神埋头补画时下盘不稳，一挑就起
-    const uprooted = e.act === 'repaint' && move === 'launcher'
+    const uprooted = (e.act === 'repaint' && move === 'launcher') || tips(e, move, foe)
     e.poise -= (move === 'pillar' && steady === 1) || uprooted ? Infinity : damage * (foe ? 1 : 1 + inner.weight * innerPower.weight.poise) * (move in skills || isFormMove(move) ? 1.7 : 1) * (exposed ? 1.5 : 1) * steady
     armored = e.poise > 0
+    if (armored && move === 'launcher' && !foe && planted(e)) w.emit({ type: 'planted', x: e.x, y: e.y })
     if (!armored) {
       e.poise = poise
       w.emit({ type: 'poiseBreak', x: e.x, y: e.y })
@@ -239,6 +242,7 @@ export function applyHit(w: World, e: Enemy, spec: HitSpec, dir: Facing, move: M
   e.bounced = false
   e.plunge = move === 'chase' && final && airborne && ky > 0
   if (airborne || ky < 0) {
+    if (e.kind === 'bamboo' && !airborne) w.emit({ type: 'splay', x: e.x, y: e.y })
     e.vy = ky
     e.grounded = false
     e.juggle++

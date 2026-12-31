@@ -1,6 +1,6 @@
 import { begin } from './ai'
 import { atWell, INK_FULL, seekInk, spit } from './brush'
-import { attacks, BELLOW_REACH, HOOK_RANGE, SHUT_NEAR, SHUT_POST, type AttackId } from './attacks'
+import { attacks, BELLOW_REACH, FOLD_NEAR, HOOK_RANGE, SHUT_NEAR, SHUT_POST, STAKE_FAR, type AttackId } from './attacks'
 import { copies } from './copying'
 import { enemyDefs, type Enemy, type EnemyKind } from './enemies'
 import { clamp, type Facing } from './geometry'
@@ -367,6 +367,15 @@ export const brains: Record<EnemyKind, Brain | null> = {
       e.grounded = false
       e.cooldown = 40
     },
+  },
+  bamboo: {
+    choose(_w, _e, { dist, melee, facing }) {
+      if (!facing || !melee) return null
+      if (dist < FOLD_NEAR) return 'fold'
+      return dist < STAKE_FAR ? 'stake' : null
+    },
+    wander: lumber(112),
+    rise: steady(30),
   },
 }
 

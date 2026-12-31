@@ -14,7 +14,7 @@ type Stagehands = Pick<GameScene, 'world' | 'sfx' | 'effects' | 'hud' | 'monkey'
 const DENY_LINES = { dodge: '石头身子，闪不动', skill: '变身时只会 J 和 U，按 Q 变回来', cooldown: '还在喘气，等等再冲', fury: '怒气攒满才能变身' }
 
 /** 头一回碰上时提点一句 */
-const HINTS = { string: '纸鹰打不死。跳起来一棍打在线上，线就断了', bag: '风囊鼬鼓风的时候，绕到背后打破它的皮囊' }
+const HINTS = { string: '纸鹰打不死。跳起来一棍打在线上，线就断了', bag: '风囊鼬鼓风的时候，绕到背后打破它的皮囊', frame: '篾骨将站着又硬又稳，挑山一挑就散架，半空里最怕打' }
 
 const BOOTY: Record<Booty, { name: string; tint: number }> = { fury: { name: '怒气', tint: 0xffa03c }, mp: { name: '灵力', tint: 0x6fc4ff } }
 
@@ -157,6 +157,19 @@ export function playCue(s: Stagehands, e: GameEvent) {
     case 'foeSwing':
       if (e.attack === 'skim') sfx.glide(world.enemies.filter((n) => n.act === 'skim' && n.id !== e.enemy && n.actFrame > n.windup).length)
       else if (e.attack === 'bellow') sfx.bellow()
+      else if (e.attack === 'fold') sfx.clack()
+      break
+    case 'stake':
+      sfx.stake()
+      fx.stake(e.x)
+      break
+    case 'splay':
+      sfx.splay()
+      fx.splay(e.x, e.y)
+      break
+    case 'planted':
+      sfx.clack()
+      fx.shout(e.x, e.y - 150, '扎稳了', '#ffd98f')
       break
     case 'bagBurst':
       sfx.bagBurst()

@@ -5,7 +5,7 @@ export type AttackId =
   | 'peck' | 'dive' | 'riposte' | 'drip' | 'burst' | 'hook' | 'bless' | 'petal' | 'snap' | 'gulp' | 'pearls' | 'surge' | 'mirage'
   | 'lurk' | 'pilfer' | 'burrow' | 'shut' | 'swat' | 'repaint' | 'copy'
   | 'swab' | 'splash' | 'glyph' | 'dip' | 'dragon' | 'dot'
-  | 'skim' | 'bellow' | 'nip' | 'stoop'
+  | 'skim' | 'bellow' | 'nip' | 'stoop' | 'stake' | 'fold'
 
 export interface AttackDef {
   name: string
@@ -209,6 +209,15 @@ export const attacks: Record<AttackId, AttackDef> = {
     name: '扑食', windup: 48, active: 10, recovery: 46, cooldown: 110, damage: 13, stun: 24, knockX: 3, knockY: -6,
     token: false, box: none,
   },
+  // ---- 篾骨将：地上硬，天上脆，见 bamboo.ts ----
+  stake: {
+    name: '竹刺', windup: 50, active: 34, recovery: 46, cooldown: 120, damage: 12, stun: 24, knockX: 3, knockY: -8,
+    token: true, box: none,
+  },
+  fold: {
+    name: '合骨', windup: 36, active: 6, recovery: 50, cooldown: 90, damage: 20, stun: 28, knockX: 8, knockY: -7,
+    token: true, box: { x: 0, y: -130, w: 140, h: 130 },
+  },
 }
 
 /** 关门：两扇各离玩家多远才起手，平时守在多远的地方，每帧最快冲多远，合上时各自离门缝多远，撞晕多久 */
@@ -245,6 +254,10 @@ export const BELLOW_HIGH = 110
 export const STOOP_LOCK = 16
 export const STOOP_HALF = 40
 export const HAWK_HEIGHT = 210
+
+/** 篾骨将：多近就用合骨，竹刺最远用到多远 */
+export const FOLD_NEAR = 130
+export const STAKE_FAR = 340
 
 /** 砸地的余波：只波及站在地上的目标 */
 export const QUAKE_REACH = 175

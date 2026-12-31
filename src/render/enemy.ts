@@ -219,6 +219,17 @@ const bones: Record<EnemyKind, Bone[]> = {
     { key: 'flyerReel', x: 19, y: -44, move: (m) => (m.dizzy ? { dx: 12, dy: 38, rot: 1.4 } : { rot: 0.24 + flyerPull(m) * 1.4 + (m.act === 'stoop' && m.wind > 0 ? sin(m.t * 0.5) * 0.12 : 0), dy: -abs(step(m, 0)) * 3 }) },
     { key: 'flyerArm', x: 5, y: -36, move: (m) => ({ rot: flyerArm(m) - 0.1, dy: flyerSit(m) }) },
   ],
+  bamboo: [
+    { key: 'bambooFlag', x: -12, y: -84, dark: true, move: (m) => splay(m, -30, -26, -0.7, { rot: -0.42 + sin(m.t * 0.06) * 0.05 }) },
+    { key: 'bambooFlag', x: -3, y: -88, move: (m) => splay(m, 6, -40, 0.5, { rot: -0.12 + sin(m.t * 0.06 + 1) * 0.05 }) },
+    { key: 'bambooArm', x: -27, y: -90, dark: true, move: (m) => splay(m, -34, 4, 1.2, { rot: bambooArm(m, -1) }) },
+    { key: 'bambooLeg', x: -14, y: -44, dark: true, move: (m) => splay(m, -22, 14, 0.7, { rot: step(m, 0) * 0.34, dy: -Math.max(0, step(m, 1.6)) * 7 }) },
+    { key: 'bambooLeg', x: 13, y: -44, move: (m) => splay(m, 22, 16, -0.8, { rot: step(m, 3.14) * 0.34, dy: -Math.max(0, step(m, 4.7)) * 7 }) },
+    // 合骨时整个架子像折扇一样朝前一合
+    { key: 'bambooTorso', x: 0, y: -42, move: (m) => splay(m, 0, 0, 0.16, { rot: bambooLean(m), sx: m.act === 'fold' ? 1 + swing(m, 0.18, -0.44) : 1, dy: -abs(step(m, 0)) * 3 }) },
+    { key: 'bambooHead', x: 3, y: -101, move: (m) => splay(m, 14, -30, 0.6, { rot: bambooLean(m) * 0.7 + sin(m.t * 0.05) * 0.03 - m.hurt * 0.2, dx: bambooLean(m) * 58, dy: -abs(step(m, 0)) * 4 + abs(bambooLean(m)) * 8 }) },
+    { key: 'bambooArm', x: 28, y: -90, move: (m) => splay(m, 36, -6, -1.3, { rot: bambooArm(m, 1), dx: bambooLean(m) * 46 }) },
+  ],
 }
 
 /** 秃笔翁正悬在墙前画龙或者点睛 */
@@ -298,6 +309,21 @@ function weaselBag(m: Mood): Shift {
 }
 /** 身子往前压多少：吹之前先往后仰，再使劲往前送；咬的时候整个探出去 */
 const weaselLean = (m: Mood) => (m.act === 'bellow' ? swing(m, -0.26, 0.24) : m.act === 'nip' ? swing(m, -0.3, 0.6) : 0)
+
+/** 离了地就散架：各个零件往四下里飘开，一边飘一边转 */
+function splay(m: Mood, dx: number, dy: number, rot: number, base: Shift): Shift {
+  const k = m.air && m.hurt > 0.3 ? Math.min(1, m.hurt * 1.5) * (0.86 + sin(m.t * 0.16 + dx) * 0.14) : 0
+  return { ...base, dx: (base.dx ?? 0) + dx * k, dy: (base.dy ?? 0) + dy * k, rot: (base.rot ?? 0) + rot * k }
+}
+/** 身子往前压多少 */
+const bambooLean = (m: Mood) => (m.act === 'fold' ? swing(m, -0.16, 0.34) : m.act === 'stake' ? swing(m, -0.1, 0.24) : sin(m.t * 0.045) * 0.025 - m.hurt * 0.06)
+/** 合骨：两臂张开再往前一夹；竹刺：前手高高举起，一把插进地里 */
+function bambooArm(m: Mood, side: 1 | -1) {
+  const idle = side * 0.12 + sin(m.t * 0.045 + side) * 0.05 + step(m, side > 0 ? 0 : 3.14) * 0.26
+  if (m.act === 'fold') return idle + swing(m, side * -1.5, side > 0 ? -1.15 : -1.75)
+  if (m.act === 'stake') return side > 0 ? idle + swing(m, -2.6, -0.5) + (m.strike > 0 ? sin(m.t * 1.1) * 0.05 : 0) : idle + swing(m, 0.5, 0.3)
+  return idle + m.hurt * 0.4 * side
+}
 
 /** 牵线童往后拽线的幅度 */
 const flyerPull = (m: Mood) => (m.act === 'stoop' ? (m.wind > 0 ? -0.3 * easeOut(m.wind) : m.strike > 0 ? 0.34 : -0.2 + sin(m.t * 0.6) * 0.12) : 0)
@@ -435,6 +461,11 @@ function stance(kind: EnemyKind, m: Mood): Required<Shift> {
     out.dx = swing(m, -8, 6)
   } else if (kind === 'puffer') {
     out.rot = m.walk * 0.12
+  } else if (kind === 'bamboo') {
+    if (m.act === 'fold') out.dx = swing(m, -10, 20)
+    else if (m.act === 'stake') out.dy = swing(m, -4, 9)
+    // 走起来一步一咯吱
+    else if (m.walk) out.rot = sin(m.t * 0.32) * 0.03
   } else if (kind === 'weasel') {
     if (m.leak) Object.assign(out, { rot: m.t * 0.42, sx: 0.94, sy: 0.94 })
     else if (m.act === 'nip') out.dx = swing(m, -8, 16)

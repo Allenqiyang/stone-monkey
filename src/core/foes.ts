@@ -5,6 +5,7 @@ import { boonPower } from './boons'
 import { kill } from './combat'
 import { enemyDefs, spawnEnemy, type Enemy, type Spawn } from './enemies'
 import { stepHawk } from './flyer'
+import { BRACE_FRAMES, splayCap } from './bamboo'
 import { blast, burstCorpse } from './foe-attacks'
 import { approach, clamp, overlaps } from './geometry'
 import { setPower } from './gear'
@@ -49,6 +50,7 @@ export function stepEnemy(w: World, e: Enemy) {
   if (++e.calm > 150) e.poise = enemyDefs[e.kind].poise
   if (e.stun > 0) e.stun--
   if (e.steady > 0) e.steady--
+  if (e.braced > 0) e.braced--
   if (e.dizzy > 0 && --e.dizzy === 0 && enemyDefs[e.kind].gates) {
     e.steady = STEADY_FRAMES
     spit(w, e)
@@ -104,7 +106,7 @@ export function stepEnemy(w: World, e: Enemy) {
     const g = t.gravity * (1 + e.juggle * w.tuning.combat.juggleGravityStep)
     const from = e.y
     e.y += e.vy + g / 2
-    e.vy = Math.min(e.vy + g, t.maxFall, sinkCap(w, e))
+    e.vy = Math.min(e.vy + g, t.maxFall, sinkCap(w, e), splayCap(e))
     const floor = e.vy >= 0 ? w.surface(e.x, from, e.y) : null
     if (floor !== null) landEnemy(w, e, floor)
   }
@@ -188,6 +190,7 @@ function landEnemy(w: World, e: Enemy, floor: number) {
   const speed = e.vy
   e.y = floor
   w.emit({ type: 'enemyLand', x: e.x, y: e.y, speed })
+  if (e.kind === 'bamboo') e.braced = BRACE_FRAMES
   if (e.plunge) crater(w, e)
   if (e.state === 'idle' && (!e.act || enemyDefs[e.kind].gates) && !e.dying) {
     // 只是从高处落下，不算被击倒。身形太重的总是稳稳落地

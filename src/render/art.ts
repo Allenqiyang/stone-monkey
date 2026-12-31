@@ -5,6 +5,7 @@ import type { SkillId } from '../core/skills'
 import { gearBody, gearBox, tones } from './gear-art'
 import { abyss } from './parts/abyss'
 import { alley } from './parts/alley'
+import { bamboo } from './parts/bamboo'
 import { bay } from './parts/bay'
 import { bell } from './parts/bell'
 import { brush } from './parts/brush'
@@ -53,7 +54,7 @@ const ART_SCALE = 5
  */
 export const shelves: Record<string, Part>[] = [
   monkey,
-  shroom, jar, brute, vine, bell, heron, puffer, tadpole, rat, guard, copycat, brush, wyrm, catfish, lotus, clam, swallow, weasel, flyer, shots,
+  shroom, jar, brute, vine, bell, heron, puffer, tadpole, rat, guard, copycat, brush, wyrm, catfish, lotus, clam, swallow, weasel, flyer, bamboo, shots,
   cloud, grove, kilns, vinewood, tablets, observatory, alley, bay, wreck, waterside, mirage, mural, home, haven, abyss, common, dojo,
 ]
 const parts: Record<string, Part> = Object.assign({}, ...shelves)

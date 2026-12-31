@@ -1032,6 +1032,21 @@ export class Effects {
     this.shake(3)
   }
 
+  /** 竹刺破土 */
+  stake(x: number) {
+    this.dust(x, 0, 6, 4)
+    this.shatter(x, -8, 0, 6, [0x6b5236, 0xd9a45c, 0xffe6b0], 6)
+    this.shake(2.4)
+  }
+
+  /** 篾骨将被挑散了架子 */
+  splay(x: number, y: number) {
+    this.shatter(x, y - 70, 0, 18, enemyLooks.bamboo.debris, 9)
+    this.add({ tex: 'circle_05', x, y: y - 64, from: 50, to: 230, life: 14, tint: 0xffe6b0 })
+    this.shout(x, y - 150, '散架', '#ffe6b0')
+    this.shake(5)
+  }
+
   /** 坐在地上哭，眼泪往两边飞 */
   weep(x: number, y: number) {
     for (const side of [-1, 1]) this.shatter(x + side * 9, y, side, 1, [0x9fd8ff, 0xdff3ff], 3)

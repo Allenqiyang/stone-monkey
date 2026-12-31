@@ -608,6 +608,28 @@ export class Sfx {
     ;[0.24, 0.62, 1].forEach((t, i) => this.tone(690 - i * 40, 430, 0.32, 0.13, 'triangle', t))
   }
 
+  /** 竹刺破土：一根接一根 */
+  stake() {
+    this.burst(900, 2600, 0.12, 0.6)
+    this.tone(260, 520, 0.1, 0.3, 'triangle')
+    this.tone(110, 50, 0.16, 0.5)
+  }
+
+  /** 合骨：一声脆的竹板 */
+  clack() {
+    this.burst(2600, 1500, 0.06, 0.9)
+    this.tone(980, 760, 0.09, 0.34, 'square')
+    this.tone(150, 60, 0.18, 0.6)
+  }
+
+  /** 散架：竹片哗啦啦 */
+  splay() {
+    ;[0, 0.04, 0.09, 0.13, 0.2, 0.28].forEach((t, i) => {
+      this.burst(2900 - i * 240, 1600, 0.05, 0.42, 'bandpass', 3, t)
+      this.tone(1240 - (i % 3) * 210, 900, 0.05, 0.13, 'square', t)
+    })
+  }
+
   /** 纸鹰扎在地上 */
   hawkLand() {
     this.burst(2400, 500, 0.12, 0.5)
@@ -670,6 +692,9 @@ export class Sfx {
       s.burst(300, 900, 0.62, 0.22, 'bandpass', 4)
     },
     nip: Sfx.tick,
+    stake: Sfx.heavy,
+    // 竹骨绷得咯吱响
+    fold: (s) => [0, 0.16, 0.3, 0.42].forEach((t, i) => s.tone(300 + i * 70, 380 + i * 90, 0.09, 0.16, 'square', t)),
     stoop: (s) => {
       s.tone(1500, 1050, 0.3, 0.12, 'triangle')
       s.tone(1120, 860, 0.22, 0.08, 'triangle', 0.2)

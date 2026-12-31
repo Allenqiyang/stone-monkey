@@ -2,6 +2,7 @@ import {
   attacks, DIG_FRAMES, DIVE_HEIGHT, DIVE_LOCK, DROP_HEIGHT, DROP_LOCK, DROP_REACH, HOOK_HEIGHT, HOOK_RANGE, LURK_BURST, LURK_CREEP, LURK_FALL, LURK_LEAP, LURK_LOCK, LURK_NEAR, LURK_SPEED, PILFER_SPEED, QUAKE_REACH, ROOT_FRAMES, SNARE_LOCK, SNARE_RADIUS,
   type AttackId,
 } from './attacks'
+import { chaseUp, stake } from './bamboo'
 import { brains, holeFor, needy, sizeUp } from './brains'
 import { aimPen, atWell, dip, glyphSpan, pickGlyph, swabPool, write } from './brush'
 import { copySpan, perform, rehearse } from './copying'
@@ -160,6 +161,7 @@ export function begin(w: World, e: Enemy, id: AttackId) {
   if (id === 'shut') shutTogether(w, e)
   if (id === 'skim') aimSkim(w, e, 0)
   if (id === 'bellow') w.hint('bag')
+  if (id === 'stake' || id === 'fold') w.hint('frame')
   if (id === 'stoop') {
     e.hawk!.again = false
     w.hint('string')
@@ -368,6 +370,11 @@ function during(w: World, e: Enemy, id: AttackId, t: number) {
   else if (id === 'skim') skim(w, e, t)
   else if (id === 'bellow') bellow(w, e, t)
   else if (id === 'stoop') stoop(w, e, t)
+  else if (id === 'stake') stake(w, e, t)
+  else if (id === 'fold') {
+    strike(w, e, box, d)
+    chaseUp(w, e, t)
+  }
   else if (id === 'shut') shut(w, e, t)
   else if (id === 'copy') perform(w, e, t)
   else if (id === 'glyph') write(w, e, t)

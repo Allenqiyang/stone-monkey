@@ -5,7 +5,7 @@ import type { DropRule } from './gear'
 import type { Facing } from './geometry'
 import type { Hitbox } from './moves'
 
-export type EnemyKind = 'dummy' | 'shroom' | 'jar' | 'vine' | 'brute' | 'bell' | 'heron' | 'puffer' | 'catfish' | 'lotus' | 'clam' | 'tadpole' | 'rat' | 'guard' | 'copycat' | 'brush' | 'swallow' | 'weasel' | 'flyer'
+export type EnemyKind = 'dummy' | 'shroom' | 'jar' | 'vine' | 'brute' | 'bell' | 'heron' | 'puffer' | 'catfish' | 'lotus' | 'clam' | 'tadpole' | 'rat' | 'guard' | 'copycat' | 'brush' | 'swallow' | 'weasel' | 'flyer' | 'bamboo'
 
 export interface EnemyDef {
   name: string
@@ -135,6 +135,10 @@ export const enemyDefs: Record<EnemyKind, EnemyDef> = {
     name: '牵线童', hp: 190, weight: 0.9, xp: 75, speed: 2.4, poise: 0, turnFrames: 6, body: { x: -22, y: -72, w: 44, h: 72 },
     bounty: 6, squad: { cost: 2.3, from: 16, most: 1, meek: true },
   },
+  bamboo: {
+    name: '篾骨将', hp: 720, weight: 1.3, xp: 120, speed: 1.1, poise: 110, turnFrames: 34, body: { x: -42, y: -124, w: 84, h: 124 },
+    bounty: 9, squad: { cost: 4.3, from: 18, most: 1, heavy: true, meek: true },
+  },
 }
 
 /** flat 是门神倒下后剩的那圈白描轮廓：打不到，也还不算倒下 */
@@ -252,6 +256,8 @@ export interface Enemy {
   /** 牵线童放着的纸鹰；断了线的话，还要多久才扎得好下一只 */
   hawk: Hawk | null
   twine: number
+  /** 篾骨将落地后还扎稳多少帧，这段时间挑不动 */
+  braced: number
 }
 
 /** 牵线童放的纸鹰：此刻飞在哪、要扑的那片地面多高、这一回是不是已经扑过一次。怎么飞见 flyer.ts */
@@ -292,6 +298,6 @@ export function spawnEnemy(id: number, s: Spawn, tough = 1): Enemy {
     rage: false, summons: 0, snag: 0, shield: s.elite === 'shell' ? Math.round(hp * SHELL) : 0, blocks: 0, ally: 0, reeling: false, phantom: false, veil: 0, tug: 0, gate: 0, steady: 0,
     elite: s.elite ?? null, size: leader ? ELITE_SIZE : 1, burn: 0, loot: null, hole: 0, cornered: 0,
     mate: 0, outline: 0, mended: false, memo: null, memoLeft: 0, copy: null, wise: 0, span: null, ink: 3, thirst: 0, glyph: null, arc: null, lent: false, loose: null,
-    hawk: s.kind === 'flyer' ? newHawk(s.x, s.y ?? 0) : null, twine: 0,
+    hawk: s.kind === 'flyer' ? newHawk(s.x, s.y ?? 0) : null, twine: 0, braced: 0,
   }
 }

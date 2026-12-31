@@ -24,7 +24,7 @@ import { pickUp, stepLoot, stepTreats } from './rewards'
 import { stepShots } from './shots'
 import { MAX_MP, maxHp, newHero, perkPower, skillIds, type Hero, type SkillId } from './skills'
 import { dojo, STATION_REACH, type Section, type StageDef, type Station } from './stage'
-import { EDGE, GROUND_Y, grown, isDead, newRun, type Bolt, type Combo, type DenyReason, type Echo, type Entity, type GameEvent, type Gilt, type Gust, type HurtResult, type Leak, type LevelRun, type Loot, type Player, type PlayerHit, type Puddle, type Shot, type Treat, type Trial } from './state'
+import { EDGE, GROUND_Y, grown, isDead, newRun, type Bolt, type Combo, type DenyReason, type Echo, type Entity, type GameEvent, type Gilt, type Gust, type HurtResult, type Leak, type Lesson, type LevelRun, type Loot, type Player, type PlayerHit, type Puddle, type Shot, type Treat, type Trial } from './state'
 import { stepStorm } from './storm'
 import { cloneTuning, type Tuning } from './tuning'
 import { stepVents, stepWind } from './wind'
@@ -58,7 +58,7 @@ export class World {
   wyrm: Wyrm | null = null
   /** 上一帧是不是踩在墨里，和这一趟已经提点过的事 */
   wet = false
-  told = new Set<'ink' | 'pair' | 'gust' | 'vent' | 'string' | 'bag'>()
+  told = new Set<'ink' | 'pair' | 'gust' | 'vent' | Lesson>()
   peaches: Treat[] = []
   /** 玉露，和连着几只小怪没掉过了 */
   dews: Treat[] = []
@@ -280,7 +280,7 @@ export class World {
   }
 
   /** 头一回碰上什么新鲜事，提点一句。一趟只说一次 */
-  hint(what: 'string' | 'bag') {
+  hint(what: Lesson) {
     if (this.told.has(what)) return
     this.told.add(what)
     this.emit({ type: 'hint', what })

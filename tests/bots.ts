@@ -1,5 +1,6 @@
 import { attackPhase, anchorAt, isShut } from '../src/core/ai'
 import { attacks, BLAST_RADIUS, BOLT_HALF, BOLT_WARN, LURK_CREEP, LURK_LOCK, STOOP_HALF, STOOP_LOCK } from '../src/core/attacks'
+import { STAKE_GAP, STAKE_HALF, STAKES } from '../src/core/bamboo'
 import { glyphs, HENG, penAt, SHU, strokeFrames, strokesLocked } from '../src/core/brush'
 import { LEAP_FRAMES } from '../src/core/copying'
 import type { Enemy } from '../src/core/enemies'
@@ -190,6 +191,23 @@ function faceHawk(w: World, t: number): InputFrame | null {
   return null
 }
 
+/** 篾骨将的竹刺：快冒到脚下时跳起来，手里的招收不回来就闪 */
+function hopStakes(w: World): InputFrame | null {
+  const p = w.player
+  for (const e of w.enemies) {
+    if (e.act !== 'stake') continue
+    const wait = STAKES.map((far, i) => ({ x: e.x + e.facing * far, wait: e.windup + 1 + i * STAKE_GAP - e.actFrame }))
+      .filter((s) => Math.abs(s.x - p.x) < STAKE_HALF + 34 && s.wait > -9)
+      .map((s) => s.wait)[0]
+    if (wait === undefined || wait > 14) continue
+    if (!p.grounded) return frame([], ['jump'])
+    if (p.dodge > 0) return frame()
+    if (p.move) return wait <= 3 ? frame(['dodge']) : frame()
+    return wait <= 9 ? frame(['jump'], ['jump']) : frame()
+  }
+  return null
+}
+
 /** 风囊鼬鼓着皮囊：跑到它背后给一下 */
 function popBag(w: World, t: number): InputFrame | null {
   const p = w.player
@@ -208,7 +226,7 @@ export const careful: Bot = (w, t) => {
   if (p.rooted > 0) return frame(t % 6 ? [] : [t % 12 ? 'left' : 'right'])
   const near = (x: number, range: number) => Math.abs(x - p.x) < range
   const danger = w.enemies.some((e) => {
-    if (!e.act || !['butt', 'slam', 'whip', 'charge', 'clap', 'drop', 'peck', 'dive', 'riposte', 'snap', 'burst', 'swat', 'swab', 'nip'].includes(e.act) || !near(e.x, 240)) return false
+    if (!e.act || !['butt', 'slam', 'whip', 'charge', 'clap', 'drop', 'peck', 'dive', 'riposte', 'snap', 'burst', 'swat', 'swab', 'nip', 'fold'].includes(e.act) || !near(e.x, 240)) return false
     const left = e.windup - e.actFrame
     // 蓄力末尾停手，出手瞬间闪开
     return left <= 2 && left > -14
@@ -216,7 +234,7 @@ export const careful: Bot = (w, t) => {
   if (danger) return p.dodge > 0 ? frame() : frame(['dodge'])
   const bird = meetSwallow(w)
   if (bird) return bird
-  const hawk = faceHawk(w, t) ?? popBag(w, t)
+  const hawk = hopStakes(w) ?? faceHawk(w, t) ?? popBag(w, t)
   if (hawk) return hawk
   const writer = w.enemies.find((e) => e.kind === 'brush' && e.state === 'idle')
   const dodgeWyrm = faceWyrm(w, writer)
@@ -301,6 +319,9 @@ export const careful: Bot = (w, t) => {
   // 蓑衣鹭架着招时用挑山破开
   const guard = w.enemies.find((e) => e.kind === 'heron' && e.state === 'idle' && !e.act && e.dizzy === 0 && near(e.x, 95))
   if (guard && w.castBlock('launcher') === null) return frame(['launcher'], [guard.x > p.x ? 'right' : 'left'])
+  // 篾骨将没扎稳就挑起来
+  const frail = w.enemies.find((e) => e.kind === 'bamboo' && e.state === 'idle' && e.grounded && e.braced === 0 && near(e.x, 95))
+  if (frail && w.castBlock('launcher') === null) return frame(['launcher'], [frail.x > p.x ? 'right' : 'left'])
   // 门神：看见一扇去补画就抢着打断；平时挑体力厚的那扇打，好一起放倒
   const painter = w.enemies.find((e) => e.kind === 'guard' && e.state === 'idle' && fallenMate(w, e))
   if (painter) {

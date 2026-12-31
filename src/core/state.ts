@@ -214,6 +214,9 @@ export const MIRAGE_LIFE = 40
 /** 莲灯四件套：灯罩重新撑起需要的帧数 */
 export const WARD_FRAMES = setPower.lotus.ward
 
+/** 头一回碰上时要提点的：割线、破囊、挑散架子 */
+export type Lesson = 'string' | 'bag' | 'frame'
+
 /** aloft 是没有敌人在半空，赶月追不了 */
 export type DenyReason = 'mp' | 'fury' | 'cooldown' | 'locked' | 'aloft'
 
@@ -356,7 +359,10 @@ export type GameEvent =
   | { type: 'hawkLost'; x: number; y: number; dir: Facing }
   | { type: 'hawkMade'; x: number; y: number }
   | { type: 'hawkLand'; x: number; y: number }
-  | { type: 'hint'; what: 'string' | 'bag' }
+  | { type: 'stake'; x: number }
+  | { type: 'splay'; x: number; y: number }
+  | { type: 'planted'; x: number; y: number }
+  | { type: 'hint'; what: Lesson }
 
 export interface Combo {
   hits: number

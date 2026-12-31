@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { floorAt } from '../src/core/abyss'
 import { attackPhase, interrupt } from '../src/core/ai'
-import { attacks, BELLOW_REACH, HAWK_HEIGHT, SKIM_GAP, SKIM_LOCK, SKIM_SPAN, STOOP_HALF, STOOP_LOCK, type AttackId } from '../src/core/attacks'
+import { attacks, BELLOW_REACH, FOLD_NEAR, HAWK_HEIGHT, SKIM_GAP, SKIM_LOCK, SKIM_SPAN, STOOP_HALF, STOOP_LOCK, type AttackId } from '../src/core/attacks'
+import { BRACE_FRAMES, STAKE_GAP, STAKE_HALF, STAKES } from '../src/core/bamboo'
+import { applyHit } from '../src/core/combat'
 import { enemyDefs, type Enemy, type EnemyKind, type Spawn } from '../src/core/enemies'
 import { CRY_FRAMES, handOf, STRING_SAFE, stringOf, TWINE_FRAMES } from '../src/core/flyer'
 import { crossing, type Facing } from '../src/core/geometry'
@@ -817,6 +819,164 @@ describe('牵线童', () => {
   })
 })
 
+describe('篾骨将', () => {
+  const use = (e: Enemy, act: AttackId, windup = 20) => Object.assign(e, { act, actFrame: 0, windup, struck: false, span: null })
+  const general = (gap = 60, extra: Spawn[] = []) => {
+    const w = yard([{ kind: 'bamboo', x: 1000 + gap }, ...extra])
+    w.freeCast = true
+    w.player.facing = 1
+    return { w, e: w.enemies[0] }
+  }
+  const strikes = (events: GameEvent[], id: number) => events.flatMap((n) => (n.type === 'hit' && n.enemy === id ? [n.damage] : []))
+  /** 打一下 100 点的，看实际掉多少 */
+  const poke = (w: World, e: Enemy, foe = false) => {
+    const { hp } = e
+    applyHit(w, e, { damage: 100, hitstop: 0, hitstun: 20, knockX: 0, knockY: 0, airKnockX: 0, airKnockY: 0, shake: 0 }, 1, 'light1', { x: e.x - 5, y: e.y - 40, w: 10, h: 10 }, false, foe)
+    return hp - e.hp
+  }
+
+  it('站在地上只受七成伤，离了地受一倍六；同伙误伤也一样', () => {
+    for (const foe of [false, true]) {
+      const { w, e } = general()
+      expect(poke(w, e, foe)).toBe(70)
+      fling(e, -4)
+      expect(poke(w, e, foe)).toBe(160)
+    }
+  })
+
+  it('挑山一挑就起，不用先打空韧性；普攻照样要先打空', () => {
+    const { w, e } = general()
+    const events = until(w, () => !e.grounded, 30, frame(['launcher']))
+    expect(count(events, 'splay')).toBe(1)
+    expect(e.y < 0 || e.vy < 0).toBe(true)
+
+    const hit = general()
+    until(hit.w, () => hit.e.hp < enemyDefs.bamboo.hp, 20, frame(['attack']))
+    expect(hit.e).toMatchObject({ grounded: true, state: 'idle' })
+  })
+
+  it('散了架子落得慢，每帧最多落 4；赶月砸下来的不算', () => {
+    const { w, e } = general()
+    until(w, () => !e.grounded, 30, frame(['launcher']))
+    let air = 0
+    while (!e.grounded) {
+      w.step(frame())
+      air++
+      expect(e.vy).toBeLessThanOrEqual(4)
+    }
+    expect(air).toBeGreaterThan(60)
+
+    const slam = general().w
+    const [f] = slam.enemies
+    fling(f, 14)
+    Object.assign(f, { y: -200, plunge: true })
+    run(slam, 3)
+    expect(f.vy).toBeGreaterThan(10)
+  })
+
+  it('落地后扎稳四秒，这段时间挑不动，趴着的时候也一样；过了就又能挑', () => {
+    const { w, e } = general()
+    until(w, () => !e.grounded, 30, frame(['launcher']))
+    until(w, () => e.grounded, 200)
+    expect(e.braced).toBe(BRACE_FRAMES)
+    let planted = 0
+    for (let t = 0; e.braced > 6; t++) {
+      e.poise = enemyDefs.bamboo.poise
+      if (!w.player.move) Object.assign(w.player, { x: e.x - 60, facing: 1 })
+      w.step(frame(t % 40 === 0 ? ['launcher'] : []))
+      planted += count(w.events, 'planted')
+      expect(e.grounded).toBe(true)
+    }
+    expect(planted).toBeGreaterThan(3)
+    until(w, () => e.braced === 0 && !w.player.move, 60)
+    Object.assign(w.player, { x: e.x - 60, facing: 1 })
+    until(w, () => !e.grounded, 30, frame(['launcher']))
+  })
+
+  it('扎稳的时候，打空韧性照样挑得起来', () => {
+    const { w, e } = general()
+    e.braced = BRACE_FRAMES
+    e.poise = 5
+    until(w, () => e.state === 'stun', 20, frame(['attack']))
+    expect(e.grounded).toBe(true)
+    until(w, () => !w.player.move, 40)
+    Object.assign(e, { state: 'stun', stun: 40 })
+    Object.assign(w.player, { x: e.x - 60, facing: 1 })
+    until(w, () => !e.grounded, 30, frame(['launcher']))
+    expect(e.braced).toBeGreaterThan(100)
+  })
+
+  it('妖怪学来的挑山对它没有特殊效果', () => {
+    const { w, e } = general()
+    applyHit(w, e, w.moves.launcher, 1, 'launcher', { x: e.x - 5, y: -60, w: 10, h: 10 }, true, true)
+    expect(e).toMatchObject({ grounded: true, state: 'idle' })
+  })
+
+  it('竹刺从脚边往前依次冒出来，离它越远冒得越晚', () => {
+    const { w, e } = general(400)
+    e.facing = -1
+    use(e, 'stake')
+    const at: number[] = []
+    const xs: number[] = []
+    for (let t = 1; t <= 20 + attacks.stake.active; t++) {
+      w.step(frame())
+      for (const n of w.events) if (n.type === 'stake') at.push(t), xs.push(n.x)
+    }
+    expect(xs).toEqual(STAKES.map((far) => 1400 - far))
+    expect(at).toEqual([21, 21 + STAKE_GAP, 21 + STAKE_GAP * 2])
+  })
+
+  it('站在竹刺上会挨打；跳过去、站到两根中间都没事', () => {
+    const hurt = (gap: number, jumpAt: number | null = null) => {
+      const { w, e } = general(gap)
+      use(e, 'stake', 50)
+      let n = 0
+      for (let t = 0; t < 100; t++) {
+        w.step(jumpAt !== null && t >= jumpAt ? frame(t === jumpAt ? ['jump'] : [], ['jump']) : frame())
+        n += count(w.events, 'playerHit')
+      }
+      return n
+    }
+    for (const far of STAKES) expect(hurt(far), String(far)).toBe(1)
+    expect(hurt(135)).toBe(0)
+    expect(hurt(225)).toBe(0)
+    // 中间那块站得住的地方，左右至少有 16 像素宽
+    expect(STAKES[1] - STAKES[0] - STAKE_HALF * 2 - 32).toBeGreaterThanOrEqual(16)
+    STAKES.forEach((far, i) => expect(hurt(far, 42 + i * STAKE_GAP), String(far)).toBe(0))
+  })
+
+  it('合骨只打身前；落空而人退远了，马上接着出竹刺；绕到背后就只能干等收招', () => {
+    const { w, e } = general(100)
+    use(e, 'fold')
+    expect(count(run(w, 26), 'playerHit')).toBe(1)
+
+    const back = general(200)
+    use(back.e, 'fold')
+    run(back.w, 26)
+    expect(back.e).toMatchObject({ act: 'stake', windup: 30 })
+    expect(Math.abs(back.w.player.x - back.e.x)).toBeGreaterThan(FOLD_NEAR)
+
+    const behind = general(-200)
+    behind.e.facing = -1
+    use(behind.e, 'fold')
+    run(behind.w, 40)
+    expect(behind.e.act).toBe('fold')
+    expect(attackPhase(behind.e)?.phase).toBe('recovery')
+    expect(e.act).not.toBe('stake')
+  })
+
+  it('越重的撞得越疼：把它送去借风，比普通妖怪多三成', () => {
+    const lent = (kind: EnemyKind) => {
+      const w = yard([{ kind, x: 1400 }, { kind: 'shroom', x: 1490 }])
+      blow(w, 1)
+      fling(w.enemies[0], -9)
+      return strikes(until(w, () => w.enemies[0].lent, 80), w.enemies[1].id)[0]
+    }
+    expect(lent('dummy')).toBe(LEND_DAMAGE)
+    expect(lent('bamboo')).toBe(LEND_DAMAGE * enemyDefs.bamboo.weight)
+  })
+})
+
 describe('更凶的关卡', () => {
   /** 一段时间里每次出招的前摇、收招后的间隔 */
   const rhythm = (stage: StageDef) => {
@@ -886,8 +1046,11 @@ describe('大风和出场', () => {
     expect(waves.flatMap((n) => n.birds).some((s) => s.elite)).toBe(false)
   })
 
-  it('风囊鼬从第十四层、牵线童从第十六层起出现，一波各最多一只，当不了妖将', () => {
-    for (const [kind, from] of [['weasel', 14], ['flyer', 16]] as const) {
+  it('风囊鼬从第十四层、牵线童从第十六层、篾骨将从第十八层起出现，一波各最多一只，当不了妖将；四种混着来也不超过五只', () => {
+    const mixed = floors.flatMap((f) => f.stage.sections[0].waves).filter((wave) => new Set(wave.map((s) => s.kind).filter((k) => ['swallow', 'weasel', 'flyer', 'bamboo'].includes(k))).size >= 2)
+    expect(mixed.length).toBeGreaterThan(50)
+    for (const wave of mixed) expect(wave.length).toBeLessThanOrEqual(5)
+    for (const [kind, from] of [['weasel', 14], ['flyer', 16], ['bamboo', 18]] as const) {
       const waves = floors.flatMap((f) => f.stage.sections[0].waves.map((wave) => ({ depth: f.depth, mine: wave.filter((s) => s.kind === kind) }))).filter((n) => n.mine.length > 0)
       expect(Math.min(...waves.map((n) => n.depth)), kind).toBe(from)
       expect(Math.max(...waves.map((n) => n.mine.length)), kind).toBe(1)
@@ -900,6 +1063,8 @@ describe('大风和出场', () => {
     expect(kinds.filter((k) => k === 'swallow')).toHaveLength(2)
     expect(kinds).toContain('weasel')
     expect(kinds).toContain('flyer')
+    expect(kinds).toContain('bamboo')
+    for (const s of dojo.spawns) expect(s.x).toBeLessThan(dojo.width - 100)
     expect(dojo.vents).toHaveLength(1)
     const w = new World()
     expect(count(run(w, 1200), 'gust')).toBe(0)

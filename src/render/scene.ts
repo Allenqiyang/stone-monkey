@@ -38,6 +38,7 @@ import { drawRain, drawSplashes } from './rain'
 import { drawOutlines } from './sketch'
 import { finales, tunes, type FinaleId } from './tunes'
 import { drawBlessing, drawBolts, drawWarnings } from './warnings'
+import { drawBraced, StakeRow } from './stakes'
 import { drawVents, Gale } from './wind'
 
 /** 画布按 2 倍分辨率渲染，高清屏上不发虚 */
@@ -127,6 +128,7 @@ export class GameScene extends Phaser.Scene {
   private golden!: GoldenDragon
   readonly gale = new Gale()
   hawks!: HawkKites
+  private stakes!: StakeRow
   private homestead: Homestead | null = null
   private pit: Pit | null = null
   /** 灯灭时的暗幕，盖在角色上、特效下 */
@@ -200,6 +202,7 @@ export class GameScene extends Phaser.Scene {
     this.inkShade = new ShadeRig(this, cloneLayer)
     this.golden = new GoldenDragon(this, front)
     this.hawks = new HawkKites(this, this.orbLayer)
+    this.stakes = new StakeRow(this, pillarLayer)
     this.rideCloud = makePart(this, 'cloud').setVisible(false)
     this.stage.add([
       props, this.ground, back, this.backdrop, wall, this.shadows, pillarLayer, this.enemyLayer, cloneLayer, ghostLayer, scarfG, this.monkey.puppet.root, this.skinLayer,
@@ -686,6 +689,7 @@ export class GameScene extends Phaser.Scene {
     for (const n of world.entities) if (n.kind === 'clone' && n.age > 0) this.shadow(n.x, n.y, 40)
     this.shadow(px, py, world.form ? 84 : 46)
     drawVents(this.shadows, world, this.time0)
+    drawBraced(this.shadows, world)
     drawWarnings(this.shadows, world, this.time0)
     drawBolts(this.shadows, this.overlay, world, this.time0)
     drawBlessing(this.overlay, world, this.time0)
@@ -696,6 +700,7 @@ export class GameScene extends Phaser.Scene {
     this.inkShade.draw(world, this.overlay)
     this.golden.draw(world, this.time0)
     this.hawks.draw(this.overlay, world, this.time0, alpha)
+    this.stakes.draw(world)
     this.monkey.reach = world.reach
     this.drawMonkey(px, py)
     // 受击后的无敌时间用闪烁表示
