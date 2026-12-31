@@ -14,6 +14,7 @@ import { callWyrm, inGilt, staffEdge } from './heirlooms'
 import { isFormMove, type HitSpec, type MoveDef, type MoveId } from './moves'
 import { innerPower, MAX_INNER } from './inner'
 import { claim, dropDew, dropLoot, gainMp, gainSand, gainXp, mend, shedDew } from './rewards'
+import { brimming, lingering, sprout } from './ridge-gear'
 import { MAX_FURY, perkPower, rankPower, skillIds, skills, type SkillId } from './skills'
 import { hurtbox, isDead, isFlat, RESPAWN_FRAMES, untouchable } from './state'
 import { burstBag, holdsBag } from './weasel'
@@ -130,6 +131,7 @@ export function applyHit(w: World, e: Enemy, spec: HitSpec, dir: Facing, move: M
   if (!foe) {
     power *= (1 + w.stats.attack) * (w.edge > 0 ? 1 + setPower.shroom.edge : 1) * (airborne && w.sets.puffer >= 2 ? 1 + setPower.puffer.air : 1)
     if (move in skills && w.sets.copycat >= 2) power *= 1 + setPower.copycat.skill
+    power *= brimming(w)
     if (w.boon('giant')) power *= 1 + boonPower.giant.damage
     if (w.boon('brink') && w.player.hp < w.maxHp / 2) power *= 1 + w.boon('brink') * boonPower.brink.damage
     // 乘隙：收招不及、晕眩、露出空当的敌人
@@ -172,7 +174,7 @@ export function applyHit(w: World, e: Enemy, spec: HitSpec, dir: Facing, move: M
   }
   const lethal = e.hp <= 0 && !e.dying
   if (!foe) {
-    w.combo = { hits: w.combo.hits + 1, damage: w.combo.damage + damage, linger: c.comboWindow }
+    w.combo = { hits: w.combo.hits + 1, damage: w.combo.damage + damage, linger: c.comboWindow + lingering(w) }
     callWyrm(w)
     if (!(move in skills)) gainMp(w, s.mpOnHit)
     // 绝技本身不攒怒气，避免无限循环
@@ -195,6 +197,7 @@ export function applyHit(w: World, e: Enemy, spec: HitSpec, dir: Facing, move: M
     if (!armored) {
       e.poise = poise
       w.emit({ type: 'poiseBreak', x: e.x, y: e.y })
+      if (!foe) sprout(w, e.x)
       // Boss 被破防后会晕一阵，这是最好的输出机会
       if (hulk) interrupt(e, 36)
       if (boss) {

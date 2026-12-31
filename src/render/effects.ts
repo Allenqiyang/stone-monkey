@@ -1117,6 +1117,44 @@ export class Effects {
     this.shake(12)
   }
 
+  /** 沙燕：闪身穿过去，在敌人身上划一道 */
+  graze(x: number, y: number, dir: number) {
+    this.add({ tex: 'trace_01', x: x - dir * 70, y, vx: dir * 26, drag: 0.84, aim: true, from: 210, to: 60, sx: 0.3, life: 11, tint: 0xffffff })
+    this.add({ tex: 'star_06', x, y, from: 40, to: 130, life: 9, rot: 0.5, tint: 0xff9a7c })
+    for (let i = 0; i < 4; i++) this.add({ tex: 'spark_05', x, y, vx: dir * rand(3, 8), vy: rand(-4, 3), drag: 0.9, from: 30, to: 8, life: 13, rot: rand(0, 6), tint: pick([0xe0402e, 0x51547e, 0xfffaf0]) })
+  }
+
+  /** 风囊：突刺刺出一阵风 */
+  squall(x: number, y: number, dir: number, reach: number) {
+    for (let i = 0; i < 12; i++) this.add({ tex: 'trace_01', x: x + dir * rand(10, 70), y: y + rand(-64, 40), vx: dir * rand(16, 26), drag: 0.94, aim: true, from: rand(130, 220), to: 40, sx: 0.36, life: Math.round((reach / 16) * rand(0.8, 1.1)), alpha: 0.75, tint: pick([0xffffff, 0xeafff6, 0xffe3ac]) })
+    for (let i = 0; i < 3; i++) this.add({ tex: 'circle_05', x: x + dir * (40 + i * 60), y, vx: dir * 6, drag: 0.92, from: 50, to: 190 - i * 24, sx: 0.36, life: 15, delay: i * 3, tint: 0xfff0c8, alpha: 0.4 })
+    this.dust(x + dir * 60, 0, 8, 6)
+    this.shake(4)
+  }
+
+  /** 竹骨：左右两排竹刺一起蹿出来 */
+  spikes(x: number, reach: number) {
+    for (let far = -reach; far <= reach; far += 40) this.dust(x + far, 0, 2, 3)
+    this.add({ tex: 'circle_05', x, y: 0, from: 60, to: reach * 2.2, sy: 0.24, life: 15, tint: 0xfff0b8 })
+    this.shatter(x, -10, 0, 14, [0xd9a45c, 0xffe6b0, 0x8fc45a], 8)
+    this.shake(6)
+  }
+
+  /** 牵线：纸鹰扑中了 */
+  petHit(x: number, y: number) {
+    this.add({ tex: 'star_06', x, y, from: 40, to: 160, life: 10, rot: rand(0, 3), tint: 0xffe9a8 })
+    for (let i = 0; i < 6; i++) this.add({ tex: 'spark_05', x, y, vx: rand(-5, 5), vy: rand(-6, 1), drag: 0.9, from: 30, to: 8, life: 14, rot: rand(0, 6), tint: pick([0xf0c988, 0xffffff]) })
+    this.shake(3)
+  }
+
+  /** 龙鸢：第二轮末一下，一股风把四周卷上天 */
+  whirlUp(x: number, y: number, reach: number) {
+    for (let i = 0; i < 4; i++) this.add({ tex: 'twirl_02', x, y: -10 - i * 44, vy: -5 - i, from: 90 + i * 20, to: reach * (1.3 + i * 0.28), sy: 0.34, life: 20 + i * 3, rot: rand(0, 6), tint: i % 2 ? 0xffb27a : 0x9fe6f0, alpha: 0.75 })
+    for (let i = 0; i < 16; i++) this.add({ tex: 'trace_01', x: x + rand(-reach, reach), y: rand(-40, 0), vy: rand(-22, -11), drag: 0.93, from: rand(90, 160), to: 20, sx: 0.4, life: Math.round(rand(14, 24)), tint: pick([0xffffff, 0xffd9b0, 0xbff0f6]) })
+    this.add({ tex: 'circle_05', x, y: Math.min(-20, y - 30), from: 50, to: reach * 2.2, sy: 0.4, life: 16, tint: 0xffd9a0 })
+    this.shake(6)
+  }
+
   /** 坐在地上哭，眼泪往两边飞 */
   weep(x: number, y: number) {
     for (const side of [-1, 1]) this.shatter(x + side * 9, y, side, 1, [0x9fd8ff, 0xdff3ff], 3)

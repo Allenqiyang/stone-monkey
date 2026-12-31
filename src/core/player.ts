@@ -8,6 +8,7 @@ import type { InputFrame } from './input'
 import { applyMovement, coast } from './motion'
 import { isActive, lightChain, totalFrames, type MoveId } from './moves'
 import { INK_DODGE, mired } from './puddles'
+import { enterMove, hopUp, leaveMove, spareDash } from './ridge-gear'
 import { hurtForm, moveForm, tryForm, tryShift } from './shapeshift'
 import { innerPower, MAX_INNER } from './inner'
 import { gainMp } from './rewards'
@@ -90,6 +91,7 @@ export function stepPlayer(w: World, input: InputFrame) {
 
 export function endMove(w: World) {
   w.feinted = false
+  leaveMove(w)
   w.player.move = null
   w.player.moveFrame = 0
   w.player.hasHit = false
@@ -98,6 +100,7 @@ export function endMove(w: World) {
 
 export function startMove(w: World, id: MoveId, dir: number) {
   const p = w.player
+  const going = w.craft.encore && (id === 'air2' || id === 'air3')
   endMove(w)
   // 出招瞬间允许转身，连招里也能反打
   if (dir !== 0) p.facing = dir as Facing
@@ -110,7 +113,7 @@ export function startMove(w: World, id: MoveId, dir: number) {
     w.feinted = true
     w.emit({ type: 'feint', x: p.x, y: p.y })
   }
-  if (id === 'air3') p.airChainUsed = true
+  enterMove(w, id, going)
   if (id === 'slam') {
     p.vx *= 0.3
     p.vy = -3
@@ -160,7 +163,8 @@ function tryActions(w: World, input: InputFrame, dir: number) {
   // 奔跑中出手是突刺；被缠住双脚时冲不出去
   if (p.grounded) next = chain(p.running && p.rooted === 0 ? 'thrust' : 'light1')
   else if (input.held.has('down') && p.move !== 'slam') next = 'slam'
-  else if (!p.airChainUsed) next = chain('air1')
+  // 龙鸢四件：打完一轮，接着从头再来一轮
+  else if (!p.airChainUsed) next = p.move === 'air3' && w.craft.ready ? 'air1' : chain('air1')
   if (!next) return
   w.buffer.consume('attack')
   startMove(w, next, dir)
@@ -175,7 +179,10 @@ function tryJump(w: World): boolean {
   // 二段跳沿用同一重力，只按目标高度换算起跳速度
   const { gravity, velocity } = jumpPhysics(j.height, j.apexFrames)
   p.vy = fromGround ? -velocity : -Math.sqrt(2 * gravity * j.airJumpHeight)
-  if (!fromGround) p.airJumpsLeft--
+  if (!fromGround) {
+    p.airJumpsLeft--
+    hopUp(w)
+  }
   p.grounded = false
   p.coyote = 0
   p.jumpRising = true
@@ -189,7 +196,9 @@ function tryJump(w: World): boolean {
 
 function tryDodge(w: World, dir: number): boolean {
   const p = w.player
-  if (p.dodgeCooldown > 0 || p.rooted > 0 || (!p.grounded && p.airDodged)) return false
+  // 沙燕四件：离地时多出来的那一次，不用等冷却
+  const spare = !p.grounded && spareDash(w)
+  if ((p.dodgeCooldown > 0 && !spare) || p.rooted > 0 || (!p.grounded && p.airDodged && !spare)) return false
   if (p.move) {
     const def = w.moves[p.move]
     // 普攻除了判定帧都能取消成闪身，技能要等到取消帧
@@ -210,6 +219,7 @@ function tryDodge(w: World, dir: number): boolean {
   p.dodgeCooldown = Math.round(w.tuning.dodge.cooldown * (w.sets.shroom >= 2 ? 1 - setPower.shroom.dodge : 1))
   if (dir !== 0) p.facing = dir as Facing
   if (!p.grounded) {
+    if (spare) w.craft.dashed = true
     p.airDodged = true
     p.vy = Math.min(0, p.vy) * 0.3
   }

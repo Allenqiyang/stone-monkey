@@ -123,27 +123,25 @@ export const enemyDefs: Record<EnemyKind, EnemyDef> = {
   },
   // ---- 第四关，难度从这里陡增 ----
   swallow: {
-    // 还没有自己的套装，先不掉东西，所以也当不了妖将
     name: '沙燕', hp: 120, weight: 0.7, xp: 40, speed: 3, poise: 0, turnFrames: 0, hover: 150, body: { x: -28, y: -40, w: 56, h: 40 },
-    bounty: 3, squad: { cost: 1.3, from: 13, most: 3, meek: true },
+    bounty: 3, drop: { theme: 'swallow', chance: 0.12, count: 1, weights: [44, 43, 12.8, 0.2] }, squad: { cost: 1.3, from: 13, most: 3 },
   },
   weasel: {
     name: '风囊鼬', hp: 200, weight: 0.9, xp: 60, speed: 2.6, poise: 0, turnFrames: 8, body: { x: -27, y: -66, w: 54, h: 66 },
-    bounty: 5, squad: { cost: 1.7, from: 14, most: 1, meek: true },
+    bounty: 5, drop: { theme: 'weasel', chance: 0.26, count: 1, weights: [40, 45, 14.7, 0.3] }, squad: { cost: 1.7, from: 14, most: 1 },
   },
   flyer: {
     name: '牵线童', hp: 190, weight: 0.9, xp: 75, speed: 2.4, poise: 0, turnFrames: 6, body: { x: -22, y: -72, w: 44, h: 72 },
-    bounty: 6, squad: { cost: 2.3, from: 16, most: 1, meek: true },
+    bounty: 6, drop: { theme: 'flyer', chance: 0.3, count: 1, weights: [36, 47, 16.7, 0.3] }, squad: { cost: 2.3, from: 16, most: 1, meek: true },
   },
   bamboo: {
     name: '篾骨将', hp: 720, weight: 1.3, xp: 120, speed: 1.1, poise: 110, turnFrames: 34, body: { x: -42, y: -124, w: 84, h: 124 },
-    bounty: 9, squad: { cost: 4.3, from: 18, most: 1, heavy: true, meek: true },
+    bounty: 9, drop: { theme: 'bamboo', chance: 0.55, count: 1, weights: [22, 54, 23.5, 0.5] }, squad: { cost: 4.3, from: 18, most: 1, heavy: true },
   },
   kite: {
     // 身体只算龙头。悬着的时候普攻一到四够不着，如意砸、挑山、撼岳站在地上就够得着
     name: '断线鸢', hp: 2800, weight: 3, xp: 900, speed: 2.2, poise: 320, turnFrames: 14, boss: true, hover: 124, body: { x: -55, y: -96, w: 110, h: 96 },
-    // 自己的套装还没做，掉落先照搬秃笔翁的，守洞的总不能什么都不掉
-    bounty: 80, drop: { theme: 'brush', chance: 1, count: 3, weights: [0, 58, 40.2, 1.8] }, helpers: [['swallow', 'swallow'], ['weasel', 'swallow', 'swallow']],
+    bounty: 80, drop: { theme: 'kite', chance: 1, count: 3, weights: [0, 54, 43, 3], deep: [0, 58, 40.2, 1.8] }, helpers: [['swallow', 'swallow'], ['weasel', 'swallow', 'swallow']],
     gates: [[0.75, 'summon'], [0.5, 'soar'], [0.35, 'summon'], [0.2, 'soar']],
   },
 }
@@ -258,6 +256,8 @@ export interface Enemy {
   arc: { from: number; to: number; top: number; low: number } | null
   /** 这一次浮空已经被风送去撞过同伙 */
   lent: boolean
+  /** 被石猴带的风掀飞，正往哪边去。不用刮阵风也撞得疼同伙 */
+  gusted: Facing | 0
   /** 风囊鼬破了皮囊正在乱窜：还窜多久、往哪边、从哪里窜起 */
   loose: { left: number; dir: Facing; from: number } | null
   /** 牵线童放着的纸鹰；断了线的话，还要多久才扎得好下一只 */
@@ -327,7 +327,7 @@ export function spawnEnemy(id: number, s: Spawn, tough = 1): Enemy {
     aimX: s.x, turning: 0, poise: def.poise, calm: 0, dizzy: 0, safe: 0,
     rage: false, summons: 0, snag: 0, shield: s.elite === 'shell' ? Math.round(hp * SHELL) : 0, blocks: 0, ally: 0, reeling: false, phantom: false, veil: 0, tug: 0, gate: 0, steady: 0,
     elite: s.elite ?? null, size: leader ? ELITE_SIZE : 1, burn: 0, loot: null, hole: 0, cornered: 0,
-    mate: 0, outline: 0, mended: false, memo: null, memoLeft: 0, copy: null, wise: 0, span: null, ink: 3, thirst: 0, glyph: null, arc: null, lent: false, loose: null,
+    mate: 0, outline: 0, mended: false, memo: null, memoLeft: 0, copy: null, wise: 0, span: null, ink: 3, thirst: 0, glyph: null, arc: null, lent: false, gusted: 0, loose: null,
     hawk: s.kind === 'flyer' ? newHawk(s.x, s.y ?? 0) : null, twine: 0, braced: 0,
     kite: s.kind === 'kite' ? { since: 0, last: null, vexed: false, path: null, again: false, spent: false, rain: null } : null,
     flees: !!s.flees, away: 0,

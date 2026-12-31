@@ -19,6 +19,11 @@ export const tones: Record<Theme, { main: [string, string, string]; accent: [str
   guard: { main: ['#ff9a7c', '#cc3a2c', '#74161c'], accent: ['#fff0ad', '#f7bd3e', '#b86c14'], tint: 0xf0583c },
   copycat: { main: ['#fffaf0', '#e8dbc2', '#a5947a'], accent: ['#8d86b8', '#4a4270', '#1f1a36'], tint: 0xf3e8d2 },
   brush: { main: ['#ffeeb0', '#dcae4a', '#8a5e1c'], accent: ['#7a71a8', '#3a3260', '#17132a'], tint: 0xe3bd62 },
+  swallow: { main: ['#8d91b8', '#51547e', '#2d2e4e'], accent: ['#ff8462', '#e0402e', '#9c1f24'], tint: 0xff6a4a },
+  weasel: { main: ['#ffd98f', '#dc9a40', '#935922'], accent: ['#8fb0e6', '#3f62a8', '#1d2f5c'], tint: 0xf2b85a },
+  flyer: { main: ['#ff8f8c', '#d8405a', '#8a1f3c'], accent: ['#fffaf0', '#f0dfc0', '#b99e76'], tint: 0xff7a8c },
+  bamboo: { main: ['#f3dc8e', '#c9a24a', '#7a5a20'], accent: ['#ffffff', '#f4ead2', '#bfae8c'], tint: 0xe8cc7a },
+  kite: { main: ['#ff9a6e', '#d63a28', '#7e1820'], accent: ['#9fe6f0', '#2f8fb4', '#164a72'], tint: 0xff8a50 },
 }
 
 const f = (d: string, fill: string, extra = 'stroke-width="1.6"') => `<path d="${d}" fill="${fill}" stroke="${LINE}" ${extra}/>`
@@ -27,7 +32,7 @@ const ACC = 'url(#gearAccent)'
 const shine = (d: string, width = 1.5, opacity = 0.7) => `<path d="${d}" fill="none" stroke="#ffffff" stroke-width="${width}" stroke-opacity="${opacity}"/>`
 const dark = (d: string, width = 1.4) => `<path d="${d}" fill="none" stroke="${LINE}" stroke-width="${width}" stroke-opacity=".75"/>`
 
-/** 套装纹饰：伞菇、陶瓮、藤叶、苔石、古钟；翎羽、河灯、铁锚、莲花、蚌珠；墨滴、油灯、门环、毛笔、龙睛 */
+/** 套装纹饰：伞菇、陶瓮、藤叶、苔石、古钟；翎羽、河灯、铁锚、莲花、蚌珠；墨滴、油灯、门环、毛笔、龙睛；剪刀尾、皮囊、线拐、竹节、龙头 */
 const motif: Record<Theme, string> = {
   shroom: f('M-2.6,1 L-2,7 L2.4,7 L2.6,1Z', '#ffe9c6') + f('M-8,2 C-8,-8 8,-8 8,2 C4,0 -4,0 -8,2Z', ACC),
   jar: f('M-4,-6 L4,-6 L3.4,-3.6 C9,0 8,7 3,8 L-3,8 C-8,7 -9,0 -3.4,-3.6Z', ACC) + dark('M-6,1 C-2,3 2,3 6,1'),
@@ -44,6 +49,11 @@ const motif: Record<Theme, string> = {
   guard: `<circle cx="0" cy="3" r="6" fill="none" stroke="${LINE}" stroke-width="4.6"/><circle cx="0" cy="3" r="6" fill="none" stroke="#ffe08a" stroke-width="2.2"/>` + f('M-5.4,-3 C-7,-9 7,-9 5.4,-3 C4,0 -4,0 -5.4,-3Z', ACC, 'stroke-width="1.4"') + dark('M-2.4,-5 L-1,-4 M2.4,-5 L1,-4', 1.3),
   copycat: f('M6,-10 L10,-6 L0.6,3.4 L-3.4,-0.6Z', '#c98d55', 'stroke-width="1.4"') + f('M0.6,3.4 L-3.4,-0.6 C-8,1.4 -8.4,6 -10,10 C-6,8.4 -1.4,8 0.6,3.4Z', ACC, 'stroke-width="1.4"'),
   brush: f('M-10,0 C-5,-8 5,-8 10,0 C5,8 -5,8 -10,0Z', '#fff6d8', 'stroke-width="1.5"') + `<circle cx="0" cy="0" r="4.8" fill="url(#gearAccent)" stroke="${LINE}" stroke-width="1.2"/><ellipse cx="0" cy="0" rx="1.3" ry="3.6" fill="#ffd23c"/>`,
+  swallow: f('M0,-9 C3,-6 3.6,-2 2.6,1 C5,4 7,7 9.6,10 C5.6,9.6 2.4,7.6 0,4.6 C-2.4,7.6 -5.6,9.6 -9.6,10 C-7,7 -5,4 -2.6,1 C-3.6,-2 -3,-6 0,-9Z', ACC, 'stroke-width="1.4"') + shine('M0,-6 L0,1', 1.6, 0.9),
+  weasel: f('M-2.6,-5.4 C-9,-4 -10.4,3 -7,7 C-3.6,10.4 3.6,10.4 7,7 C10.4,3 9,-4 2.6,-5.4Z', ACC, 'stroke-width="1.4"') + f('M-3.4,-9.6 L3.4,-9.6 L2.4,-5 L-2.4,-5Z', '#fff0cf', 'stroke-width="1.2"') + f('M-0.6,0 L5,-0.4 L5,4.8 L-0.4,4.4Z', '#ffd98f', 'stroke-width="1"') + dark('M0.8,-1.2 L0.8,1 M3.6,-1.4 L3.6,0.8', 1),
+  flyer: f('M-7,-8.6 L-4,-8.6 L-4,8.6 L-7,8.6Z M4,-8.6 L7,-8.6 L7,8.6 L4,8.6Z', '#c98d55', 'stroke-width="1.2"') + f('M-8,-5 L8,-5 L8,5 L-8,5Z', ACC, 'stroke-width="1.4"') + dark('M-8,-2 L8,-3 M-8,1 L8,0 M-8,4 L8,3', 1.1),
+  bamboo: f('M-3.6,-10 L3.6,-10 L3.6,-3.4 L-3.6,-3.4Z M-3.6,-2.4 L3.6,-2.4 L3.6,3.6 L-3.6,3.6Z M-3.6,4.6 L3.6,4.6 L3.6,10 L-3.6,10Z', ACC, 'stroke-width="1.3"') + f('M3.6,-3 C7,-7 10,-6.6 11,-5 C9,-2.6 6,-2 3.6,-3Z M-3.6,4 C-7,0 -10,0.4 -11,2 C-9,4.4 -6,5 -3.6,4Z', '#8fc45a', 'stroke-width="1.1"'),
+  kite: f('M-2,-8.4 L-7,-10.6 L-6.4,-6.4 L-11,-6 L-8.6,-2 L-11.6,1.6 L-7.6,3 L-8.4,8 L-2,6Z', ACC, 'stroke-width="1.3"') + dark('M0,-8 L-2.4,-12 M3,-8 L3.4,-12', 2.6) + f('M-5,-5.6 C-2,-9 3.4,-8.6 5,-5 C8.4,-6.6 11.6,-4.4 11.2,-1 C11,1.6 8,2 5,1.8 L0,2.2 L-4,6 C-7,2.6 -7,-2.6 -5,-5.6Z', '#fff3d6', 'stroke-width="1.4"') + f('M-3.4,5.4 C1,9.6 7.4,9 10.6,4.6 C7,4.8 3,4.4 0,2.6Z', '#e0402e', 'stroke-width="1.2"') + `<circle cx="0.6" cy="-3.2" r="2.5" fill="#fff" stroke="${LINE}" stroke-width="1.1"/><circle cx="1.4" cy="-2.8" r="1.2" fill="${LINE}"/><circle cx="8.6" cy="-2.6" r="0.9" fill="${LINE}"/>`,
 }
 const mark = (theme: Theme, x: number, y: number, scale = 1) => `<g transform="translate(${x} ${y}) scale(${scale})">${motif[theme]}</g>`
 

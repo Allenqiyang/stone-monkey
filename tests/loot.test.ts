@@ -11,9 +11,9 @@ const plus = (a: Yield, b: Yield) => a.map((v, i) => v + b[i]) as Yield
 const none: Yield = [0, 0, 0, 0]
 
 /** 打倒这一批，四档品质平均各掉几件。Boss 召来的帮手不算，实际会略高一点 */
-function yieldOf(spawns: Spawn[], scale: number, fortune?: number): Yield {
+function yieldOf(spawns: Spawn[], scale: number, fortune?: number, deep = false): Yield {
   return spawns.map((s): Yield => {
-    const odds = dropOdds(s, scale, fortune)
+    const odds = dropOdds(s, scale, fortune, deep)
     if (!odds) return none
     const total = odds.weights.reduce((a, b) => a + b, 0)
     return odds.weights.map((w) => (w / total) * odds.chance * enemyDefs[s.kind].drop!.count) as Yield
@@ -35,7 +35,7 @@ const bands = Array.from({ length: 8 }, (_, band) => {
   for (let s = 0; s < SEEDS; s++) {
     for (let i = 1; i <= 5; i++) {
       const { stage } = floorAt(s * 977 + 5, band * 5 + i)
-      sum = plus(sum, yieldOf(stage.sections[0].waves.flat(), dropScale.abyss, stage.fortune))
+      sum = plus(sum, yieldOf(stage.sections[0].waves.flat(), dropScale.abyss, stage.fortune, true))
     }
   }
   return sum.map((v) => v / SEEDS) as Yield

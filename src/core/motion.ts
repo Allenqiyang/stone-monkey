@@ -11,6 +11,7 @@ import { GROUND_Y, hurtbox, untouchable } from './state'
 import { moveChase } from './stunts'
 import { jumpPhysics } from './tuning'
 import { ride } from './wind'
+import { touchDown } from './ridge-gear'
 import type { World } from './world'
 
 /** 不受操控时的惯性运动 */
@@ -142,6 +143,7 @@ function landPlayer(w: World, floor: number) {
   p.airJumpsLeft = w.airJumps
   p.airChainUsed = false
   p.airDodged = false
+  touchDown(w)
 
   if (p.move === 'stoneDrop') {
     const def = w.moves.stoneDrop

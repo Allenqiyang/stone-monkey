@@ -106,6 +106,26 @@ export interface Spool {
   sway: number
 }
 
+/** 第四关的五套装备各自记着的事，见 ridge-gear.ts */
+export interface Craft {
+  /** 沙燕：二段跳之后还没出手；正在使的就是那头一击 */
+  hop: 'ready' | 'on' | null
+  /** 沙燕：这次离地多闪的那一次用掉没有；这次闪身划过谁了 */
+  dashed: boolean
+  grazed: Set<number>
+  /** 龙鸢：空中普攻打完一轮，还能再来；正打着的是第二轮；这次离地已经来过第二轮 */
+  ready: boolean
+  encore: boolean
+  spent: boolean
+  /** 风囊刮的风、竹骨的竹刺各还要歇多久；等着蹿出来、正立着的竹刺 */
+  galeRest: number
+  spikeRest: number
+  spikes: { x: number; age: number }[]
+  /** 牵线：跟着的纸鹰，和多久之后再扑 */
+  hawk: { x: number; y: number; act: 'perch' | 'dive' | 'back'; t: number; target: number } | null
+  hawkRest: number
+}
+
 /** 地上的一洼墨。踩进去跑不快，从空中砸下去能把它溅干净 */
 export interface Puddle {
   id: number
@@ -394,6 +414,12 @@ export type GameEvent =
   | { type: 'rowWarn'; x: number }
   | { type: 'rowDive'; x: number }
   | { type: 'fled'; x: number; y: number }
+  | { type: 'graze'; x: number; y: number; dir: Facing }
+  | { type: 'squall'; x: number; y: number; dir: Facing }
+  | { type: 'spikes'; x: number; reach: number }
+  | { type: 'petDive'; x: number; y: number }
+  | { type: 'petHit'; x: number; y: number }
+  | { type: 'whirlUp'; x: number; y: number; reach: number }
   | { type: 'hint'; what: Lesson }
 
 export interface Combo {

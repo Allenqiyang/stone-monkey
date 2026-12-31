@@ -37,16 +37,16 @@ export const dropScale = { dojo: 0.5, run: 1, abyss: 0.36 }
 const ELITE_FORTUNE = 0.4
 
 /** 打倒一只会掉装备的几率，以及四档品质的权重。Boss 和妖将必掉 */
-export function dropOdds({ kind, elite }: { kind: EnemyKind; elite?: Affix | null }, scale: number, fortune = 0) {
+export function dropOdds({ kind, elite }: { kind: EnemyKind; elite?: Affix | null }, scale: number, fortune = 0, deep = false) {
   const { drop, boss } = enemyDefs[kind]
   if (!drop) return null
-  return { chance: boss || elite ? 1 : drop.chance * scale, weights: blessed(drop.weights, fortune + (elite ? ELITE_FORTUNE : 0)) }
+  return { chance: boss || elite ? 1 : drop.chance * scale, weights: blessed((deep && drop.deep) || drop.weights, fortune + (elite ? ELITE_FORTUNE : 0)) }
 }
 
 export function dropLoot(w: World, e: Enemy) {
   const rule = enemyDefs[e.kind].drop
   const scale = w.dive ? dropScale.abyss * (1 + w.boon('greed') * boonPower.greed.drop) : w.run ? dropScale.run : dropScale.dojo
-  const odds = dropOdds(e, scale, w.stage.fortune)
+  const odds = dropOdds(e, scale, w.stage.fortune, !!w.dive)
   if (!rule || !odds) return
   if (!e.elite && w.lucky() > odds.chance) return
   for (let i = 0; i < rule.count; i++) {

@@ -597,8 +597,10 @@ export class GameScene extends Phaser.Scene {
       if (e.act === 'burrow' && this.time0 % 4 === 0) this.effects.dig(e.x + e.facing * 16, !!e.hole)
     }
     if (this.world.form) this.emitFormEffects()
-    // 回马枪蓄着的时候，棍尖有寒光
-    if (this.world.feint > 0 && this.time0 % 5 === 0) {
+    // 回马枪、沙燕的头一击、龙鸢的第二轮蓄着的时候，棍尖有寒光
+    const { craft, sets } = this.world
+    const primed = this.world.feint > 0 || (craft.hop === 'ready' && sets.swallow >= 2) || craft.ready || craft.encore
+    if (primed && this.time0 % 5 === 0) {
       const tip = this.monkey.staffTip(p.x, p.y, p.facing)
       this.effects.glint(tip.x, tip.y)
     }

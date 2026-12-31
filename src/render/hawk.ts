@@ -20,6 +20,9 @@ const STRAY_LIFE = 150
 export class HawkKites {
   private images: Phaser.GameObjects.Image[] = []
   private strays: Stray[] = []
+  /** 牵线套装：跟着石猴的那只 */
+  private pet: Phaser.GameObjects.Image | null = null
+  private petLast: { x: number; y: number } | null = null
   /** 上一逻辑帧里各只鹰在哪，用来插值 */
   private last = new Map<number, { x: number; y: number }>()
 
@@ -37,6 +40,8 @@ export class HawkKites {
 
   /** 逻辑帧推进之前调用 */
   remember(world: World) {
+    const { hawk } = world.craft
+    this.petLast = hawk && { x: hawk.x, y: hawk.y }
     this.last.clear()
     for (const e of world.enemies) if (e.hawk) this.last.set(e.id, { x: e.hawk.x, y: e.hawk.y })
   }
@@ -69,6 +74,31 @@ export class HawkKites {
       this.image(n++).setTexture('hawk').setPosition(s.x, s.y + flap * 6).setRotation(s.dir * 0.5 + flap * 0.4).setScale(PART_SCALE * (0.8 + 0.12 * flap), PART_SCALE * 0.8).setAlpha(1 - clamp01((s.age - STRAY_LIFE + 50) / 50))
     }
     for (; n < this.images.length; n++) this.images[n].setVisible(false)
+    this.drawPet(g, world, time, alpha)
+  }
+
+  /** 石猴自己的纸鹰：小一圈，颜色偏金，细线牵在手里。和牵线童的一眼分得开 */
+  private drawPet(g: G, world: World, time: number, alpha: number) {
+    const h = world.craft.hawk
+    this.pet?.setVisible(!!h)
+    if (!h) return
+    if (!this.pet) this.layer.add((this.pet = makePart(this.scene, 'hawk')))
+    const from = this.petLast ?? h
+    const [x, y] = [lerp(from.x, h.x, alpha), lerp(from.y, h.y, alpha)]
+    const { player: p } = world
+    const diving = h.act === 'dive'
+    const hand = { x: p.x + p.facing * 8, y: p.y - 44 }
+    for (const [width, color] of [[2.6, 0x1c1728], [1.2, 0xffe9a8]] as const) g.lineStyle(width, color, 0.75).lineBetween(hand.x, hand.y, x, y)
+    const flap = Math.sin(time * 0.2)
+    const size = PART_SCALE * 0.66
+    this.pet
+      .setVisible(true)
+      .setTexture(diving ? 'hawkDive' : 'hawk')
+      .setPosition(x, y)
+      // 扑的时候嘴尖朝着去的方向
+      .setRotation(diving && this.petLast ? Math.atan2(h.y - this.petLast.y, h.x - this.petLast.x) - Math.PI / 2 : flap * 0.08)
+      .setScale(size * (diving ? 1 : 1 + flap * 0.1), size)
+      .setTint(0xffe6a0)
   }
 
   private pose(image: Phaser.GameObjects.Image, e: Enemy, x: number, y: number, time: number) {

@@ -64,7 +64,9 @@ export function stepWind(w: World) {
     if (wind.age > GUST_WARN + wind.blow) w.wind = null
   }
   // 落了地，下一回浮空才能再借风
-  for (const e of w.enemies) if (e.grounded) e.lent = false
+  for (const e of w.enemies) if (e.grounded) Object.assign(e, { lent: false, gusted: 0 })
+  // 风囊套装：石猴自己带的风，不用等阵风
+  for (const e of [...w.enemies]) if (e.gusted !== 0 && isAdrift(e) && !e.lent) lend(w, e, e.gusted)
   const dir = blowing(w)
   if (!dir) return
   blowHero(w, dir)

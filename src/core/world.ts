@@ -22,10 +22,11 @@ import { cloneMoves, isActive, type MoveDef, type MoveId } from './moves'
 import { hurtPlayer, stepPlayer, struggle, trackDoubleTap } from './player'
 import { stepPuddles } from './puddles'
 import { pickUp, stepLoot, stepTreats } from './rewards'
+import { newCraft, stepCraft } from './ridge-gear'
 import { stepShots } from './shots'
 import { MAX_MP, maxHp, newHero, perkPower, skillIds, type Hero, type SkillId } from './skills'
 import { dojo, STATION_REACH, type Section, type StageDef, type Station } from './stage'
-import { EDGE, GROUND_Y, grown, isDead, newRun, type Bolt, type Combo, type DenyReason, type Echo, type Entity, type GameEvent, type Gilt, type Gust, type HurtResult, type Leak, type Lesson, type LevelRun, type Loot, type Player, type PlayerHit, type Puddle, type Shot, type Spool, type Treat, type Trial } from './state'
+import { EDGE, GROUND_Y, grown, isDead, newRun, type Bolt, type Combo, type Craft, type DenyReason, type Echo, type Entity, type GameEvent, type Gilt, type Gust, type HurtResult, type Leak, type Lesson, type LevelRun, type Loot, type Player, type PlayerHit, type Puddle, type Shot, type Spool, type Treat, type Trial } from './state'
 import { stepStorm } from './storm'
 import { cloneTuning, type Tuning } from './tuning'
 import { stepVents, stepWind } from './wind'
@@ -55,6 +56,8 @@ export class World {
   echoes: Echo[] = []
   shadeRest = 0
   wyrmRest = 0
+  /** 第四关的套装各自记着的事 */
+  craft: Craft = newCraft()
   /** 秃笔翁画在墙上的龙 */
   wyrm: Wyrm | null = null
   /** 断线鸢甩出来的线轴 */
@@ -207,6 +210,7 @@ export class World {
     this.echoes = []
     this.shadeRest = 0
     this.wyrmRest = 0
+    this.craft = newCraft()
     this.wet = false
     this.ward = false
     this.wardClock = 0
@@ -352,6 +356,7 @@ export class World {
     stepPuddles(this)
     stepEntities(this)
     stepHeirlooms(this)
+    stepCraft(this)
     stepBurn(this)
     stepTreats(this)
     stepLoot(this)

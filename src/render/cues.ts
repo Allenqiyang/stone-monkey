@@ -1,4 +1,4 @@
-import { itemName, rarityNames } from '../core/gear'
+import { itemName, rarityNames, setPower } from '../core/gear'
 import { enemyDefs, type Booty } from '../core/enemies'
 import { formDefs } from '../core/forms'
 import { THRUST_DRAG } from '../core/moves'
@@ -249,6 +249,31 @@ export function playCue(s: Stagehands, e: GameEvent) {
       sfx.whoosh()
       fx.cut(e.x, e.y - 40)
       hud.say('它往岭上跑了', '#ffe9b8', 150)
+      break
+    case 'graze':
+      sfx.graze()
+      fx.graze(e.x, e.y, e.dir)
+      break
+    case 'squall':
+      sfx.bellow()
+      sfx.whirl()
+      fx.squall(e.x, e.y, e.dir, setPower.weasel.reach)
+      break
+    case 'spikes':
+      sfx.stake()
+      sfx.splay()
+      fx.spikes(e.x, e.reach)
+      break
+    case 'petDive':
+      sfx.glide(1)
+      break
+    case 'petHit':
+      fx.petHit(e.x, e.y)
+      break
+    case 'whirlUp':
+      sfx.whoosh()
+      sfx.ride()
+      fx.whirlUp(e.x, e.y, e.reach)
       break
     case 'felled':
       sfx.slam()

@@ -9,10 +9,14 @@ import { enemyDefs, type Enemy, type EnemyKind, type Spawn } from '../src/core/e
 import { credit } from '../src/core/feats'
 import { CRY_FRAMES, handOf, STRING_SAFE, stringOf, TWINE_FRAMES } from '../src/core/flyer'
 import { addEnemy } from '../src/core/foes'
+import { forge, newBag, setPower, slots, themeDefs, themes, type Theme } from '../src/core/gear'
 import { crossing, overlaps, placeBox, type Facing } from '../src/core/geometry'
 import type { Button } from '../src/core/input'
 import { ARCH_GAP, DISC_FALL, DISC_GAP, DISCS, DISCS_ON_BODY, GLIDE_BACK, GLIDE_HIGH, GLIDE_LOCK, GLIDE_SPEED, glideAt, jointAt, LASH_FAR, PULL_DAZE, pullSpool, spoolBox, STUCK_FRAMES, WEAVE_LOCK } from '../src/core/kite'
+import { defaultMoves, type MoveId } from '../src/core/moves'
 import { dropKeepsake } from '../src/core/rewards'
+import { newCraft } from '../src/core/ridge-gear'
+import { MAX_FURY } from '../src/core/skills'
 import { AWAY_FRAMES, GAP_FAR, REEL_DAZE, REEL_HURT, ROW_DIVE, ROW_EVERY, ROW_GAP, ROW_WARN, ROWS, TUG_FROM, TUG_HIGH, TUG_PULL, TUG_REST } from '../src/core/soar'
 import { cloudTerrace, dojo, lanternMural, sunkenFerry, type StageDef } from '../src/core/stage'
 import { skimAt } from '../src/core/swallow'
@@ -1978,6 +1982,328 @@ describe('断线鸢：岭上露一面', () => {
   })
 })
 
+describe('第四关套装', () => {
+  function dress(theme: Theme, pieces: number, spawns: Spawn[] = []) {
+    const w = new World(undefined, undefined, spawns)
+    Object.assign(w.stage, { vents: undefined, steles: [] })
+    w.aggro = false
+    const bag = newBag()
+    slots.slice(0, pieces).forEach((slot, i) => (bag.worn[slot] = forge(i + 1, theme, 0, () => 0.5, slot)))
+    w.useBag(bag)
+    // 会心带随机，装备自带的伤害也先去掉，只看套装
+    Object.assign(w.stats, { crit: 0, attack: 0, critDamage: 0 })
+    w.player.hp = w.maxHp
+    w.player.x = 940
+    return w
+  }
+  const hits = (events: GameEvent[]) => events.flatMap((e) => (e.type === 'hit' ? [e] : []))
+  const tap = (w: World, key: Button, n: number, hold: Button[] = []) => run(w, 1, frame([key], [key, ...hold])).concat(run(w, n, frame([], hold)))
+  /** 停在半空，不让它落地 */
+  const hang = (w: World, y = -300) => Object.assign(w.player, { y, vy: 0, grounded: false })
+
+  it('五种敌人各掉各的一套，牵线童以外都能当妖将，名字不重样', () => {
+    for (const kind of ['swallow', 'weasel', 'flyer', 'bamboo', 'kite'] as const) {
+      expect(enemyDefs[kind].drop!.theme).toBe(kind)
+      expect(themes).toContain(kind)
+    }
+    for (const kind of ['swallow', 'weasel', 'bamboo'] as const) expect(enemyDefs[kind].squad!.meek, kind).toBeUndefined()
+    expect(enemyDefs.flyer.squad!.meek).toBe(true)
+    const names = themes.flatMap((t) => Object.values(themeDefs[t].items))
+    expect(new Set(names).size).toBe(names.length)
+    expect(new Set(themes.map((t) => themeDefs[t].name)).size).toBe(themes.length)
+  })
+
+  describe('沙燕', () => {
+    /** 跳起来，要不要二段跳，然后连打几下 */
+    const strike = (pieces: number, double: boolean, blows = 1) => {
+      const w = dress('swallow', pieces, [{ kind: 'dummy', x: 1000 }])
+      tap(w, 'jump', 10, ['jump'])
+      if (double) tap(w, 'jump', 4, ['jump'])
+      Object.assign(w.enemies[0], { y: w.player.y, grounded: false, vy: 0, bound: 200 })
+      const events: GameEvent[] = []
+      for (let i = 0; i < blows; i++) events.push(...tap(w, 'attack', 13))
+      return hits(events).map((e) => [e.move, e.damage])
+    }
+
+    it('两件：二段跳之后的头一击多四成，第二下、没二段跳的都不加', () => {
+      const [plain] = strike(1, true)
+      const [first, second] = strike(2, true, 2)
+      expect(first[0]).toBe('air1')
+      expect(Number(first[1]) / Number(plain[1])).toBeCloseTo(1 + setPower.swallow.hop, 1)
+      const [, usual] = strike(1, true, 2)
+      expect(second).toEqual(usual)
+      expect(strike(2, false)).toEqual(strike(1, false))
+    })
+
+    it('两件：没出手就落了地，这一下就不算了', () => {
+      const w = dress('swallow', 2, [{ kind: 'dummy', x: 1000 }])
+      tap(w, 'jump', 10, ['jump'])
+      tap(w, 'jump', 4, ['jump'])
+      expect(w.craft.hop).toBe('ready')
+      until(w, () => w.player.grounded, 120)
+      expect(hits(tap(w, 'attack', 10))[0].damage).toBe(defaultMoves.light1.damage)
+    })
+
+    it('四件：离地可以闪两次，落地才补满；三件只有一次，地上照旧要等冷却', () => {
+      const dashes = (pieces: number) => {
+        const w = dress('swallow', pieces)
+        // 一直吊在半空，不让它落地
+        const events = [1, 2, 3].flatMap(() => {
+          hang(w)
+          return tap(w, 'dodge', 22)
+        })
+        return { w, n: count(events, 'dodge') }
+      }
+      expect(dashes(3).n).toBe(1)
+      const { w, n } = dashes(4)
+      expect(n).toBe(2)
+      until(w, () => w.player.grounded, 200)
+      run(w, 40)
+      expect(w.player.grounded).toBe(true)
+      hang(w)
+      expect(count([...tap(w, 'dodge', 22), ...tap(w, 'dodge', 22)], 'dodge')).toBe(2)
+      const g = dress('swallow', 4)
+      expect(count([...tap(g, 'dodge', 22), ...tap(g, 'dodge', 5)], 'dodge')).toBe(1)
+    })
+
+    it('四件：闪身穿过的敌人各划一下，一次闪身只划一回；没穿过的不算', () => {
+      const w = dress('swallow', 4, [{ kind: 'dummy', x: 1000 }, { kind: 'dummy', x: 1050 }, { kind: 'dummy', x: 1400 }])
+      const events = tap(w, 'dodge', 22, ['right'])
+      expect(hits(events).map((e) => e.damage)).toEqual([setPower.swallow.graze, setPower.swallow.graze])
+      expect(count(events, 'graze')).toBe(2)
+      expect(new Set(hits(events).map((e) => e.enemy)).size).toBe(2)
+      expect(count(tap(dress('swallow', 3, [{ kind: 'dummy', x: 1000 }]), 'dodge', 22, ['right']), 'hit')).toBe(0)
+    })
+  })
+
+  describe('风囊', () => {
+    const stab = (w: World) => {
+      w.player.running = true
+      return run(w, 1, frame(['attack'], ['attack', 'right'])).concat(run(w, 14, frame([], ['right'])))
+    }
+
+    it('两件：奔跑突刺多四成，普攻不变', () => {
+      const thrust = (pieces: number) => hits(stab(dress('weasel', pieces, [{ kind: 'dummy', x: 1060 }]))).find((e) => e.move === 'thrust')!.damage
+      expect(thrust(2)).toBe(Math.round(thrust(1) * (1 + setPower.weasel.thrust)))
+      expect(hits(tap(dress('weasel', 2, [{ kind: 'dummy', x: 1000 }]), 'attack', 10))[0].damage).toBe(defaultMoves.light1.damage)
+    })
+
+    it('四件：身前 260 以内的都被吹飞，身后和更远的没事；九十帧里只刮一回', () => {
+      const s = dress('weasel', 4, [{ kind: 'dummy', x: 1150 }, { kind: 'dummy', x: 1190 }, { kind: 'dummy', x: 1330 }, { kind: 'dummy', x: 860 }])
+      s.player.running = true
+      const blown = run(s, 7, frame(['attack'], ['attack', 'right']))
+      expect(count(blown, 'squall')).toBe(1)
+      expect(s.enemies.map((e) => e.gusted)).toEqual([1, 1, 0, 0])
+      expect(s.enemies.slice(0, 2).every((e) => !e.grounded && e.vx > 5)).toBe(true)
+      expect(hits(blown).filter((e) => e.damage === setPower.weasel.gale)).toHaveLength(2)
+      until(s, () => s.player.move === null, 60)
+      s.player.running = true
+      expect(count(stab(s), 'squall')).toBe(0)
+      run(s, setPower.weasel.rest)
+      s.player.running = true
+      expect(count(stab(s), 'squall')).toBe(1)
+    })
+
+    it('四件：吹飞的撞上同伙，两边都受伤，不用等阵风；每次浮空只撞一回', () => {
+      const w = dress('weasel', 4, [{ kind: 'shroom', x: 1190 }, { kind: 'shroom', x: 1300 }])
+      w.player.running = true
+      const events = run(w, 1, frame(['attack'], ['attack', 'right'])).concat(run(w, 40))
+      expect(count(events, 'lend')).toBe(1)
+      expect(hits(events).some((e) => e.enemy === w.enemies[1].id)).toBe(true)
+      expect(blowing(w)).toBe(0)
+      const s = dress('weasel', 3, [{ kind: 'shroom', x: 1190 }, { kind: 'shroom', x: 1300 }])
+      s.player.running = true
+      expect(count(run(s, 1, frame(['attack'], ['attack', 'right'])).concat(run(s, 40)), 'lend')).toBe(0)
+    })
+
+    it('四件：吹不动 Boss，只掉血', () => {
+      const w = dress('weasel', 4, [{ kind: 'bell', x: 1150 }])
+      w.aggro = true
+      w.enemies[0].cooldown = 9999
+      w.player.running = true
+      run(w, 7, frame(['attack'], ['attack', 'right']))
+      expect(w.enemies[0]).toMatchObject({ grounded: true, gusted: 0 })
+      expect(w.enemies[0].hp).toBeLessThan(w.enemies[0].maxHp)
+    })
+  })
+
+  describe('牵线', () => {
+    it('两件：连击多等一秒才断', () => {
+      const wait = (pieces: number) => {
+        const w = dress('flyer', pieces, [{ kind: 'dummy', x: 1000 }])
+        tap(w, 'attack', 8)
+        expect(w.combo.hits).toBe(1)
+        let n = 0
+        for (; w.combo.hits > 0; n++) run(w, 1)
+        return n
+      }
+      expect(wait(2) - wait(1)).toBe(setPower.flyer.linger)
+    })
+
+    it('四件：纸鹰跟在身后，每六秒扑一次最近的敌人，扑完飞回来；够不着的不扑', () => {
+      const w = dress('flyer', 4, [{ kind: 'dummy', x: 1160 }, { kind: 'dummy', x: 1290 }])
+      run(w, 60)
+      const h = w.craft.hawk!
+      expect(Math.hypot(h.x - w.player.x, h.y - w.player.y)).toBeLessThan(150)
+      const events = run(w, setPower.flyer.every * 2 + 40)
+      expect(count(events, 'petHit')).toBe(2)
+      expect(hits(events).map((e) => [e.enemy, e.damage])).toEqual([[w.enemies[0].id, setPower.flyer.hawk], [w.enemies[0].id, setPower.flyer.hawk]])
+      expect(Math.hypot(h.x - w.player.x, h.y - w.player.y)).toBeLessThan(200)
+      const far = dress('flyer', 4, [{ kind: 'dummy', x: 940 + setPower.flyer.reach + 20 }])
+      expect(count(run(far, setPower.flyer.every + 60), 'petDive')).toBe(0)
+      expect(dress('flyer', 3).craft.hawk).toBeNull()
+    })
+
+    it('四件：牵线童的线割不到它；变身时飞走，变回来再跟上', () => {
+      const w = dress('flyer', 4)
+      run(w, 5)
+      expect(w.craft.hawk).not.toBeNull()
+      w.hero.fury = 100
+      w.freeCast = true
+      const events = run(w, 1, frame(['shift'])).concat(run(w, 4))
+      expect(w.form).not.toBeNull()
+      expect(w.craft.hawk).toBeNull()
+      expect(count(events, 'hawkLost')).toBe(1)
+      run(w, 60)
+      run(w, 1, frame(['shift']))
+      until(w, () => w.form === null, 1200)
+      run(w, 2)
+      expect(w.craft.hawk).not.toBeNull()
+    })
+  })
+
+  describe('竹骨', () => {
+    it('两件：撼岳多三成，别的不变', () => {
+      const cleave = (pieces: number) => {
+        const w = dress('bamboo', pieces, [{ kind: 'dummy', x: 1040 }])
+        w.freeCast = true
+        w.hero.ranks.cleave = 1
+        return hits(tap(w, 'cleave', 60)).find((e) => e.move === 'cleave' && e.final)!.damage
+      }
+      expect(cleave(2) / cleave(1)).toBeCloseTo(1 + setPower.bamboo.cleave, 1)
+      expect(hits(tap(dress('bamboo', 2, [{ kind: 'dummy', x: 1000 }]), 'attack', 10))[0].damage).toBe(defaultMoves.light1.damage)
+    })
+
+    /** 一棍打破苔石魈的霸体 */
+    const crack = (pieces: number) => {
+      const w = dress('bamboo', pieces, [{ kind: 'brute', x: 1000 }, { kind: 'brute', x: 1110 }, { kind: 'shroom', x: 860 }, { kind: 'shroom', x: 1230 }])
+      w.aggro = true
+      for (const e of w.enemies) Object.assign(e, { cooldown: 9999, alert: true })
+      w.enemies[0].poise = 1
+      return { w, events: tap(w, 'attack', 30) }
+    }
+
+    it('四件：打破霸体，左右一百六以内蹿出竹刺，刚破的那只也挨一下；三件没有', () => {
+      const { w, events } = crack(4)
+      expect(count(events, 'spikes')).toBe(1)
+      const pricked = hits(events).filter((e) => e.damage === setPower.bamboo.spikes).map((e) => w.enemies.findIndex((o) => o.id === e.enemy))
+      expect(pricked.sort()).toEqual([0, 1, 2])
+      expect(count(crack(3).events, 'spikes')).toBe(0)
+    })
+
+    it('四件：竹刺自己把别的霸体扎破了，不会接着再蹿一圈；歇够了才有下一回', () => {
+      const w = dress('bamboo', 4, [{ kind: 'brute', x: 1000 }, { kind: 'brute', x: 1110 }])
+      w.aggro = true
+      for (const e of w.enemies) Object.assign(e, { cooldown: 9999, alert: true, poise: 1 })
+      const events = tap(w, 'attack', 60)
+      expect(count(events, 'poiseBreak')).toBe(2)
+      expect(count(events, 'spikes')).toBe(1)
+      // 歇着的时候别让它们还手
+      w.aggro = false
+      run(w, setPower.bamboo.rest + 60)
+      expect(w.craft.spikeRest).toBe(0)
+      w.aggro = true
+      const [e] = w.enemies
+      Object.assign(e, { x: w.player.x + 60, poise: 1, state: 'idle', stun: 0, y: 0, vy: 0, grounded: true, safe: 0, act: null, cooldown: 9999, calm: 0 })
+      w.player.facing = 1
+      expect(count(tap(w, 'attack', 20), 'spikes')).toBe(1)
+    })
+  })
+
+  describe('龙鸢', () => {
+    it('两件：怒气攒满的时候多一成五，差一点都不算', () => {
+      const hit = (pieces: number, fury: number) => {
+        const w = dress('kite', pieces, [{ kind: 'dummy', x: 1000 }])
+        w.moves.light1.damage = 100
+        w.hero.fury = fury
+        return hits(tap(w, 'attack', 8))[0].damage
+      }
+      expect(hit(2, MAX_FURY)).toBe(Math.round(100 * (1 + setPower.kite.fury)))
+      expect(hit(2, MAX_FURY - 1)).toBe(100)
+      expect(hit(1, MAX_FURY)).toBe(100)
+    })
+
+    /** 吊在半空一直按普攻，看看打出了哪几下 */
+    const flurry = (pieces: number, frames = 150) => {
+      const w = dress('kite', pieces, [{ kind: 'dummy', x: 1000 }, { kind: 'dummy', x: 860 }])
+      const [e] = w.enemies
+      const events: GameEvent[] = []
+      hang(w, -200)
+      for (let t = 0; t < frames; t++) {
+        hang(w, -200)
+        Object.assign(e, { x: 1000, y: -200, grounded: false, vy: 0, vx: 0, bound: 200 })
+        events.push(...run(w, 1, frame(t % 4 ? [] : ['attack'], ['attack'])))
+      }
+      return { w, events, swings: events.flatMap((n) => (n.type === 'swing' ? [n.move] : [])), hits: hits(events).filter((n) => n.enemy === e.id) }
+    }
+
+    it('四件：打完三下还能再来一轮，第二轮多五成；每次离地只多一轮', () => {
+      expect(flurry(3).swings).toEqual(['air1', 'air2', 'air3'])
+      const { swings, hits: got } = flurry(4)
+      expect(swings).toEqual(['air1', 'air2', 'air3', 'air1', 'air2', 'air3'])
+      const of = (move: MoveId) => got.filter((n) => n.move === move && n.final).map((n) => n.damage)
+      for (const move of ['air1', 'air2'] as const) {
+        const [first, second] = of(move)
+        expect(second / first, move).toBeCloseTo(1.5, 1)
+      }
+    })
+
+    it('四件：第二轮末一下把左右一百三以内的卷上天，站在地上的也卷；头一轮不卷', () => {
+      const { events } = flurry(4)
+      expect(count(events, 'whirlUp')).toBe(1)
+      expect(events.findIndex((n) => n.type === 'whirlUp')).toBeGreaterThan(events.map((n) => n.type === 'swing').lastIndexOf(true))
+      const w = dress('kite', 4, [{ kind: 'dummy', x: 1000 }, { kind: 'dummy', x: 850 }, { kind: 'dummy', x: 1160 }])
+      hang(w, -80)
+      Object.assign(w.craft, { ready: true })
+      Object.assign(w.player, { move: null })
+      const seen: GameEvent[] = []
+      for (let t = 0; t < 80 && !seen.some((n) => n.type === 'whirlUp'); t++) {
+        hang(w, -80)
+        seen.push(...run(w, 1, frame(t % 4 ? [] : ['attack'], ['attack'])))
+      }
+      expect(count(seen, 'whirlUp')).toBe(1)
+      expect(w.enemies.slice(0, 2).every((e) => !e.grounded && e.vy < -5)).toBe(true)
+      expect(w.enemies[2].grounded).toBe(true)
+      expect(blowing(w)).toBe(0)
+    })
+
+    it('四件：落了地，下一次离地又有一轮；打到一半落地不会留到下回', () => {
+      const w = dress('kite', 4)
+      const round = () => {
+        const swings: MoveId[] = []
+        for (let t = 0; t < 150; t++) {
+          hang(w, -200)
+          for (const n of run(w, 1, frame(t % 4 ? [] : ['attack'], ['attack']))) if (n.type === 'swing') swings.push(n.move)
+        }
+        until(w, () => w.player.grounded, 200)
+        run(w, 30)
+        return swings.length
+      }
+      expect(round()).toBe(6)
+      expect(round()).toBe(6)
+      expect(w.craft).toMatchObject({ ready: false, spent: false, encore: false })
+    })
+  })
+
+  it('重来、换场地，这些零碎都清干净', () => {
+    const w = dress('flyer', 4)
+    run(w, 5)
+    Object.assign(w.craft, { hop: 'ready', dashed: true, ready: true, spikeRest: 50, spikes: [{ x: 1, age: 1 }] })
+    w.reset()
+    expect(w.craft).toEqual(newCraft())
+  })
+})
+
 describe('更凶的关卡', () => {
   /** 一段时间里每次出招的前摇、收招后的间隔 */
   const rhythm = (stage: StageDef) => {
@@ -2040,14 +2366,14 @@ describe('大风和出场', () => {
     for (const { omen, stage } of floors) if (omen !== 'gale') expect([stage.vents, stage.sections[0].gust]).toEqual([undefined, undefined])
   })
 
-  it('沙燕从第十三层起出现，一波最多三只，当不了妖将', () => {
+  it('沙燕从第十三层起出现，一波最多三只，也能当妖将', () => {
     const waves = floors.flatMap((f) => f.stage.sections[0].waves.map((wave) => ({ depth: f.depth, birds: wave.filter((s) => s.kind === 'swallow') }))).filter((n) => n.birds.length > 0)
     expect(Math.min(...waves.map((n) => n.depth))).toBe(13)
     expect(Math.max(...waves.map((n) => n.birds.length))).toBe(3)
-    expect(waves.flatMap((n) => n.birds).some((s) => s.elite)).toBe(false)
+    expect(waves.flatMap((n) => n.birds).some((s) => s.elite)).toBe(true)
   })
 
-  it('风囊鼬从第十四层、牵线童从第十六层、篾骨将从第十八层起出现，一波各最多一只，当不了妖将；四种混着来也不超过五只', () => {
+  it('风囊鼬从第十四层、牵线童从第十六层、篾骨将从第十八层起出现，一波各最多一只，只有牵线童当不了妖将；四种混着来也不超过五只', () => {
     const mixed = floors.flatMap((f) => f.stage.sections[0].waves).filter((wave) => new Set(wave.map((s) => s.kind).filter((k) => ['swallow', 'weasel', 'flyer', 'bamboo'].includes(k))).size >= 2)
     expect(mixed.length).toBeGreaterThan(50)
     for (const wave of mixed) expect(wave.length).toBeLessThanOrEqual(5)
@@ -2055,7 +2381,7 @@ describe('大风和出场', () => {
       const waves = floors.flatMap((f) => f.stage.sections[0].waves.map((wave) => ({ depth: f.depth, mine: wave.filter((s) => s.kind === kind) }))).filter((n) => n.mine.length > 0)
       expect(Math.min(...waves.map((n) => n.depth)), kind).toBe(from)
       expect(Math.max(...waves.map((n) => n.mine.length)), kind).toBe(1)
-      expect(waves.flatMap((n) => n.mine).some((s) => s.elite), kind).toBe(false)
+      expect(waves.flatMap((n) => n.mine).some((s) => s.elite), kind).toBe(kind !== 'flyer')
     }
   })
 
