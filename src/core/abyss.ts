@@ -1,9 +1,10 @@
 import type { Boons, BoonId } from './boons'
 import { enemyDefs, type Affix, type EnemyKind, type Spawn, type SquadRule } from './enemies'
 import type { Platform, StageDef } from './stage'
+import { VENT_HALF } from './wind'
 
 /** 每一层的异象，决定这一层怎么打 */
-export type Omen = 'calm' | 'rocks' | 'dark' | 'swarm' | 'elite' | 'boss'
+export type Omen = 'calm' | 'rocks' | 'dark' | 'swarm' | 'elite' | 'gale' | 'boss'
 
 export const omenDefs: Record<Omen, { name: string; tip: string; /** 清完这层的灵砂倍率 */ sand: number }> = {
   calm: { name: '寻常', tip: '没什么特别的，放手打', sand: 1 },
@@ -11,6 +12,7 @@ export const omenDefs: Record<Omen, { name: string; tip: string; /** 清完这�
   dark: { name: '灯灭', tip: '只看得清身边一圈，灵砂也多些', sand: 1.6 },
   swarm: { name: '妖潮', tip: '小妖成群，正好练连击', sand: 1.3 },
   elite: { name: '妖将', tip: '带头的格外难缠，打赢必掉装备', sand: 1.5 },
+  gale: { name: '大风', tip: '阵风不停，把妖怪挑起来，让风送走', sand: 1.3 },
   boss: { name: '守洞', tip: '打赢了才算站稳这五层', sand: 2.5 },
 }
 
@@ -114,14 +116,17 @@ const ledges: Platform[][] = [
   [{ x: -300, y: -118, w: 170 }, { x: 330, y: -104, w: 170 }],
 ]
 
-/** 每五层里异象不重样，头一层总是寻常 */
+/** 大风里每隔多久来一阵 */
+const GALE_EVERY = 300
+
+/** 每五层里异象不重样，头一层总是寻常。头五层不刮大风 */
 function omenAt(seed: number, depth: number): Omen {
   if (isBossFloor(depth)) return 'boss'
   const band = Math.floor((depth - 1) / BOSS_EVERY)
   const at = (depth - 1) % BOSS_EVERY
   const roll = dice(seed, band, 77)
   if (band === 0) return at === 0 ? 'calm' : shuffled<Omen>(['rocks', 'dark', 'swarm', 'elite'], roll)[at - 1]
-  return shuffled<Omen>(['calm', 'rocks', 'dark', 'swarm', 'elite'], roll)[at]
+  return shuffled<Omen>(['calm', 'rocks', 'dark', 'swarm', 'elite', 'gale'], roll)[at]
 }
 
 const affixes = Object.keys(affixDefs) as Affix[]
@@ -132,7 +137,9 @@ export function floorAt(seed: number, depth: number): Floor {
   const boss = omen === 'boss'
   const width = boss ? 1180 : 1240 + Math.floor(roll() * 3) * 60
   const mid = width / 2
-  const platforms = (boss ? [] : pickFrom(ledges, roll)).map((f) => ({ ...f, x: f.x + mid }))
+  // 正中间有气流，就不在那里搭台子
+  const halls = omen === 'gale' ? ledges.filter((hall) => hall.every((f) => f.x > VENT_HALF || f.x + f.w < -VENT_HALF)) : ledges
+  const platforms = (boss ? [] : pickFrom(halls, roll)).map((f) => ({ ...f, x: f.x + mid }))
   const place = (kind: EnemyKind, i: number): Spawn => {
     // 一左一右交替着冒出来
     const side = i % 2 ? -1 : 1
@@ -149,7 +156,7 @@ export function floorAt(seed: number, depth: number): Floor {
     // 十五层往后，守洞的也带上词条
     if (depth > 10) affix = pickFrom(['swift', 'shell'] as const, roll)
     waves = [[{ kind: keepers[(depth / BOSS_EVERY - 1) % keepers.length], x: mid + 320, ...(affix && { elite: affix }) }]]
-  } else if (omen === 'swarm') waves = [0.8, 0.95, 1.1].map((k) => crew(squad(depth, Math.min(6, budget * k), roll, ['shroom', 'puffer', 'tadpole'])))
+  } else if (omen === 'swarm') waves = [0.8, 0.95, 1.1].map((k) => crew(squad(depth, Math.min(6, budget * k), roll, ['shroom', 'puffer', 'tadpole', 'swallow'])))
   else if (omen === 'elite') {
     affix = pickFrom(affixes, roll)
     const leader = pickFrom(roster.filter((m) => m.from <= depth && !m.meek), roll)
@@ -167,10 +174,12 @@ export function floorAt(seed: number, depth: number): Floor {
       id: 'abyss', name: '无底洞', width, start: mid, depth,
       power: boss ? bossPower(depth) : depthPower(depth), fortune: depthFortune(depth),
       steles: [], platforms, spawns: [],
+      ...(omen === 'gale' && { vents: [{ x: mid, w: VENT_HALF * 2 }] }),
       sections: [{
         title: `第 ${depth} 层`, left: 0, right: width, waves, boss,
         tip: boss ? `${enemyDefs[waves[0][0].kind].name}守在这里${affix ? `，${affixDefs[affix].tip}` : ''}` : affix ? `${name}「${affixDefs[affix].glyph}」：${affixDefs[affix].tip}` : `${name}：${tip}`,
         ...(omen === 'rocks' && { storm: Math.max(110, 190 - depth * 4), rocks: true }),
+        ...(omen === 'gale' && { gust: GALE_EVERY }),
       }],
       // 清完这层才会出现：往下的洞口和往上的绳子
       stations: [

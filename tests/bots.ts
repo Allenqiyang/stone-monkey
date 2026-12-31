@@ -1,8 +1,10 @@
-import { anchorAt, isShut } from '../src/core/ai'
-import { attacks, BLAST_RADIUS, BOLT_HALF, BOLT_WARN, LURK_CREEP, LURK_LOCK } from '../src/core/attacks'
+import { attackPhase, anchorAt, isShut } from '../src/core/ai'
+import { attacks, BLAST_RADIUS, BOLT_HALF, BOLT_WARN, LURK_CREEP, LURK_LOCK, STOOP_HALF, STOOP_LOCK } from '../src/core/attacks'
 import { glyphs, HENG, penAt, SHU, strokeFrames, strokesLocked } from '../src/core/brush'
 import { LEAP_FRAMES } from '../src/core/copying'
 import type { Enemy } from '../src/core/enemies'
+import { stringOf } from '../src/core/flyer'
+import { crossing, placeBox } from '../src/core/geometry'
 import { fallenMate, mateOf } from '../src/core/guards'
 import { forge, newBag, slots, type Rarity } from '../src/core/gear'
 import { innerBlock, innerIds } from '../src/core/inner'
@@ -10,6 +12,9 @@ import type { Button, InputFrame } from '../src/core/input'
 import { inkAt, SPLASH_REACH } from '../src/core/puddles'
 import { skillIds, upgradeBlock } from '../src/core/skills'
 import { canChase } from '../src/core/stunts'
+import { skimAt } from '../src/core/swallow'
+import { holdsBag } from '../src/core/weasel'
+import { blowing } from '../src/core/wind'
 import { isBrewing, isFlat, World } from '../src/core/world'
 import { DOT_HEIGHT, isRinged, PASS_WARN, WYRM_SPEED } from '../src/core/wyrm'
 
@@ -136,18 +141,83 @@ function faceWyrm(w: World, e: Enemy | undefined): InputFrame | null {
   return -p.y > DOT_HEIGHT - 70 && isRinged(e) ? frame(['attack'], ['attack', 'jump', ...go]) : frame([], ['jump', ...go])
 }
 
+/** 沙燕掠下来：迎面飞到跟前就一棍打下来，手里的招收不回来就闪 */
+function meetSwallow(w: World): InputFrame | null {
+  const p = w.player
+  for (const e of w.enemies) {
+    const now = attackPhase(e)
+    if (e.act !== 'skim' || !now || now.phase === 'recovery') continue
+    // 还有几帧飞到身边
+    const active = e.span?.active ?? attacks.skim.active
+    const t = e.actFrame - e.windup
+    const at = (n: number) => skimAt(e, Math.min(1, (Math.max(0, t + n) / active) * 2 - 1))
+    const wait = Array.from({ length: 26 }, (_, n) => n).find((n) => t + n > 0 && t + n <= active && Math.abs(at(n).x - p.x) < 48 && at(n).y > p.y - 80)
+    if (wait === undefined) continue
+    const dir = e.x > p.x ? 'right' : 'left'
+    if (p.dodge > 0) return frame()
+    if (p.move && p.moveFrame > 3) return wait <= 3 ? frame(['dodge']) : null
+    if (!p.grounded) return null
+    if (wait <= 9 && !p.move) return frame(['attack'], ['attack', dir])
+    // 停手等着
+    return wait < 20 ? frame() : null
+  }
+  return null
+}
+
+/** 纸鹰：影子变红就走开；够得着线就割 */
+function faceHawk(w: World, t: number): InputFrame | null {
+  const p = w.player
+  for (const e of w.enemies) {
+    if (e.act !== 'stoop' || !e.hawk) continue
+    const left = e.windup - e.actFrame
+    const gap = p.x - e.aimX
+    if (left <= STOOP_LOCK && left > -attacks.stoop.active && Math.abs(gap) < STOOP_HALF + 30) {
+      // 手里的招收不回来，快扑到头上了就闪
+      const side = p.x < w.minX + 90 ? 1 : p.x > w.maxX - 90 ? -1 : gap >= 0 ? 1 : -1
+      const away: Button = side > 0 ? 'right' : 'left'
+      return left <= 3 && p.dodge === 0 && p.dodgeCooldown === 0 ? frame(['dodge'], [away]) : frame([], [away])
+    }
+    const line = stringOf(e)
+    if (!line || p.dodge > 0 || p.hurt > 0) continue
+    const face = e.x > p.x ? 1 : -1
+    const dir: Button = face > 0 ? 'right' : 'left'
+    const reaches = (move: 'light1' | 'air1', y: number) => crossing(placeBox(w.moves[move].hitbox, p.x, y, face), line.from, line.to) !== null
+    if (p.grounded && !p.move) {
+      if (reaches('light1', p.y)) return frame(t % 3 ? [] : ['attack'], ['attack', dir])
+      if (reaches('air1', p.y - 90)) return frame(['jump'], ['jump', dir])
+    } else if (!p.grounded && reaches('air1', p.y)) return frame(t % 3 ? [] : ['attack'], ['attack', 'jump', dir])
+  }
+  return null
+}
+
+/** 风囊鼬鼓着皮囊：跑到它背后给一下 */
+function popBag(w: World, t: number): InputFrame | null {
+  const p = w.player
+  const e = w.enemies.find((o) => holdsBag(o) && Math.abs(o.x - p.x) < 340)
+  if (!e || p.hurt > 0) return null
+  const behind = (e.x - p.x) * e.facing
+  const face: Button = e.facing > 0 ? 'right' : 'left'
+  if (behind > 24 && behind < 90) return frame(t % 5 ? [] : ['attack'], ['attack', face])
+  const dir: Button = e.x - e.facing * 55 > p.x ? 'right' : 'left'
+  return frame(!p.running && t % 8 === 0 ? [dir] : [], [dir])
+}
+
 /** 看得懂预警：该闪就闪，该跳就跳，会打回鬼火 */
 export const careful: Bot = (w, t) => {
   const p = w.player
   if (p.rooted > 0) return frame(t % 6 ? [] : [t % 12 ? 'left' : 'right'])
   const near = (x: number, range: number) => Math.abs(x - p.x) < range
   const danger = w.enemies.some((e) => {
-    if (!e.act || !['butt', 'slam', 'whip', 'charge', 'clap', 'drop', 'peck', 'dive', 'riposte', 'snap', 'burst', 'swat', 'swab'].includes(e.act) || !near(e.x, 240)) return false
+    if (!e.act || !['butt', 'slam', 'whip', 'charge', 'clap', 'drop', 'peck', 'dive', 'riposte', 'snap', 'burst', 'swat', 'swab', 'nip'].includes(e.act) || !near(e.x, 240)) return false
     const left = e.windup - e.actFrame
     // 蓄力末尾停手，出手瞬间闪开
     return left <= 2 && left > -14
   })
   if (danger) return p.dodge > 0 ? frame() : frame(['dodge'])
+  const bird = meetSwallow(w)
+  if (bird) return bird
+  const hawk = faceHawk(w, t) ?? popBag(w, t)
+  if (hawk) return hawk
   const writer = w.enemies.find((e) => e.kind === 'brush' && e.state === 'idle')
   const dodgeWyrm = faceWyrm(w, writer)
   if (dodgeWyrm) return dodgeWyrm
@@ -252,6 +322,10 @@ export const skilled =
     const dew = w.hero.mp < 40 && input.pressed.every((b) => b === 'attack') ? w.dews.find((n) => Math.abs(n.x - w.player.x) < 260) : undefined
     if (dew && w.player.grounded && !w.player.move && (!e || Math.abs(e.x - w.player.x) > 120)) return frame([], [dew.x > w.player.x ? 'right' : 'left'])
     if (!e || input.pressed.some((b) => b !== 'attack') || Math.abs(e.x - w.player.x) > 130 || isShut(e) || t % 11) return input
+    // 起风时先挑山，让风把它送去撞同伙
+    const wind = blowing(w)
+    const lend = wind !== 0 && e.grounded && w.castBlock('launcher') === null && w.enemies.some((o) => o !== e && o.state === 'idle' && (o.x - e.x) * wind > 0 && Math.abs(o.x - e.x) < 260)
+    if (lend) return frame(['launcher'], [e.x > w.player.x ? 'right' : 'left'])
     const ready = [...skillIds].reverse().find((id) => id !== 'cloud' && w.castBlock(id) === null && (id !== 'chase' || canChase(w)))
     return ready ? frame([ready], [...input.held]) : input
   }

@@ -6,12 +6,15 @@ import { brains, holeFor, needy, sizeUp } from './brains'
 import { aimPen, atWell, dip, glyphSpan, pickGlyph, swabPool, write } from './brush'
 import { copySpan, perform, rehearse } from './copying'
 import { enemyDefs, type Enemy } from './enemies'
+import { aimStoop, stoop } from './flyer'
 import { bless, deflect, inhale, mirage, pinch, reel, selfDestruct, shoot, strike, summon, surge, trample, wave } from './foe-attacks'
 import { approach, clamp, placeBox, type Facing, type Rect } from './geometry'
 import { fallenMate, mateOf, mend, outOfStep, shut, shutBroken, shutTogether } from './guards'
 import { hurtPlayer } from './player'
 import { pour } from './puddles'
 import { RESPAWN_FRAMES } from './state'
+import { aimSkim, launchSkim, skim } from './swallow'
+import { bellow } from './weasel'
 import type { World } from './world'
 import { awaken, hoverDot, paintWyrm, sketchWyrm } from './wyrm'
 
@@ -124,10 +127,13 @@ function turnTo(e: Enemy, dir: Facing) {
   e.turning = 0
 }
 
+/** 前摇实际要多久：受调参、关卡和发怒影响 */
+export const hasten = (w: World, e: Enemy, frames: number) => Math.max(8, Math.round(frames * w.tuning.foe.windupScale * (w.stage.fierce?.windup ?? 1) * (e.rage ? 0.84 : 1)))
+
 export function begin(w: World, e: Enemy, id: AttackId) {
   e.act = id
   e.actFrame = 0
-  e.windup = Math.max(8, Math.round(attacks[id].windup * w.tuning.foe.windupScale * (e.rage ? 0.84 : 1)))
+  e.windup = hasten(w, e, attacks[id].windup)
   e.span = null
   if (id === 'copy') {
     // 没得抄时，使普攻前三棍
@@ -152,6 +158,12 @@ export function begin(w: World, e: Enemy, id: AttackId) {
   e.trampled = []
   e.aimX = w.player.x
   if (id === 'shut') shutTogether(w, e)
+  if (id === 'skim') aimSkim(w, e, 0)
+  if (id === 'bellow') w.hint('bag')
+  if (id === 'stoop') {
+    e.hawk!.again = false
+    w.hint('string')
+  }
   if (id === 'repaint') e.facing = (fallenMate(w, e)?.x ?? e.x) >= e.x ? 1 : -1
   w.emit({ type: 'windup', enemy: e.id, attack: id, x: e.x, y: e.y })
   if (id === 'dragon') w.emit({ type: 'sketch', x: w.wyrm!.x, y: w.wyrm!.y })
@@ -164,7 +176,7 @@ function finish(w: World, e: Enemy) {
   e.count++
   // 墨龙在场时他歇得久些，不会两头一起压上来
   const pause = enemyDefs[e.kind].boss && w.wyrm?.phase === 'alive' ? 2 : 1
-  e.cooldown = Math.round(attacks[id].cooldown * w.tuning.foe.cooldownScale * (e.rage ? 0.6 : 1) * (0.8 + w.random() * 0.5) * pause)
+  e.cooldown = Math.round(attacks[id].cooldown * w.tuning.foe.cooldownScale * (w.stage.fierce?.pace ?? 1) * (e.rage ? 0.6 : 1) * (0.8 + w.random() * 0.5) * pause)
 }
 
 /** 被打断或撞墙时提前收招 */
@@ -174,6 +186,7 @@ export function interrupt(e: Enemy, cooldown: number) {
   e.actFrame = 0
   e.walk = 0
   e.reeling = false
+  e.loose = null
   e.cooldown = Math.max(e.cooldown, cooldown)
 }
 
@@ -195,6 +208,8 @@ function runAttack(w: World, e: Enemy) {
     if (id === 'snare' && f < e.windup - SNARE_LOCK) e.aimX = approach(e.aimX, w.player.x + w.player.vx * SNARE_LOCK, 7)
     if (id === 'drop') hover(w, e, f)
     if (id === 'dive') swoop(w, e, f)
+    if (id === 'skim') aimSkim(w, e, f)
+    if (id === 'stoop') aimStoop(w, e, f)
     // 要钻的、要蘸的那洼墨被溅干净了，只好另找出路
     if ((id === 'burrow' || id === 'dip') && e.hole && !w.puddles.some((n) => n.id === e.hole)) {
       interrupt(e, 0)
@@ -329,6 +344,7 @@ function release(w: World, e: Enemy, id: AttackId) {
   else if (id === 'dip') dip(w, e)
   else if (id === 'dragon') w.emit({ type: 'sketched', x: w.wyrm!.x, y: w.wyrm!.y })
   else if (id === 'dot') awaken(w)
+  else if (id === 'skim') launchSkim(w, e)
   // 出手才耗墨，前摇里被打断的不算
   if (id === 'swab' || id === 'splash' || id === 'glyph') e.ink--
   if (id === 'swab') swabPool(w, e)
@@ -337,7 +353,7 @@ function release(w: World, e: Enemy, id: AttackId) {
 function during(w: World, e: Enemy, id: AttackId, t: number) {
   const d = attacks[id]
   const box = placeBox(d.box, e.x, e.y, e.facing)
-  if (id === 'butt' || id === 'whip' || id === 'riposte' || id === 'snap' || id === 'swat' || id === 'swab') strike(w, e, box, d)
+  if (id === 'butt' || id === 'whip' || id === 'riposte' || id === 'snap' || id === 'swat' || id === 'swab' || id === 'nip') strike(w, e, box, d)
   else if (id === 'peck') {
     e.walk = e.facing * 11
     strike(w, e, box, d)
@@ -349,6 +365,9 @@ function during(w: World, e: Enemy, id: AttackId, t: number) {
     e.actFrame = e.windup + d.active
     w.emit({ type: 'stab', x: e.x })
   } else if (id === 'lurk') lurk(w, e, t)
+  else if (id === 'skim') skim(w, e, t)
+  else if (id === 'bellow') bellow(w, e, t)
+  else if (id === 'stoop') stoop(w, e, t)
   else if (id === 'shut') shut(w, e, t)
   else if (id === 'copy') perform(w, e, t)
   else if (id === 'glyph') write(w, e, t)

@@ -39,6 +39,9 @@ export const enemyLooks: Record<EnemyKind, EnemyLook> = {
     debris: [0xfbf3e0, 0x5b5678, 0xe3bd62, 0xb23a32], ring: 0xe3bd62,
     lines: { summon: '秃笔翁添了两笔，添出了帮手', rage: '笔毛炸开，秃笔翁动真格了', down: '龙睛点歪了，满墙墨色各回各位' },
   },
+  swallow: { debris: [0x51547e, 0xfffaf0, 0xe0402e, 0xdba057] },
+  weasel: { debris: [0xdc9a40, 0xb06a48, 0xfff1d4] },
+  flyer: { debris: [0xd8405a, 0xf6cfa3, 0xfff6e2], crest: 22 },
 }
 
 /** 每种飞行物的贴图与拖尾颜色 */

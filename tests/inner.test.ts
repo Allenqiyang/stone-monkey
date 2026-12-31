@@ -304,7 +304,7 @@ describe('功果', () => {
     expect(w.hero.bonus).toBe(2)
     for (let i = 0; i < 3; i++) hunt(w, 'bell')
     expect(w.hero.bonus).toBe(3)
-    expect(quarries).toHaveLength(15)
+    expect(quarries).toHaveLength(18)
 
     const d = facing('shroom').w
     kill(d, d.enemies[0], 1)

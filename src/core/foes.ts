@@ -1,9 +1,10 @@
-import { daze, interrupt, rise, stepAi } from './ai'
+import { attackPhase, daze, interrupt, rise, stepAi } from './ai'
 import { attacks } from './attacks'
 import { spit } from './brush'
 import { boonPower } from './boons'
 import { kill } from './combat'
 import { enemyDefs, spawnEnemy, type Enemy, type Spawn } from './enemies'
+import { stepHawk } from './flyer'
 import { blast, burstCorpse } from './foe-attacks'
 import { approach, clamp, overlaps } from './geometry'
 import { setPower } from './gear'
@@ -11,18 +12,21 @@ import { pairUp } from './guards'
 import { inGilt } from './heirlooms'
 import { GROUND_Y, hurtbox, isDead, isFlat, RESPAWN_FRAMES, untouchable } from './state'
 import { crater } from './stunts'
+import { flyLoose } from './weasel'
+import { sinkCap } from './wind'
 import type { World } from './world'
 
 /** 打不出硬直的 Boss 醒来后，这段时间里韧性掉得很慢 */
 const STEADY_FRAMES = 260
 /** 这些招式全程自己控制高度，不受重力影响 */
-const steersItself = (e: Enemy) => e.act === 'drop' || e.act === 'dive' || ((e.act === 'dragon' || e.act === 'dot') && e.actFrame <= e.windup) || ((e.act === 'lurk' || (e.act === 'copy' && e.copy === 'plunge')) && !e.grounded)
+export const steersItself = (e: Enemy) => !!e.loose || e.act === 'drop' || e.act === 'dive' || (e.act === 'skim' && attackPhase(e)?.phase !== 'recovery') || ((e.act === 'dragon' || e.act === 'dot') && e.actFrame <= e.windup) || ((e.act === 'lurk' || (e.act === 'copy' && e.copy === 'plunge')) && !e.grounded)
 
 export function stepEnemy(w: World, e: Enemy) {
   const t = w.tuning.enemy
   // 「疾」：走得快，歇得也短
   const pace = e.elite === 'swift' && !e.act ? 1.55 : 1
   if (pace > 1 && e.cooldown > 1) e.cooldown--
+  if (e.kind === 'flyer') stepHawk(w, e)
   if (e.state === 'dead') {
     if (--e.deadTimer <= 0 && !w.run) {
       // 门神重生后还认得原来那一扇
@@ -64,6 +68,10 @@ export function stepEnemy(w: World, e: Enemy) {
     e.x += (w.player.x + w.player.facing * 62 - e.x) * 0.45
     return
   }
+  if (e.loose) {
+    flyLoose(w, e)
+    return
+  }
   if (e.state === 'idle') stepAi(w, e)
   // 自爆之后不再继续
   if (isDead(e) || steersItself(e)) return
@@ -96,7 +104,7 @@ export function stepEnemy(w: World, e: Enemy) {
     const g = t.gravity * (1 + e.juggle * w.tuning.combat.juggleGravityStep)
     const from = e.y
     e.y += e.vy + g / 2
-    e.vy = Math.min(e.vy + g, t.maxFall)
+    e.vy = Math.min(e.vy + g, t.maxFall, sinkCap(w, e))
     const floor = e.vy >= 0 ? w.surface(e.x, from, e.y) : null
     if (floor !== null) landEnemy(w, e, floor)
   }

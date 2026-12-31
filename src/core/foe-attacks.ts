@@ -10,11 +10,11 @@ import { MAX_FURY } from './skills'
 import { hurtbox, isDead, RESPAWN_FRAMES, untouchable, type PlayerHit, type Shot } from './state'
 import type { World } from './world'
 
-/** 判定框碰到玩家则造成伤害。返回这一招是否已经有结果 */
-export function strike(w: World, e: Enemy, box: Rect, hit: PlayerHit): boolean {
+/** 判定框碰到玩家则造成伤害，往背离 from 的方向打退。返回这一招是否已经有结果 */
+export function strike(w: World, e: Enemy, box: Rect, hit: PlayerHit, from = e.x): boolean {
   if (e.struck) return true
   if (!overlaps(box, w.playerHurtbox)) return false
-  const dir: Facing = w.player.x >= e.x ? 1 : -1
+  const dir: Facing = w.player.x >= from ? 1 : -1
   const result = hurtPlayer(w, hit, dir)
   if (result === 'immune') return false
   e.struck = true

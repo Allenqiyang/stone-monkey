@@ -17,7 +17,7 @@ function fightOnce(kinds: EnemyKind[], bot: Bot, offset: number) {
       if (e.type === 'playerDown') down = true
     }
   }
-  return { lost, seconds: Math.round(t / 6) / 10, won: kills === kinds.length }
+  return { lost, seconds: Math.round(t / 6) / 10, won: kills >= kinds.length }
 }
 
 /** 单场结果受站位影响很大，从多个距离各打一场取平均 */
@@ -42,6 +42,12 @@ const groups: [string, EnemyKind[]][] = [
   ['偷油鼠', ['rat']],
   ['两扇门神', ['guard', 'guard']],
   ['临摹生', ['copycat']],
+  ['两只沙燕', ['swallow', 'swallow']],
+  ['三只沙燕', ['swallow', 'swallow', 'swallow']],
+  ['风囊鼬', ['weasel']],
+  ['牵线童', ['flyer']],
+  ['风囊鼬带两只菇伞童', ['weasel', 'shroom', 'shroom']],
+  ['牵线童和沙燕', ['flyer', 'swallow']],
 ]
 
 describe('难度', () => {
@@ -54,7 +60,9 @@ describe('难度', () => {
   })
 
   it('乱按打每种小怪都要付出代价', () => {
-    for (const r of table) expect(r.mash.lost, r.name).toBeGreaterThan(0)
+    // 这两种靠给同伙添乱，单独一只时不疼，看它们带着别人来的那两组
+    const helpers = ['风囊鼬', '牵线童']
+    for (const r of table) if (!helpers.includes(r.name)) expect(r.mash.lost, r.name).toBeGreaterThan(0)
   })
 
   it('会应对的玩家能打赢每一组，剩余体力过半', () => {

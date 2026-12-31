@@ -81,6 +81,14 @@ export interface Bolt {
   rock?: boolean
 }
 
+/** 一阵风：往哪边吹，从预告算起过了多少帧。见 wind.ts */
+export interface Gust {
+  dir: Facing
+  age: number
+  /** 吹多久 */
+  blow: number
+}
+
 /** 地上的一洼墨。踩进去跑不快，从空中砸下去能把它溅干净 */
 export interface Puddle {
   id: number
@@ -336,6 +344,19 @@ export type GameEvent =
   | { type: 'reap'; x: number; y: number }
   | { type: 'echo'; skill: SkillId }
   | { type: 'feint'; x: number; y: number }
+  /** sudden 是没有预告、直接吹起来的，风囊鼬吹的就是 */
+  | { type: 'gust'; dir: Facing; first: boolean; sudden: boolean }
+  | { type: 'gustBlow'; dir: Facing }
+  | { type: 'lend'; x: number; y: number; dir: Facing }
+  | { type: 'ventNear'; x: number }
+  | { type: 'ride'; x: number; y: number }
+  | { type: 'bagBurst'; enemy: number; x: number; y: number; dir: Facing }
+  | { type: 'bowled'; x: number; y: number; dir: Facing }
+  | { type: 'cut'; x: number; y: number }
+  | { type: 'hawkLost'; x: number; y: number; dir: Facing }
+  | { type: 'hawkMade'; x: number; y: number }
+  | { type: 'hawkLand'; x: number; y: number }
+  | { type: 'hint'; what: 'string' | 'bag' }
 
 export interface Combo {
   hits: number

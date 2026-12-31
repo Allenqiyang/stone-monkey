@@ -1,11 +1,12 @@
 import { begin } from './ai'
 import { atWell, INK_FULL, seekInk, spit } from './brush'
-import { attacks, HOOK_RANGE, SHUT_NEAR, SHUT_POST, type AttackId } from './attacks'
+import { attacks, BELLOW_REACH, HOOK_RANGE, SHUT_NEAR, SHUT_POST, type AttackId } from './attacks'
 import { copies } from './copying'
 import { enemyDefs, type Enemy, type EnemyKind } from './enemies'
 import { clamp, type Facing } from './geometry'
 import { fallenMate, flanked, free, mateOf, mendSpot, pincer, rebound, regroup } from './guards'
 import type { Puddle } from './state'
+import { inTurn, perchFor, roomFor } from './swallow'
 import type { World } from './world'
 import { unfinished } from './wyrm'
 
@@ -31,13 +32,14 @@ export interface Brain {
   rise: (w: World, e: Enemy, away: Facing) => void
 }
 
+/** 同时近身出手的名额，更凶的关卡在 fierce 里另写 */
 const MAX_MELEE = 2
 
 export function sizeUp(w: World, e: Enemy): Sight {
   const toward: Facing = w.player.x > e.x ? 1 : -1
   return {
     dist: Math.abs(w.player.x - e.x), toward, facing: toward === e.facing,
-    melee: w.enemies.filter((o) => o.act && attacks[o.act].token).length < MAX_MELEE,
+    melee: w.enemies.filter((o) => o.act && attacks[o.act].token).length < (w.stage.fierce?.melee ?? MAX_MELEE),
   }
 }
 
@@ -320,7 +322,56 @@ export const brains: Record<EnemyKind, Brain | null> = {
     },
     rise: steady(14),
   },
+  swallow: {
+    choose(w, e, { dist, melee, toward }) {
+      // 刚被打下来，先飞回高处
+      if (e.y > -enemyDefs.swallow.hover! * 0.8 || dist < 80 || dist > 340) return null
+      return melee && roomFor(w, -toward) && inTurn(w, e) ? 'skim' : null
+    },
+    wander(w, e) {
+      const { speed } = enemyDefs.swallow
+      const gap = perchFor(w, e) - e.x
+      if (Math.abs(gap) > 10) e.walk = clamp(gap * 0.06, -speed, speed)
+    },
+    rise: steady(30),
+  },
+  weasel: {
+    choose(w, _e, { dist, melee, facing }) {
+      if (!facing) return null
+      if (dist < 90) return melee ? 'nip' : null
+      // 同一时间只有一只在吹
+      return dist < BELLOW_REACH - 20 && !w.enemies.some((o) => o.act === 'bellow') ? 'bellow' : null
+    },
+    wander(w, e, { dist, toward }) {
+      const { speed } = enemyDefs.weasel
+      // 歇着的时候离远些，要吹了再凑上来
+      const want = e.cooldown > 0 ? 260 + Math.sin(w.frame * 0.03 + e.id) * 24 : 200
+      if (dist > want + 40) e.walk = toward * speed
+      else if (dist < want - 20) e.walk = -toward * speed * 1.2
+    },
+    // 起身先跑开，喘口气再吹
+    rise: steady(70),
+  },
+  flyer: {
+    choose: (w, e, { dist, facing }) => (e.hawk && facing && dist < 500 && w.enemies.filter((o) => o.act === 'stoop').length < MAX_HAWKS ? 'stoop' : null),
+    wander(_w, e, { dist, toward }) {
+      const { speed } = enemyDefs.flyer
+      // 手里没有鹰，只顾着躲
+      if (!e.hawk) e.walk = dist < 420 ? -toward * speed * 1.25 : 0
+      else if (dist < 260) e.walk = -toward * speed
+      else if (dist > 380) e.walk = toward * speed * 0.8
+    },
+    rise(_w, e, away) {
+      e.vx = away * 6
+      e.vy = -5
+      e.grounded = false
+      e.cooldown = 40
+    },
+  },
 }
+
+/** 场上同时最多几只纸鹰在扑 */
+const MAX_HAWKS = 2
 
 /** 门神从背后逼上来时离玩家多近；离得远和赶去补画时走多快 */
 const GUARD_CLOSE = 100

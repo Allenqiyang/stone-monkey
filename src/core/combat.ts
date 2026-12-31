@@ -15,6 +15,7 @@ import { innerPower, MAX_INNER } from './inner'
 import { claim, dropDew, dropLoot, gainMp, gainSand, gainXp, mend, shedDew } from './rewards'
 import { MAX_FURY, perkPower, rankPower, skillIds, skills, type SkillId } from './skills'
 import { hurtbox, isDead, isFlat, RESPAWN_FRAMES, untouchable } from './state'
+import { burstBag, holdsBag } from './weasel'
 import type { World } from './world'
 import { gatherTo, liftOf } from './stunts'
 import { isRinged, spoil } from './wyrm'
@@ -179,7 +180,8 @@ export function applyHit(w: World, e: Enemy, spec: HitSpec, dir: Facing, move: M
 
   // 霸体：韧性打空前只掉血、不后退、不中断出招。技能削韧更快，绝技直接击破
   const { boss, poise } = enemyDefs[e.kind]
-  let armored = soaked
+  // 漏着气乱窜的时候打不停它
+  let armored = soaked || (!!e.loose && !lethal)
   if (poise > 0 && !soaked && !spoilt && w.aggro && !bound && !lethal && e.dizzy === 0 && (e.grounded || boss) && e.state === 'idle') {
     const steady = e.steady > 0 ? 0.25 : 1
     // 门神埋头补画时下盘不稳，一挑就起
@@ -214,6 +216,11 @@ export function applyHit(w: World, e: Enemy, spec: HitSpec, dir: Facing, move: M
   if (hulk && !lethal) {
     if (spoilt) spoil(w, e)
     else if (cornered(w, e)) rally(w, e)
+    return
+  }
+  // 皮囊正鼓着，从背后来一下就破了
+  if (!foe && !lethal && holdsBag(e) && dir === e.facing) {
+    burstBag(w, e)
     return
   }
   if (armored) return

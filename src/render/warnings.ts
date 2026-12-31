@@ -1,9 +1,10 @@
 import { attackPhase } from '../core/ai'
-import { attacks, BLAST_RADIUS, BOLT_HALF, BOLT_LOCK, BOLT_WARN, DIVE_LOCK, DROP_LOCK, DROP_REACH, GULP_REACH, HOOK_HEIGHT, HOOK_RANGE, QUAKE_REACH, SNARE_LOCK, SNARE_RADIUS, type AttackId } from '../core/attacks'
+import { attacks, BLAST_RADIUS, BOLT_HALF, BOLT_LOCK, BOLT_WARN, DIVE_LOCK, DROP_LOCK, DROP_REACH, GULP_REACH, HOOK_HEIGHT, HOOK_RANGE, QUAKE_REACH, SKIM_LOCK, SNARE_LOCK, SNARE_RADIUS, STOOP_HALF, STOOP_LOCK, type AttackId } from '../core/attacks'
 import { copies, LEAP_FRAMES } from '../core/copying'
 import { enemyDefs, type Enemy } from '../core/enemies'
 import { placeBox } from '../core/geometry'
 import { CLOUD_SPEED } from '../core/moves'
+import { skimAt } from '../core/swallow'
 import type { World } from '../core/world'
 import { lerp, type G } from './draw'
 
@@ -127,6 +128,39 @@ const painters: Record<AttackId, Painter | null> = {
   // 画龙和点睛都画在墙上，见 dragon.ts
   dragon: null,
   dot: null,
+  bellow(g, e, k, time) {
+    // 要吹过去的那一片：一排箭头往前跑
+    for (let i = 0; i < 8; i++) {
+      const x = e.x + e.facing * (54 + i * 36)
+      const lit = (time * 0.2 - i) % 5
+      g.fillStyle(0xffc45e, (lit >= 0 && lit < 2 ? 0.9 : 0.28) * (0.4 + 0.6 * k)).fillTriangle(x, -4, x, 12, x + e.facing * 22, 4)
+    }
+  },
+  nip: reachMark,
+  stoop(g, e, k) {
+    // 纸鹰的影子。变红就是锁死了，赶紧走开
+    if (!e.hawk) return
+    const locked = e.windup - e.actFrame <= STOOP_LOCK
+    const y = e.hawk.floor + 4
+    const wide = STOOP_HALF * 2 + 20
+    g.fillStyle(locked ? 0xff4a36 : 0x17132a, locked ? 0.6 : 0.45 + 0.2 * k).fillEllipse(e.aimX, y, wide * (locked ? 1 : 0.6 + 0.4 * k), 20)
+    if (!locked) g.lineStyle(2.4, 0xfff3d8, 0.8).strokeEllipse(e.aimX, y, wide + 6, 24)
+    else g.lineStyle(3, 0xffe14d, 0.95).strokeEllipse(e.aimX, y, wide + 6, 24)
+  },
+  skim(g, e, k) {
+    // 它要飞的那道弯弧，和最低处会扫到的地方
+    if (!e.arc) return
+    const locked = e.actFrame > e.windup - SKIM_LOCK
+    for (let i = 1; i < 24; i++) {
+      const v = (i / 24) * 2 - 1
+      if ((v + 1) / 2 > 0.25 + k) break
+      const { x, y } = skimAt(e, v)
+      g.fillStyle(0xff4a36, (locked ? 0.95 : 0.35 + 0.4 * k) * (0.5 + 0.5 * (1 - v * v))).fillCircle(x, y - 14, 3 + 2.4 * (1 - v * v))
+    }
+    const floor = e.arc.low + 12
+    g.fillStyle(0xff4a36, locked ? 0.55 : 0.2 + 0.2 * k).fillEllipse(e.aimX, floor, 190 * (0.4 + k * 0.6), 19)
+    if (locked) g.lineStyle(3, 0xffe14d, 0.95).strokeEllipse(e.aimX, floor, 194, 22)
+  },
   // 写字的预警从前摇一直画到最后一笔，画在 calligraphy.ts
   glyph: null,
   copy(g, e, k, _time, world) {

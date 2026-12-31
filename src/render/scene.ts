@@ -1,6 +1,6 @@
 import Phaser from 'phaser'
 import { attackPhase } from '../core/ai'
-import { attacks, BOLT_WARN } from '../core/attacks'
+import { attacks, BELLOW_REACH, BOLT_WARN } from '../core/attacks'
 import { mimicAt } from '../core/copying'
 import { boonDefs, type BoonId } from '../core/boons'
 import { FixedClock } from '../core/clock'
@@ -10,6 +10,7 @@ import { enemyDefs, spawnEnemy, type Enemy } from '../core/enemies'
 import { FORM_INTRO } from '../core/forms'
 import { emptyInput } from '../core/input'
 import type { LevelId, StageDef, Station, StationId } from '../core/stage'
+import { blowing } from '../core/wind'
 import { hurtbox, isBrewing, isFlat, isSunk, SINK_FRAMES, placeBox, type World } from '../core/world'
 import { makePart, registerArt } from './art'
 import { Sfx } from './audio'
@@ -17,6 +18,7 @@ import { Background, buildProps, drawGround, drawPlatform } from './background'
 import { playCue } from './cues'
 import { clamp01, lerp, type G } from './draw'
 import { GoldenDragon, InkDragon } from './dragon'
+import { HawkKites } from './hawk'
 import { Effects, preloadEffects, prepareEffects } from './effects'
 import { MOON } from './spectacle'
 import { EnemyRig, type Guise } from './enemy'
@@ -36,6 +38,7 @@ import { drawRain, drawSplashes } from './rain'
 import { drawOutlines } from './sketch'
 import { finales, tunes, type FinaleId } from './tunes'
 import { drawBlessing, drawBolts, drawWarnings } from './warnings'
+import { drawVents, Gale } from './wind'
 
 /** 画布按 2 倍分辨率渲染，高清屏上不发虚 */
 export const RENDER_SCALE = 2
@@ -122,6 +125,8 @@ export class GameScene extends Phaser.Scene {
   /** 第三关套装的墨影和墨龙 */
   private inkShade!: ShadeRig
   private golden!: GoldenDragon
+  readonly gale = new Gale()
+  hawks!: HawkKites
   private homestead: Homestead | null = null
   private pit: Pit | null = null
   /** 灯灭时的暗幕，盖在角色上、特效下 */
@@ -194,6 +199,7 @@ export class GameScene extends Phaser.Scene {
     this.clones = new ClonePool(this, cloneLayer, MAX_CLONES)
     this.inkShade = new ShadeRig(this, cloneLayer)
     this.golden = new GoldenDragon(this, front)
+    this.hawks = new HawkKites(this, this.orbLayer)
     this.rideCloud = makePart(this, 'cloud').setVisible(false)
     this.stage.add([
       props, this.ground, back, this.backdrop, wall, this.shadows, pillarLayer, this.enemyLayer, cloneLayer, ghostLayer, scarfG, this.monkey.puppet.root, this.skinLayer,
@@ -323,6 +329,7 @@ export class GameScene extends Phaser.Scene {
     }, RENDER_SCALE * ZOOM)
     this.pit?.destroy()
     this.shade.removeAll(true)
+    this.hawks.clear()
     this.pit = stage.id === 'abyss' ? new Pit(this, this.shade, this.orbLayer, this.signs, this.world, RENDER_SCALE * ZOOM) : null
     this.sfx.ambience(stage.id === 'ferry' ? 'rain' : stage.id === 'home' ? 'falls' : stage.id === 'abyss' ? 'cave' : null)
     if (this.homestead) this.hud.banner(stage.name, this.hooks.cleared('cloud') ? '歇歇脚，再出发' : '四处走走，按 E 打交道；山门在右手边')
@@ -404,6 +411,8 @@ export class GameScene extends Phaser.Scene {
     this.ghosts.tick()
     this.floaters.tick()
     this.effects.tick()
+    this.gale.tick(this.world)
+    this.hawks.tick()
     this.homestead?.tick()
     this.pit?.tick()
     // 洞顶不时滴下一滴水
@@ -473,6 +482,7 @@ export class GameScene extends Phaser.Scene {
     const p = this.world.player
     const enemies = new Map(this.world.enemies.map((e) => [e.id, { x: e.x, y: e.y }]))
     this.prev = { x: p.x, y: p.y, cx: this.camX, cy: this.camY, enemies }
+    this.hawks.remember(this.world)
   }
 
   private cameraTarget() {
@@ -533,8 +543,20 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  /** 起风时，离了地的身后都拖着风丝；乘着气流往上时脚下有旋风托着 */
+  private emitWindEffects() {
+    const { world, effects, time0 } = this
+    const p = world.player
+    if (world.rideFrame === world.frame && time0 % 3 === 0) effects.updraft(p.x, p.y)
+    const dir = blowing(world)
+    if (!dir || time0 % 3 !== 0) return
+    if (!p.grounded && p.dead === 0) effects.windTrail(p.x, p.y - 40, dir)
+    for (const e of world.enemies) if (!e.grounded && e.state !== 'dead' && e.hitstop === 0 && !enemyDefs[e.kind].boss) effects.windTrail(e.x, e.y - 24, dir)
+  }
+
   /** 招式进行中持续冒出的特效 */
   private emitMoveEffects() {
+    this.emitWindEffects()
     const p = this.world.player
     const dashing = p.dodge > 0 || (p.move === 'cloud' && p.moveFrame > 3) || (p.move === 'thrust' && p.moveFrame > 5 && Math.abs(p.vx) > 4)
     if (dashing && p.hitstop === 0 && this.time0 % 4 === 0) this.ghosts.drop(this.monkey, p.x, p.y, p.facing)
@@ -556,6 +578,9 @@ export class GameScene extends Phaser.Scene {
       }
       // 挑山挑起来的，往上飞的那一段有旋风托着
       if (p.move === 'launcher' && e.state === 'stun' && !e.grounded && e.vy < -4 && e.hitstop === 0 && this.time0 % 2 === 0) this.effects.updraft(e.x, e.y)
+      if (e.act === 'bellow' && attackPhase(e)?.phase === 'active' && e.hitstop === 0) for (let i = 0; i < 2; i++) this.effects.bellow(e.x + e.facing * 46, e.y - 42, e.facing, BELLOW_REACH)
+      if (e.loose && this.time0 % 2 === 0) this.effects.bagTrail(e.x, e.y - 34, e.facing)
+      if (e.kind === 'flyer' && e.dizzy > 0 && e.state === 'idle' && this.time0 % 5 === 0) this.effects.weep(e.x + e.facing * 6, e.y - 40)
       if (e.loot && e.hitstop === 0 && this.time0 % 3 === 0) this.effects.lampTrail(e.x + e.facing * 20, e.y - 38)
       if (e.act === 'burrow' && this.time0 % 4 === 0) this.effects.dig(e.x + e.facing * 16, !!e.hole)
     }
@@ -660,6 +685,7 @@ export class GameScene extends Phaser.Scene {
     for (let i = world.enemies.length; i < this.runes.length; i++) this.runes[i].setVisible(false)
     for (const n of world.entities) if (n.kind === 'clone' && n.age > 0) this.shadow(n.x, n.y, 40)
     this.shadow(px, py, world.form ? 84 : 46)
+    drawVents(this.shadows, world, this.time0)
     drawWarnings(this.shadows, world, this.time0)
     drawBolts(this.shadows, this.overlay, world, this.time0)
     drawBlessing(this.overlay, world, this.time0)
@@ -669,6 +695,7 @@ export class GameScene extends Phaser.Scene {
     this.clones.draw(world)
     this.inkShade.draw(world, this.overlay)
     this.golden.draw(world, this.time0)
+    this.hawks.draw(this.overlay, world, this.time0, alpha)
     this.monkey.reach = world.reach
     this.drawMonkey(px, py)
     // 受击后的无敌时间用闪烁表示
@@ -684,6 +711,7 @@ export class GameScene extends Phaser.Scene {
     this.backdrop.clear()
     effects.drawBack(this.backdrop)
     effects.draw(this.overlay)
+    this.gale.draw(this.overlay, camX, camY, SPAN)
     if (this.view.showBoxes) this.drawBoxes()
     this.drawNumbers()
     if (this.homestead) {

@@ -9,9 +9,12 @@ import { enemyLooks, gradeGlow, gradeText } from './looks'
 import type { GameScene } from './scene'
 
 /** 反馈一件事要用到的人手 */
-type Stagehands = Pick<GameScene, 'world' | 'sfx' | 'effects' | 'hud' | 'monkey' | 'skin' | 'rigs' | 'floaters' | 'background' | 'hooks' | 'openPit' | 'finish'>
+type Stagehands = Pick<GameScene, 'world' | 'sfx' | 'effects' | 'hud' | 'monkey' | 'skin' | 'rigs' | 'floaters' | 'background' | 'hooks' | 'openPit' | 'finish' | 'gale' | 'hawks'>
 
 const DENY_LINES = { dodge: '石头身子，闪不动', skill: '变身时只会 J 和 U，按 Q 变回来', cooldown: '还在喘气，等等再冲', fury: '怒气攒满才能变身' }
+
+/** 头一回碰上时提点一句 */
+const HINTS = { string: '纸鹰打不死。跳起来一棍打在线上，线就断了', bag: '风囊鼬鼓风的时候，绕到背后打破它的皮囊' }
 
 const BOOTY: Record<Booty, { name: string; tint: number }> = { fury: { name: '怒气', tint: 0xffa03c }, mp: { name: '灵力', tint: 0x6fc4ff } }
 
@@ -150,6 +153,55 @@ export function playCue(s: Stagehands, e: GameEvent) {
       break
     case 'windup':
       sfx.windup(e.attack)
+      break
+    case 'foeSwing':
+      if (e.attack === 'skim') sfx.glide(world.enemies.filter((n) => n.act === 'skim' && n.id !== e.enemy && n.actFrame > n.windup).length)
+      else if (e.attack === 'bellow') sfx.bellow()
+      break
+    case 'bagBurst':
+      sfx.bagBurst()
+      fx.bagBurst(e.x, e.y, e.dir)
+      break
+    case 'bowled':
+      sfx.lend()
+      fx.bowled(e.x, e.y, e.dir)
+      break
+    case 'cut':
+      sfx.cut()
+      fx.cut(e.x, e.y)
+      break
+    case 'hawkLost':
+      s.hawks.loose(e.x, e.y, e.dir)
+      break
+    case 'hawkMade':
+      sfx.pop()
+      fx.puff(e.x, e.y - 60)
+      break
+    case 'hawkLand':
+      sfx.hawkLand()
+      fx.dust(e.x, e.y, 7, 3)
+      break
+    case 'hint':
+      hud.say(HINTS[e.what], '#ffe9b8', 190)
+      break
+    case 'gust':
+      if (!e.sudden) sfx.gustComing()
+      s.gale.rise(e.dir)
+      if (e.first) hud.say('起风了，离了地就会被吹走。把妖怪挑起来，让风送它去撞同伙', '#d6f7ea', 210)
+      break
+    case 'gustBlow':
+      sfx.gustBlow()
+      break
+    case 'lend':
+      sfx.lend()
+      fx.lend(e.x, e.y, e.dir)
+      break
+    case 'ventNear':
+      hud.say('这里有风往上吹，按住跳就能乘着上去', '#d6f7ea', 170)
+      break
+    case 'ride':
+      sfx.ride()
+      fx.updraft(e.x, e.y)
       break
     case 'shoot':
       sfx.shoot()

@@ -7,6 +7,7 @@ import { climb, endDive, reroll, sink, startDive, takeBoon, takeBreath } from '.
 import { enemyDefs, spawnEnemy, type Enemy, type Spawn } from './enemies'
 import { ascend, enhance, equip, itemOf, refine, refit, settle, smelt, toggleLock, unequip } from './equipment'
 import { newFeats, type Feats } from './feats'
+import { snip } from './flyer'
 import { separate, stepEnemy } from './foes'
 import { formDefs, type Form } from './forms'
 import { newBag, noStats, setCounts, setPower, type Bag, type Item, type SetCounts, type Slot, type Stats } from './gear'
@@ -23,9 +24,10 @@ import { pickUp, stepLoot, stepTreats } from './rewards'
 import { stepShots } from './shots'
 import { MAX_MP, maxHp, newHero, perkPower, skillIds, type Hero, type SkillId } from './skills'
 import { dojo, STATION_REACH, type Section, type StageDef, type Station } from './stage'
-import { EDGE, GROUND_Y, grown, isDead, newRun, type Bolt, type Combo, type DenyReason, type Echo, type Entity, type GameEvent, type Gilt, type HurtResult, type Leak, type LevelRun, type Loot, type Player, type PlayerHit, type Puddle, type Shot, type Treat, type Trial } from './state'
+import { EDGE, GROUND_Y, grown, isDead, newRun, type Bolt, type Combo, type DenyReason, type Echo, type Entity, type GameEvent, type Gilt, type Gust, type HurtResult, type Leak, type LevelRun, type Loot, type Player, type PlayerHit, type Puddle, type Shot, type Treat, type Trial } from './state'
 import { stepStorm } from './storm'
 import { cloneTuning, type Tuning } from './tuning'
+import { stepVents, stepWind } from './wind'
 import { stepWyrm, type Wyrm } from './wyrm'
 
 export { overlaps, placeBox } from './geometry'
@@ -56,7 +58,7 @@ export class World {
   wyrm: Wyrm | null = null
   /** 上一帧是不是踩在墨里，和这一趟已经提点过的事 */
   wet = false
-  told = new Set<'ink' | 'pair'>()
+  told = new Set<'ink' | 'pair' | 'gust' | 'vent' | 'string' | 'bag'>()
   peaches: Treat[] = []
   /** 玉露，和连着几只小怪没掉过了 */
   dews: Treat[] = []
@@ -78,6 +80,13 @@ export class World {
   wardClock = 0
   /** 距离上一道落雷的帧数 */
   stormClock = 0
+  /** 正在刮的阵风、离上一阵过了多久、最近两阵往哪边吹 */
+  wind: Gust | null = null
+  gustClock = 0
+  gusts: Facing[] = []
+  /** 石猴是不是在上升气流里，以及最近一次被风托着是哪一帧 */
+  lofted = false
+  rideFrame = -Infinity
   /** 掉落和会心单独用一套随机数，不影响小怪行为 */
   luck = 20261228
   stage: StageDef
@@ -182,6 +191,10 @@ export class World {
     this.shots = []
     this.bolts = []
     this.stormClock = 0
+    this.wind = null
+    this.gustClock = 0
+    this.gusts = []
+    this.lofted = false
     this.puddles = []
     this.leaks = []
     this.leakClock = 0
@@ -266,6 +279,13 @@ export class World {
     return this.form ? 0 : this.tuning.jump.airJumps + this.boon('leap')
   }
 
+  /** 头一回碰上什么新鲜事，提点一句。一趟只说一次 */
+  hint(what: 'string' | 'bag') {
+    if (this.told.has(what)) return
+    this.told.add(what)
+    this.emit({ type: 'hint', what })
+  }
+
   emit(...events: GameEvent[]) {
     this.events.push(...events)
   }
@@ -317,9 +337,12 @@ export class World {
     if (foesMove) separate(this)
 
     resolveMelee(this)
+    snip(this)
     stepShots(this, foesMove)
     if (foesMove) stepStorm(this)
     if (foesMove) stepWyrm(this)
+    if (foesMove) stepWind(this)
+    stepVents(this)
     stepPuddles(this)
     stepEntities(this)
     stepHeirlooms(this)

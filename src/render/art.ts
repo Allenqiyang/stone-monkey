@@ -15,6 +15,7 @@ import { cloud } from './parts/cloud'
 import { common } from './parts/common'
 import { copycat } from './parts/copycat'
 import { dojo } from './parts/dojo'
+import { flyer } from './parts/flyer'
 import { grove } from './parts/grove'
 import { guard } from './parts/guard'
 import { haven } from './parts/haven'
@@ -33,11 +34,13 @@ import { puffer } from './parts/puffer'
 import { rat } from './parts/rat'
 import { shots } from './parts/shots'
 import { shroom } from './parts/shroom'
+import { swallow } from './parts/swallow'
 import { tablets } from './parts/tablets'
 import { tadpole } from './parts/tadpole'
 import { vine } from './parts/vine'
 import { vinewood } from './parts/vinewood'
 import { waterside } from './parts/waterside'
+import { weasel } from './parts/weasel'
 import { wreck } from './parts/wreck'
 import { wyrm } from './parts/wyrm'
 
@@ -50,7 +53,7 @@ const ART_SCALE = 5
  */
 export const shelves: Record<string, Part>[] = [
   monkey,
-  shroom, jar, brute, vine, bell, heron, puffer, tadpole, rat, guard, copycat, brush, wyrm, catfish, lotus, clam, shots,
+  shroom, jar, brute, vine, bell, heron, puffer, tadpole, rat, guard, copycat, brush, wyrm, catfish, lotus, clam, swallow, weasel, flyer, shots,
   cloud, grove, kilns, vinewood, tablets, observatory, alley, bay, wreck, waterside, mirage, mural, home, haven, abyss, common, dojo,
 ]
 const parts: Record<string, Part> = Object.assign({}, ...shelves)

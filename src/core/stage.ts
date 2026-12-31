@@ -21,6 +21,21 @@ export interface Section {
   rocks?: boolean
   /** 渗墨：每隔多少帧从墙上淌下一滴，落地成一洼 */
   leak?: number
+  /** 阵风：每隔多少帧来一阵，见 wind.ts */
+  gust?: number
+}
+
+/** 上升气流：正中在哪，多宽。一直在吹，按住跳就能乘着往上 */
+export interface Vent {
+  x: number
+  w: number
+}
+
+/** 更凶的关卡：出招间隔和前摇的倍率，以及同时近身出手的名额 */
+export interface Fierce {
+  pace: number
+  windup: number
+  melee: number
 }
 
 /** 评价标准：甲和乙各自允许受到的伤害，以及甲的限时（帧） */
@@ -54,6 +69,8 @@ export interface StageDef {
   advice?: number
   /** 小怪体力和伤害的倍率 */
   power?: { hp: number; damage: number }
+  /** 不写就是平常的节奏。难度是固定的，不随人物强弱变 */
+  fierce?: Fierce
   /** 福缘：越高越容易掉好品质 */
   fortune?: number
   par?: Par
@@ -64,6 +81,7 @@ export interface StageDef {
   start: number
   steles: number[]
   platforms: Platform[]
+  vents?: Vent[]
   /** 练武场常驻的小怪，会不断重生 */
   spawns: Spawn[]
   sections: Section[]
@@ -91,9 +109,10 @@ export const home: StageDef = {
 export const STATION_REACH = 84
 
 export const dojo: StageDef = {
-  id: 'dojo', name: '练武场', width: 6300, start: 820,
+  id: 'dojo', name: '练武场', width: 7220, start: 820,
   steles: [2370],
   platforms: [],
+  vents: [{ x: 6640, w: 120 }],
   spawns: [
     { kind: 'dummy', x: 1010 },
     { kind: 'shroom', x: 1430 }, { kind: 'shroom', x: 1510 },
@@ -105,6 +124,7 @@ export const dojo: StageDef = {
     { kind: 'lotus', x: 4140 }, { kind: 'shroom', x: 4020 }, { kind: 'catfish', x: 4640 },
     { kind: 'tadpole', x: 5060 }, { kind: 'tadpole', x: 5180 }, { kind: 'rat', x: 5480 },
     { kind: 'guard', x: 5700 }, { kind: 'guard', x: 5960 }, { kind: 'copycat', x: 6180 },
+    { kind: 'swallow', x: 6480 }, { kind: 'swallow', x: 6580 }, { kind: 'weasel', x: 6800 }, { kind: 'flyer', x: 7060 },
   ],
   sections: [],
 }

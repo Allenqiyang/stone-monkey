@@ -5,6 +5,7 @@ import { INK_FULL, PARCH_WAIT } from '../core/brush'
 import { enemyDefs, type Enemy, type EnemyKind } from '../core/enemies'
 import { defaultMoves } from '../core/moves'
 import { isFlat, isSunk } from '../core/state'
+import { LOOSE_FRAMES } from '../core/weasel'
 import { jadeKey, makePart, PART_SCALE, type Bit } from './art'
 import { InkMonkey } from './copycat'
 import { clamp01, easeOut, lerp, type G } from './draw'
@@ -31,6 +32,8 @@ interface Mood {
   /** 秃笔翁笔里的墨还剩几成；断墨时笔毛炸开 */
   ink: number
   parched: boolean
+  /** 风囊鼬漏着气乱窜，1 是刚破，0 是瘪了 */
+  leak: number
 }
 
 interface Shift {
@@ -187,6 +190,35 @@ const bones: Record<EnemyKind, Bone[]> = {
     { key: 'brushFace', x: 0, y: -96, move: (m) => ({ rot: sin(m.t * 0.045) * 0.02 - m.hurt * 0.08, dy: brushBob(m) + brushDip(m) * 12 }) },
     { key: 'brushArm', x: 37, y: -76, move: (m) => ({ rot: brushArm(m, 1), dx: brushDip(m) * -4, dy: brushDip(m) * 12 }) },
   ],
+  swallow: [
+    { key: 'swallowTail', x: -20, y: -20, move: (m) => ({ rot: sin(m.t * 0.13) * 0.12 - m.hurt * 0.5 + (m.act === 'skim' && m.strike > 0 ? sin(m.t * 0.8) * 0.05 : 0), sy: m.act === 'skim' ? 1 - swing(m, 0.45, 0.5) : 1 }) },
+    { key: 'swallowWing', x: 5, y: -25, dark: true, move: (m) => ({ rot: swallowWing(m) + 0.42, sx: 0.9, sy: 0.9 }) },
+    { key: 'swallowBody', x: 0, y: -19, move: (m) => ({ sy: 1 + sin(m.t * 0.16) * 0.03 }) },
+    { key: 'swallowHead', x: 18, y: -24, move: (m) => ({ rot: sin(m.t * 0.09) * 0.06 - m.hurt * 0.4 + (m.act === 'skim' ? swing(m, 0.2, -0.12) : 0), dy: sin(m.t * 0.16 + 0.6) * 1.2 }) },
+    { key: 'swallowWing', x: 0, y: -22, move: (m) => ({ rot: swallowWing(m) }) },
+  ],
+  weasel: [
+    { key: 'weaselTail', x: -9, y: -10, move: (m) => ({ rot: sin(m.t * (m.walk ? 0.26 : 0.08)) * 0.2 - m.hurt * 0.4 + (m.leak ? sin(m.t * 0.9) * 0.5 : 0) }) },
+    { key: 'weaselBag', x: -8, y: -32, move: weaselBag },
+    { key: 'weaselFoot', x: -8, y: -7, dark: true, move: (m) => ({ rot: m.air ? 0.6 : 0, dy: -Math.max(0, step(m, 0)) * 7, dx: step(m, 1.6) * 6 }) },
+    { key: 'weaselFoot', x: 5, y: -7, move: (m) => ({ rot: m.air ? 0.4 : 0, dy: -Math.max(0, step(m, 3.14)) * 7, dx: step(m, 4.7) * 6 }) },
+    { key: 'weaselBody', x: 0, y: -7, move: (m) => ({ sy: 1 + sin(m.t * 0.09) * 0.025, rot: weaselLean(m) * 0.5, dy: -abs(step(m, 0)) * 3 }) },
+    { key: 'weaselArm', x: 3, y: -33, dark: true, move: (m) => ({ rot: -0.1 + weaselLean(m) - m.hurt * 0.8 }) },
+    { key: 'weaselHead', x: 5, y: -43, move: (m) => ({ rot: weaselLean(m) * 0.6 + sin(m.t * 0.07) * 0.04 - m.hurt * 0.45 + (m.dizzy ? sin(m.t * 0.12) * 0.25 : 0), dx: weaselLean(m) * 18, dy: -abs(step(m, 0)) * 4, sx: 1 + weaselPuff(m) * 0.07, sy: 1 + weaselPuff(m) * 0.05 }) },
+    // 吹风时把竹嘴举到嘴边，平时垂在身前
+    { key: 'weaselPipe', x: 22, y: -30, move: (m) => (m.act === 'bellow' ? { dx: 9 + weaselLean(m) * 18, dy: -10, rot: m.strike > 0 ? sin(m.t * 1.3) * 0.05 : 0 } : { rot: 0.5 + m.hurt * 0.4 + (m.leak ? sin(m.t * 1.1) * 0.6 : 0), dx: -4 }) },
+    { key: 'weaselArm', x: 1, y: -30, move: (m) => ({ rot: 0.16 + weaselLean(m) - m.hurt * 0.8 + (m.act === 'bellow' ? -0.3 : 0) }) },
+  ],
+  flyer: [
+    { key: 'flyerLeg', x: -7, y: -17, dark: true, move: (m) => flyerLeg(m, 0) },
+    { key: 'flyerLeg', x: 6, y: -17, move: (m) => flyerLeg(m, 3.14) },
+    { key: 'flyerArm', x: -5, y: -37, dark: true, move: (m) => ({ rot: flyerArm(m) + 0.14, dy: flyerSit(m) }) },
+    { key: 'flyerBody', x: 0, y: -16, move: (m) => ({ sy: 1 + sin(m.t * 0.07) * 0.02, rot: flyerPull(m) * 0.5, dy: flyerSit(m) - abs(step(m, 0)) * 3 }) },
+    { key: 'flyerHead', x: 1, y: -44, move: (m) => ({ rot: sin(m.t * 0.06) * 0.04 - m.hurt * 0.4 + (m.dizzy ? -0.34 + sin(m.t * 0.5) * 0.06 : m.act === 'stoop' ? -0.16 : 0), dx: flyerPull(m) * 12, dy: flyerSit(m) - abs(step(m, 0)) * 4 }) },
+    // 断了线，线拐扔在脚边
+    { key: 'flyerReel', x: 19, y: -44, move: (m) => (m.dizzy ? { dx: 12, dy: 38, rot: 1.4 } : { rot: 0.24 + flyerPull(m) * 1.4 + (m.act === 'stoop' && m.wind > 0 ? sin(m.t * 0.5) * 0.12 : 0), dy: -abs(step(m, 0)) * 3 }) },
+    { key: 'flyerArm', x: 5, y: -36, move: (m) => ({ rot: flyerArm(m) - 0.1, dy: flyerSit(m) }) },
+  ],
 }
 
 /** 秃笔翁正悬在墙前画龙或者点睛 */
@@ -254,6 +286,34 @@ function heronWing(m: Mood, side: 1 | -1) {
 function heronLeg(m: Mood, offset: number): Shift {
   if (m.air) return { rot: 0.7 + sin(m.t * 0.2 + offset) * 0.15 }
   return { rot: step(m, offset) * 0.45, dy: -Math.max(0, step(m, offset + 1.6)) * 7 }
+}
+
+/** 风囊鼬的皮囊鼓了几成：前摇越吹越大，吹风时一路瘪下去 */
+const weaselPuff = (m: Mood) => (m.act !== 'bellow' ? 0 : m.wind > 0 ? easeOut(m.wind) : m.strike > 0 ? 1 - m.strike * 0.7 : 0.3 * (1 - m.rec))
+function weaselBag(m: Mood): Shift {
+  // 破了之后越漏越瘪，一边漏一边抖；晕着的时候耷拉在背后
+  const flat = m.leak ? 0.5 + m.leak * 0.5 + sin(m.t * 1.5) * 0.08 : m.dizzy ? 0.46 : 1
+  const k = flat * (1 + weaselPuff(m) * 0.5) + sin(m.t * 0.09) * 0.02
+  return { sx: k, sy: k, rot: sin(m.t * 0.07) * 0.03 - m.hurt * 0.2 + (m.act === 'bellow' && m.strike > 0 ? sin(m.t * 1.1) * 0.04 : 0) }
+}
+/** 身子往前压多少：吹之前先往后仰，再使劲往前送；咬的时候整个探出去 */
+const weaselLean = (m: Mood) => (m.act === 'bellow' ? swing(m, -0.26, 0.24) : m.act === 'nip' ? swing(m, -0.3, 0.6) : 0)
+
+/** 牵线童往后拽线的幅度 */
+const flyerPull = (m: Mood) => (m.act === 'stoop' ? (m.wind > 0 ? -0.3 * easeOut(m.wind) : m.strike > 0 ? 0.34 : -0.2 + sin(m.t * 0.6) * 0.12) : 0)
+/** 断了线就一屁股坐下哭 */
+const flyerSit = (m: Mood) => (m.dizzy ? 11 : 0)
+const flyerLeg = (m: Mood, offset: number): Shift => (m.dizzy ? { rot: -1.3, dy: 10 } : m.air ? { rot: 0.5 } : { rot: step(m, offset) * 0.55, dy: -Math.max(0, step(m, offset + 1.6)) * 5 })
+/** 两手攥着线拐；哭的时候抬手抹眼睛 */
+const flyerArm = (m: Mood) => (m.dizzy ? -1.1 + sin(m.t * 0.5) * 0.16 : -0.3 + flyerPull(m) + m.hurt * 0.9 + sin(m.t * 0.06) * 0.04)
+
+/** 沙燕的翅膀：平时一扇一扇，掠下来时收拢贴着身子，重新飞高时使劲扑 */
+function swallowWing(m: Mood) {
+  const flap = -0.15 + sin(m.t * 0.24) * 0.55
+  if (m.hurt > 0.5) return 0.5 + sin(m.t * 0.7) * 0.6
+  if (m.act !== 'skim') return flap
+  if (m.wind > 0) return lerp(flap, -0.86, easeOut(m.wind))
+  return m.strike > 0 ? -0.86 + sin(m.t * 0.9) * 0.05 : -0.2 + sin(m.t * 0.6) * 0.75
 }
 
 /** 鼓气的幅度：自爆前越胀越大，还一抽一抽的 */
@@ -375,6 +435,12 @@ function stance(kind: EnemyKind, m: Mood): Required<Shift> {
     out.dx = swing(m, -8, 6)
   } else if (kind === 'puffer') {
     out.rot = m.walk * 0.12
+  } else if (kind === 'weasel') {
+    if (m.leak) Object.assign(out, { rot: m.t * 0.42, sx: 0.94, sy: 0.94 })
+    else if (m.act === 'nip') out.dx = swing(m, -8, 16)
+  } else if (kind === 'swallow') {
+    // 身子顺着弯弧转：先扎下去，过了最低处再昂起头
+    out.rot = m.act !== 'skim' ? m.walk * 0.1 : m.wind > 0 ? -0.3 * sin(m.wind * Math.PI) + 0.7 * m.wind ** 3 : m.strike > 0 ? 0.95 * (1 - m.strike * 2) : -0.4 * settle(m.rec)
   } else if (kind === 'tadpole' && m.act === 'lurk') {
     // 先往下一沉，再整个摊成一汪；蹿出来时拉得细长，落地拍扁了趴着
     if (m.wind > 0) Object.assign(out, { sx: 1 + 0.75 * m.wind ** 2.4, sy: 1 - 0.82 * m.wind ** 2.4 })
@@ -426,7 +492,7 @@ export interface Guise {
 }
 
 /** 站着不动，什么也没做 */
-const still: Mood = { t: 0, hurt: 0, air: false, walk: 0, act: null, wind: 0, strike: 0, rec: 0, dizzy: false, open: 0, loaded: false, ink: 1, parched: false }
+const still: Mood = { t: 0, hurt: 0, air: false, walk: 0, act: null, wind: 0, strike: 0, rec: 0, dizzy: false, open: 0, loaded: false, ink: 1, parched: false, leak: 0 }
 
 /** 站定时各个零件的位置，图谱拿去拼立绘。老蜃半张着口。临摹生借的是石猴的骨架，不在这里 */
 export const standing = (kind: EnemyKind): Bit[] =>
@@ -522,6 +588,7 @@ export class EnemyRig {
       open: this.mood.open,
       loaded: !!e.loot,
       ink: lerp(this.mood.ink, e.ink / INK_FULL, 0.12), parched: e.dizzy > 0 && e.thirst >= PARCH_WAIT,
+      leak: e.loose ? Math.max(0.02, e.loose.left / LOOSE_FRAMES) : 0,
       ...(guise && { wind: guise.wind, strike: guise.strike, rec: guise.rec }),
     }
     this.ape?.tick(e, this.time, this.mood.dizzy, moves)

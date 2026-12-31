@@ -10,6 +10,7 @@ import { perkPower, skills } from './skills'
 import { GROUND_Y, hurtbox, untouchable } from './state'
 import { moveChase } from './stunts'
 import { jumpPhysics } from './tuning'
+import { ride } from './wind'
 import type { World } from './world'
 
 /** 不受操控时的惯性运动 */
@@ -96,6 +97,11 @@ export function applyMovement(w: World, input: InputFrame, dir: number) {
   }
   if (p.vy >= 0) p.jumpRising = false
 
+  const from = p.y
+  if (ride(w, input)) {
+    tryLand(w, from)
+    return
+  }
   const base = jumpPhysics(jump.height, jump.apexFrames).gravity
   const slamming = p.move === 'slam' && p.moveFrame > w.moves.slam.startup
   // 空中施法时下落放缓，给连招留出时间
@@ -103,7 +109,6 @@ export function applyMovement(w: World, input: InputFrame, dir: number) {
   const g = slamming ? base * 3 : casting ? base * 0.22 : p.vy >= 0 ? base * jump.fallMultiplier : base
   const cap = slamming ? jump.maxFall * 1.5 : casting ? 1.6 : jump.maxFall
   // 梯形积分，保证实际跳跃高度与参数一致
-  const from = p.y
   p.y += p.vy + g / 2
   p.vy = Math.min(p.vy + g, cap)
   tryLand(w, from)
