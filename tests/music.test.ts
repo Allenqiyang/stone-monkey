@@ -1,11 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { floorAt } from '../src/core/abyss'
-import { stages } from '../src/core/stage'
+import { pathOf, stages } from '../src/core/stage'
 import { World } from '../src/core/world'
 import { pluckString } from '../src/render/instruments'
 import { phrases, reachedPart, tuneFor } from '../src/render/music'
 import { chain, notation, repeat, semitones } from '../src/render/score'
 import { finales, tunes } from '../src/render/tunes'
+import { calmAt } from '../src/render/scenery/ridge'
+import { draught } from '../src/render/wind'
 import { loadVolumes, onSaveFail, saveVolumes } from '../src/ui/storage'
 
 const { read, rest, weave, bed, beat, mark } = notation(4)
@@ -95,7 +97,7 @@ describe('曲子', () => {
 describe('什么时候放哪一首', () => {
   it('每个场景都有自己的曲子', () => {
     const w = new World()
-    for (const id of ['home', 'dojo', 'cloud', 'ferry', 'mural'] as const) {
+    for (const id of ['home', 'dojo', 'cloud', 'ferry', 'mural', 'ridge'] as const) {
       w.enterStage(stages[id])
       expect(tuneFor(w)).toBe(id)
     }
@@ -134,13 +136,44 @@ describe('什么时候放哪一首', () => {
     expect(tuneFor(w)).toBeNull()
   })
 
+  const layered = (id: 'mural' | 'ridge') => (part: number) => tunes[id].parts.filter((p) => (p.since ?? 1) <= part).map((p) => p.voice)
+
   it('千灯画壁走一段添一件乐器，头一段只有箫、木鱼和磬', () => {
-    const heard = (part: number) => tunes.mural.parts.filter((p) => (p.since ?? 1) <= part).map((p) => p.voice)
+    const heard = layered('mural')
     expect(heard(1).sort()).toEqual(['chime', 'wood', 'xiao'])
     expect([2, 3, 4, 5].map((n) => heard(n).filter((v) => !heard(n - 1).includes(v)))).toEqual([['zheng'], ['drum', 'gong'], ['pipa', 'dizi'], ['sheng']])
     expect(heard(stages.mural.sections.length)).toHaveLength(tunes.mural.parts.length)
     // 别的曲子一直是全的
-    for (const [id, tune] of Object.entries(tunes)) if (id !== 'mural') expect(tune.parts.every((p) => p.since === undefined)).toBe(true)
+    for (const [id, tune] of Object.entries(tunes)) if (id !== 'mural' && id !== 'ridge') expect(tune.parts.every((p) => p.since === undefined)).toBe(true)
+  })
+
+  it('纸鸢岭也是走一段添一件，头一段只有笛和梆子，两条路听到的一样', () => {
+    const heard = layered('ridge')
+    const added = [1, 2, 3, 4, 5].map((n) => [...new Set(tunes.ridge.parts.filter((p) => (p.since ?? 1) === n).map((p) => p.voice))].sort())
+    expect(added).toEqual([['dizi', 'wood'], ['zheng'], ['pipa'], ['cymbal', 'drum', 'zheng'], ['erhu', 'sheng']])
+    for (const route of ['low', 'high'] as const) {
+      expect(pathOf(stages.ridge, route)).toHaveLength(5)
+      const w = new World(undefined, undefined, [])
+      w.enterStage(stages.ridge)
+      w.run!.route = route
+      w.run!.section = stages.ridge.sections.findIndex((s) => s.route === route)
+      w.player.x = stages.ridge.sections[w.run!.section].left
+      expect(reachedPart(w)).toBe(2)
+      // 晒鸢场、追风脊、摘星台两条路共用，接着往下数
+      for (const [i, title] of ['晒鸢场', '追风脊', '摘星台'].entries()) {
+        w.run!.section = stages.ridge.sections.findIndex((s) => s.title === title)
+        w.player.x = stages.ridge.sections[w.run!.section].left
+        expect(reachedPart(w)).toBe(3 + i)
+      }
+    }
+    expect(heard(5)).toHaveLength(tunes.ridge.parts.length)
+  })
+
+  it('纸鸢岭落在徵音上，头一段的笛不会一歇好几小节', () => {
+    const [dizi] = tunes.ridge.parts
+    const { notes } = dizi.line
+    expect((notes[notes.length - 1].pitches[0] + 120) % 12).toBe(semitones('5'))
+    for (let i = 1; i < notes.length; i++) expect(notes[i].at - notes[i - 1].at - notes[i - 1].beats).toBeLessThanOrEqual(4)
   })
 
   it('走进新的一段才算到；清完上一段还在路上不算，倒下重来也不倒退', () => {
@@ -164,6 +197,26 @@ describe('什么时候放哪一首', () => {
   it('引子只放一次的曲子，循环的起点落在小节头上', () => {
     for (const tune of Object.values(tunes)) if (tune.from) expect(tune.parts.some((p) => p.line.notes.some((n) => n.at === tune.from))).toBe(true)
     for (const tune of Object.values(finales)) expect(tune.once).toBe(true)
+  })
+})
+
+describe('山风', () => {
+  it('竹骨谷背风，几乎听不见；悬索栈道和追风脊最大', () => {
+    const [low, high] = ['竹骨谷', '悬索栈道'].map((title) => stages.ridge.sections.find((s) => s.title === title)!)
+    const at = (s: { left: number; right: number }) => calmAt((s.left + s.right) / 2)
+    const [chase] = stages.ridge.sections.filter((s) => s.chase)
+    expect(at(low)).toBeLessThan(0.15)
+    for (const windy of [high, chase]) expect(at(windy)).toBeGreaterThan(at(low) * 4)
+  })
+
+  it('平常慢慢起伏，阵风来了涨满，两边吹都一样响', () => {
+    const idle = Array.from({ length: 600 }, (_, t) => draught(0.3, 0, t))
+    expect(Math.max(...idle)).toBeLessThanOrEqual(0.3)
+    expect(Math.min(...idle)).toBeGreaterThan(0.15)
+    expect(draught(0.3, 1, 0)).toBe(1)
+    expect(draught(0.3, -1, 0)).toBe(1)
+    // 预告刚起头的时候，不会比平常还小
+    expect(draught(0.3, 0.01, 0)).toBeGreaterThan(0.2)
   })
 })
 

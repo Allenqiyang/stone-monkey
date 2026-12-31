@@ -44,8 +44,7 @@ export function tuneFor({ stage, run, dive, section }: Pick<World, 'stage' | 'ru
   if (dive ? dive.phase === 'done' : run?.phase === 'ending' || run?.phase === 'won') return null
   const fighting = (dive ?? run)?.phase === 'fight'
   if (fighting && section?.boss) return 'boss'
-  // 纸鸢岭自己的曲子还没写，先借第一关的
-  return stage.id === 'ridge' ? 'cloud' : stage.id
+  return stage.id
 }
 
 /** 走到第几段了，从 1 数。乐器一段添一件，靠它决定哪些声部该响 */

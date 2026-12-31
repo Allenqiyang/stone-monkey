@@ -33,6 +33,7 @@ import { enemyLooks, shotLooks } from './looks'
 import { ClonePool, GhostTrail, MonkeyRig, ShadeRig } from './monkey'
 import { moodAt } from './scenery/abyss'
 import { HORIZON, VIEW_H, VIEW_W } from './scenery/kit'
+import { calmAt } from './scenery/ridge'
 import { Pit } from './pit'
 import { Music, reachedPart, tuneFor } from './music'
 import { drawRain, drawSplashes } from './rain'
@@ -41,7 +42,7 @@ import { finales, tunes, type FinaleId } from './tunes'
 import { drawBlessing, drawBolts, drawWarnings } from './warnings'
 import { drawBraced, StakeRow } from './stakes'
 import { Trek } from './trek'
-import { drawVents, Gale } from './wind'
+import { draught, drawVents, Gale } from './wind'
 
 /** 画布按 2 倍分辨率渲染，高清屏上不发虚 */
 export const RENDER_SCALE = 2
@@ -348,7 +349,7 @@ export class GameScene extends Phaser.Scene {
     this.pit = stage.id === 'abyss' ? new Pit(this, this.shade, this.orbLayer, this.signs, this.world, RENDER_SCALE * ZOOM) : null
     this.trek = stage.id === 'ridge' ? new Trek(this, this.props, this.orbLayer, this.signs, this.world, RENDER_SCALE * ZOOM) : null
     this.gale.bright = stage.id === 'ridge'
-    this.sfx.ambience(stage.id === 'ferry' ? 'rain' : stage.id === 'home' ? 'falls' : stage.id === 'abyss' ? 'cave' : null)
+    this.sfx.ambience(stage.id === 'ferry' ? 'rain' : stage.id === 'home' ? 'falls' : stage.id === 'abyss' ? 'cave' : stage.id === 'ridge' ? 'wind' : null)
     if (this.homestead) this.hud.banner(stage.name, this.hooks.cleared('cloud') ? '歇歇脚，再出发' : '四处走走，按 E 打交道；山门在右手边')
     this.camX = this.cameraTarget().x
     this.camY = this.pit ? this.cameraTarget().y : 0
@@ -400,7 +401,7 @@ export class GameScene extends Phaser.Scene {
     this.buildStage()
     const stopped = this.view.paused || panel
     const quiet = stopped && !this.hooks.mixing()
-    this.sfx.hush(quiet)
+    this.sfx.hush(quiet, this.trek ? draught(calmAt(this.world.player.x), this.breeze, this.time0) : 0)
     this.music.reached = reachedPart(this.world)
     const tune = tuneFor(this.world)
     this.music.play(tune && tunes[tune])

@@ -2,9 +2,14 @@ import type { AttackId } from '../core/attacks'
 import type { MoveId } from '../core/moves'
 import type { SkillId } from '../core/skills'
 
-export type Ambience = 'rain' | 'falls' | 'cave' | null
+export type Ambience = 'rain' | 'falls' | 'cave' | 'wind' | null
 /** 环境噪声的音色：雨声偏高，瀑布偏低，洞里只剩一点风声 */
 const airTone = { rain: 1500, falls: 420, cave: 170 }
+/**
+ * 山风分两层：宽的一层是风身，窄的一层是风里那点哨音，风越大哨音越显。
+ * low 和 high 是风最小、最大时的音高，pace 是噪声放得多快：两层快慢不同，听不出在循环
+ */
+const breezes = [{ low: 240, high: 620, q: 0.5, pace: 0.83, loud: 0.15, rise: 1.2 }, { low: 620, high: 1260, q: 7, pace: 0.61, loud: 0.09, rise: 2.4 }]
 
 /** 所有音效都用 WebAudio 实时合成，不依赖任何素材文件 */
 export class Sfx {
@@ -14,6 +19,7 @@ export class Sfx {
   private noise: AudioBuffer | null = null
   private rainGain: GainNode | null = null
   private rainFilter: BiquadFilterNode | null = null
+  private breeze: { filter: BiquadFilterNode; gain: GainNode }[] = []
   private around: Ambience = null
 
   /** 浏览器要求首次用户操作后才能发声。返回的上下文给音乐共用 */
@@ -153,6 +159,10 @@ export class Sfx {
     this.around = kind
     const { ctx, out, noise } = this
     if (!ctx || !out || !noise) return
+    if (kind === 'wind') {
+      if (this.breeze.length === 0) this.breeze = breezes.map((b) => this.blow(ctx, out, noise, b))
+      return
+    }
     if (this.rainFilter && kind) this.rainFilter.frequency.setTargetAtTime(airTone[kind], ctx.currentTime, 0.2)
     if (!kind || this.rainGain) return
     const src = ctx.createBufferSource()
@@ -169,12 +179,33 @@ export class Sfx {
     src.start()
   }
 
-  /** 每帧调用：打开界面或暂停时把环境声压低 */
-  hush(quiet: boolean) {
-    const { ctx, out, rainGain } = this
-    if (!ctx || !out || !rainGain) return
+  private blow(ctx: AudioContext, out: AudioNode, noise: AudioBuffer, { low, q, pace }: (typeof breezes)[number]) {
+    const src = ctx.createBufferSource()
+    src.buffer = noise
+    src.loop = true
+    src.playbackRate.value = pace
+    const filter = ctx.createBiquadFilter()
+    filter.type = 'bandpass'
+    filter.frequency.value = low
+    filter.Q.value = q
+    const gain = ctx.createGain()
+    gain.gain.value = 0
+    src.connect(filter).connect(gain).connect(out)
+    src.start()
+    return { filter, gain }
+  }
+
+  /** 每帧调用：打开界面或暂停时把环境声压低。air 是山风此刻多大，0 到 1，别的环境声用不着 */
+  hush(quiet: boolean, air = 0) {
+    const { ctx, out, rainGain, breeze, around } = this
+    if (!ctx || !out) return
     out.gain.value = this.volume
-    rainGain.gain.setTargetAtTime(this.around ? (quiet ? 0.02 : 0.085) : 0, ctx.currentTime, 0.25)
+    rainGain?.gain.setTargetAtTime(around && around !== 'wind' ? (quiet ? 0.02 : 0.085) : 0, ctx.currentTime, 0.25)
+    breeze.forEach(({ filter, gain }, i) => {
+      const { low, high, loud, rise } = breezes[i]
+      gain.gain.setTargetAtTime(around === 'wind' ? loud * air ** rise * (quiet ? 0.24 : 1) : 0, ctx.currentTime, 0.4)
+      filter.frequency.setTargetAtTime(low + (high - low) * air, ctx.currentTime, 0.4)
+    })
   }
 
   // ---- 主页与锻造 ----

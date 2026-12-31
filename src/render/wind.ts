@@ -33,6 +33,9 @@ interface Scrap {
 const newStreak = (): Streak => ({ x: rand(0, WIDE), y: -rand(18, TALL - 20), speed: rand(15, 25), long: rand(180, 380), bend: rand(-18, 18), curl: Math.random() < 0.4 ? rand(12, 22) : 0, thick: rand(2.2, 4.6) })
 const newScrap = (): Scrap => ({ x: rand(0, WIDE), y: -rand(8, TALL * 0.8), speed: rand(8, 14), sway: rand(0, 6), turn: rand(0, 6), size: rand(4.4, 8), color: [0xcfe88a, 0x9fd07a, 0xf4ead0, 0xf0b060][Math.floor(rand(0, 4))] })
 
+/** 山风该多响，0 到 1：平常是这一处的微风，慢慢起伏；阵风来了跟着涨上去，过了再落回来 */
+export const draught = (calm: number, gust: number, time: number) => Math.max(Math.abs(gust), calm * (0.8 + 0.2 * Math.sin(time * 0.013)))
+
 /** 阵风的画面：预告时从上风那边飘进来几道风线，吹起来后满屏都是 */
 export class Gale {
   private dir: Facing = 1
