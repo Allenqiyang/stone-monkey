@@ -14,6 +14,7 @@ import { inGilt } from './heirlooms'
 import { crashDown } from './kite'
 import { GROUND_Y, hurtbox, isDead, isFlat, RESPAWN_FRAMES, untouchable } from './state'
 import { crater } from './stunts'
+import { flyAway } from './soar'
 import { flyLoose } from './weasel'
 import { sinkCap } from './wind'
 import type { World } from './world'
@@ -21,7 +22,7 @@ import type { World } from './world'
 /** 打不出硬直的 Boss 醒来后，这段时间里韧性掉得很慢 */
 const STEADY_FRAMES = 260
 /** 这些招式全程自己控制高度，不受重力影响 */
-export const steersItself = (e: Enemy) => !!e.loose || e.act === 'drop' || e.act === 'dive' || ((e.act === 'skim' || e.act === 'glide' || e.act === 'rattle' || e.act === 'weave' || e.act === 'lash') && attackPhase(e)?.phase !== 'recovery') || ((e.act === 'dragon' || e.act === 'dot') && e.actFrame <= e.windup) || ((e.act === 'lurk' || (e.act === 'copy' && e.copy === 'plunge')) && !e.grounded)
+export const steersItself = (e: Enemy) => !!e.loose || e.act === 'soar' || e.act === 'drop' || e.act === 'dive' || ((e.act === 'skim' || e.act === 'glide' || e.act === 'rattle' || e.act === 'weave' || e.act === 'lash') && attackPhase(e)?.phase !== 'recovery') || ((e.act === 'dragon' || e.act === 'dot') && e.actFrame <= e.windup) || ((e.act === 'lurk' || (e.act === 'copy' && e.copy === 'plunge')) && !e.grounded)
 
 export function stepEnemy(w: World, e: Enemy) {
   const t = w.tuning.enemy
@@ -40,6 +41,10 @@ export function stepEnemy(w: World, e: Enemy) {
   if (isFlat(e)) {
     // 等了太久没人来补，这才真正倒下
     if (--e.outline <= 0) kill(w, e, 1)
+    return
+  }
+  if (e.away > 0) {
+    flyAway(e)
     return
   }
   if (e.bound > 0) {

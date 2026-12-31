@@ -218,6 +218,38 @@ export function playCue(s: Stagehands, e: GameEvent) {
       fx.caught(e.x, e.y)
       hud.say('线攥住了，趁它躺着狠狠地打', '#ffe14d', 110)
       break
+    case 'soaring':
+      sfx.whoosh()
+      fx.soaring(e.x)
+      hud.say('别让它飞走！跳起来把线轴打下来', '#ffe14d', 170)
+      break
+    case 'heaved':
+      sfx.heave(e.k)
+      fx.heaved(e.x, e.y)
+      break
+    case 'reeled':
+      sfx.caught()
+      fx.reeled(e.x, e.damage)
+      hud.say('线在我手里！', '#ffe14d', 130)
+      break
+    case 'slipped':
+      sfx.snap()
+      fx.slipped(e.x, e.y)
+      hud.say('脱手了！小纸鸢要扎下来，往亮着的空当里站', '#ffb9a0', 190)
+      break
+    case 'rowWarn':
+      sfx.flutter()
+      break
+    case 'rowDive':
+      sfx.plummet(1.5)
+      fx.rowDive(e.x, world.minX, world.maxX)
+      break
+    case 'fled':
+      sfx.snap()
+      sfx.whoosh()
+      fx.cut(e.x, e.y - 40)
+      hud.say('它往岭上跑了', '#ffe9b8', 150)
+      break
     case 'felled':
       sfx.slam()
       fx.felled(e.x)

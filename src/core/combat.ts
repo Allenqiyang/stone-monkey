@@ -18,6 +18,7 @@ import { MAX_FURY, perkPower, rankPower, skillIds, skills, type SkillId } from '
 import { hurtbox, isDead, isFlat, RESPAWN_FRAMES, untouchable } from './state'
 import { burstBag, holdsBag } from './weasel'
 import type { World } from './world'
+import { takeOff } from './soar'
 import { gatherTo, liftOf } from './stunts'
 import { isRinged, spoil } from './wyrm'
 
@@ -204,7 +205,7 @@ export function applyHit(w: World, e: Enemy, spec: HitSpec, dir: Facing, move: M
     }
   }
   e.hitstop = Math.max(e.hitstop, Math.round(spec.hitstop * c.hitstopScale * (armored ? 0.5 : 1)))
-  if (boss && !e.rage && !lethal && e.hp < e.maxHp / 2) {
+  if (boss && !e.rage && !e.flees && !lethal && e.hp < e.maxHp / 2) {
     e.rage = true
     w.emit({ type: 'rage', kind: e.kind, x: e.x, y: e.y })
   }
@@ -274,6 +275,8 @@ function refund(w: World, e: Enemy) {
 export function kill(w: World, e: Enemy, dir: Facing) {
   // 门神的另一扇还在，就先不算倒下，经验和掉落等真正倒下时再给
   if (fallFlat(w, e)) return
+  // 岭上露一面的断线鸢只是被打跑了，经验、灵砂和图谱都不算
+  if (takeOff(w, e)) return
   const { xp, boss, bounty } = enemyDefs[e.kind]
   if (boss) {
     // Boss 倒下，帮手随之溃散，并给一段慢动作

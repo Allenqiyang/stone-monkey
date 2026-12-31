@@ -6,7 +6,7 @@ export type AttackId =
   | 'lurk' | 'pilfer' | 'burrow' | 'shut' | 'swat' | 'repaint' | 'copy'
   | 'swab' | 'splash' | 'glyph' | 'dip' | 'dragon' | 'dot'
   | 'skim' | 'bellow' | 'nip' | 'stoop' | 'stake' | 'fold'
-  | 'glide' | 'rattle' | 'weave' | 'lash'
+  | 'glide' | 'rattle' | 'weave' | 'lash' | 'soar'
 
 export interface AttackDef {
   name: string
@@ -237,6 +237,11 @@ export const attacks: Record<AttackId, AttackDef> = {
   lash: {
     // 收招就是线轴卡在地上的那一阵，发怒后短一些
     name: '甩线', windup: 36, active: 26, recovery: 150, cooldown: 40, damage: 12, stun: 22, knockX: 5, knockY: -5,
+    token: false, box: none,
+  },
+  soar: {
+    // 判定到拔河分出胜负为止，见 soar.ts。伤害是脱手之后小纸鸢扎的
+    name: '冲天', windup: 40, active: 216, recovery: 30, cooldown: 60, damage: 16, stun: 24, knockX: 4, knockY: -6,
     token: false, box: none,
   },
 }

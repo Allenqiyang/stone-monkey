@@ -76,7 +76,7 @@ export function spawnWave(w: World, wave: Spawn[], boss: boolean) {
     const close = Math.abs(spawn.x - w.player.x) < 140 && !spawn.y
     const away = spawn.x >= w.player.x ? 1 : -1
     const e = addEnemy(w, close ? { ...spawn, x: clamp(w.player.x + away * 230, w.minX, w.maxX) } : spawn)
-    if (!boss) continue
+    if (!boss && !spawn.flees) continue
     // Boss 登场亮相，这段时间双方都打不到对方
     e.safe = 100
     e.cooldown = 110

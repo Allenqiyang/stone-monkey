@@ -13,6 +13,9 @@ import type { World } from './world'
 export const GUST_WARN = 60
 export const GUST_BLOW = 150
 
+/** 断线鸢发怒后，每隔多久来一阵 */
+export const KITE_GUST = 300
+
 /** 每帧顺风多走多远。妖怪还要除以体重；飞行物是横速每帧加这么多 */
 export const DRIFT = { hero: 1.8, flung: 2.4, hover: 1.2, shot: 0.08 }
 
@@ -53,7 +56,7 @@ function pickDir(w: World): Facing {
 export function stepWind(w: World) {
   const { run, section, wind } = w
   // 只在开打以后刮。无底洞里还没落地、正在挑机缘的时候不算
-  if (section?.gust && run?.phase === 'fight' && run.timer === 0 && (!w.dive || w.dive.phase === 'fight') && ++w.gustClock >= section.gust) {
+  if (section?.gust && run?.phase === 'fight' && run.timer === 0 && (!w.dive || w.dive.phase === 'fight') && ++w.gustClock >= (w.boss?.kind === 'kite' && w.boss.rage ? Math.min(section.gust, KITE_GUST) : section.gust)) {
     w.gustClock = 0
     raiseGust(w, pickDir(w))
   } else if (wind) {

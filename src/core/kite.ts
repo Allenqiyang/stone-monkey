@@ -1,16 +1,17 @@
-import { daze, interrupt } from './ai'
+import { daze, hasten, interrupt } from './ai'
 import { attacks, type AttackId } from './attacks'
 import { enemyDefs, type Enemy } from './enemies'
 import { strike } from './foe-attacks'
 import { approach, clamp, overlaps, placeBox, type Facing, type Rect } from './geometry'
 import { dropDew } from './rewards'
+import { aimSoar, heave } from './soar'
 import { GROUND_Y, isDead, type Spool } from './state'
 import { blowing } from './wind'
 import type { World } from './world'
 
 /**
  * 断线鸢：悬在天上的龙头蜈蚣鸢。身子只画出来，不挡棍子也不伤人，穿拱的时候除外。
- * 每出两招必甩一次线，线轴卡在地上时打中它，就能把整只风筝拽下来
+ * 每出两招必甩一次线，线轴卡在地上时打中它，就能把整只风筝拽下来。冲天和飞走另外写在 soar.ts
  */
 
 export interface Point {
@@ -52,8 +53,10 @@ const GLIDE_LOW = 20
 /** 弯弧从最低点往两边各跨多宽，当中多宽一段是平的 */
 export const GLIDE_SPAN = 210
 const GLIDE_FLAT = 84
-/** 过了最低点再飞多远 */
+/** 过了最低点再飞多远；发怒后掉头再冲一趟，前摇多长、身后至少要多宽 */
 const GLIDE_PAST = 280
+const GLIDE_AGAIN = 24
+const GLIDE_TURN = 200
 
 // ---------- 抖节 ----------
 
@@ -100,7 +103,8 @@ export function nextMove(w: World, e: Enemy): AttackId | null {
   if (!aloft(e)) return null
   const { since, last } = e.kite!
   if (since >= LASH_EVERY[+e.rage]) return 'lash'
-  const rest = (['glide', 'rattle', 'weave'] as const).filter((id) => id !== last)
+  // 岭上露一面的那一只还不会穿拱
+  const rest = (['glide', 'rattle', 'weave'] as const).filter((id) => id !== last && !(e.flees && id === 'weave'))
   return rest[Math.min(rest.length - 1, Math.floor(w.random() * rest.length))]
 }
 
@@ -108,9 +112,10 @@ export function nextMove(w: World, e: Enemy): AttackId | null {
 export function noteMove(e: Enemy, id: AttackId) {
   const k = e.kite!
   k.path = null
+  k.spent = k.again = false
   if (id !== 'lash') k.since++
   if (id === 'glide') k.vexed = false
-  if (id !== 'summon') k.last = id
+  if (id !== 'summon' && id !== 'soar') k.last = id
 }
 
 /** 从玩家的哪一边过来：默认就近，那一边不够宽就换 */
@@ -121,7 +126,7 @@ function comeFrom(w: World, e: Enemy, need: number): Facing {
 }
 
 /** 前摇里赶到某个位置，越到后面越准，最后一帧正好到 */
-function flyTo(w: World, e: Enemy, x: number, y: number, left: number, most = 20) {
+export function flyTo(w: World, e: Enemy, x: number, y: number, left: number, most = 20) {
   const k = Math.min(1, 2.6 / (left + 1))
   e.grounded = false
   e.vx = e.vy = 0
@@ -137,6 +142,7 @@ export function aim(w: World, e: Enemy, f: number) {
   else if (id === 'rattle') aimRattle(w, e, f, left)
   else if (id === 'weave') aimWeave(w, e, f, left)
   else if (id === 'lash') aimLash(w, e, f, left)
+  else if (id === 'soar') aimSoar(w, e, f, left)
 }
 
 // ---------- 俯冲 ----------
@@ -170,6 +176,19 @@ export function launchGlide(w: World, e: Enemy) {
 export function glide(w: World, e: Enemy, t: number) {
   Object.assign(e, glideAt(e, t / e.span!.active))
   strike(w, e, placeBox(attacks.glide.box, e.x, e.y, e.facing), attacks.glide)
+  // 撞上人的那一下，可能被反震得跌破关口，已经改冲天了
+  if (e.act !== 'glide') return
+  // 发怒后冲过了头，掉过头来再冲一趟
+  if (t < e.span!.active || !e.rage || e.kite!.again) return
+  e.kite!.again = true
+  e.struck = false
+  e.actFrame = 0
+  // 赶得再急，锁死之后留给人跳开的时间也不缩短
+  e.windup = Math.max(GLIDE_LOCK + 4, hasten(w, e, GLIDE_AGAIN))
+  e.facing = -comeFrom(w, e, GLIDE_TURN) as Facing
+  e.arc = null
+  aimGlide(w, e, 1, e.windup - 1)
+  w.emit({ type: 'windup', enemy: e.id, attack: 'glide', x: e.x, y: e.y })
 }
 
 // ---------- 抖节 ----------
@@ -188,12 +207,16 @@ function aimRattle(w: World, e: Enemy, f: number, left: number) {
 export function rattle(w: World, e: Enemy, t: number) {
   const i = (t - 1) / DISC_EVERY
   if (!Number.isInteger(i) || i >= DISCS) return
-  const x = e.aimX + e.facing * (i - (DISCS - 1) / 2) * DISC_GAP
+  shed(w, e, e.aimX + e.facing * (i - (DISCS - 1) / 2) * DISC_GAP, DISC_HIGH)
+}
+
+/** 从 high 那么高的地方抖下一片 */
+function shed(w: World, e: Enemy, x: number, high: number) {
   if (x < w.minX || x > w.maxX) return
   w.shots.push({
-    id: w.nextId++, owner: e.id, act: 'rattle', x, y: GROUND_Y - DISC_HIGH, vx: 0, vy: DISC_HIGH / DISC_FALL, lob: false, wave: false, reflected: false, power: 1, age: 0,
+    id: w.nextId++, owner: e.id, act: 'rattle', x, y: GROUND_Y - high, vx: 0, vy: DISC_HIGH / DISC_FALL, lob: false, wave: false, reflected: false, power: 1, age: 0,
   })
-  w.emit({ type: 'shed', x, y: GROUND_Y - DISC_HIGH })
+  w.emit({ type: 'shed', x, y: GROUND_Y - high })
 }
 
 // ---------- 穿拱 ----------
@@ -269,6 +292,8 @@ export function weave(w: World, e: Enemy, t: number) {
   const path = e.kite!.path!
   const head = pathAt(path, t * WEAVE_SPEED)!
   const from = e.x
+  // 发怒后钻到一半，往玩家头上抖下一片：光站在拱洞里躲不掉了，要打回去或者让半步
+  if (e.rage && t === Math.round(e.span!.active / 2)) shed(w, e, w.player.x, ARCH_HIGH)
   // 龙头擦着地，不会陷进去
   Object.assign(e, { x: head.x, y: Math.min(GROUND_Y, head.y + HEAD_MID) })
   if (Math.abs(e.x - from) > 2) {
@@ -317,7 +342,7 @@ function aimLash(w: World, e: Enemy, f: number, left: number) {
 export function castLash(w: World, e: Enemy) {
   const { from, to } = lashSpan(w, e)
   e.span = { active: attacks.lash.active, recovery: STUCK_FRAMES[+e.rage] }
-  w.spool = { owner: e.id, x: from, y: GROUND_Y, dir: e.facing, from, to, phase: 'out', age: 0 }
+  w.spool = { owner: e.id, x: from, y: GROUND_Y, dir: e.facing, from, to, phase: 'out', age: 0, rest: 0, sway: 0 }
   w.hint('spool')
 }
 
@@ -327,7 +352,7 @@ export function lash(w: World, e: Enemy, t: number) {
   const { active } = attacks.lash
   n.x = n.from + (n.to - n.from) * (t / active)
   strike(w, e, { x: n.x - SWEEP.w / 2, y: n.y - SWEEP.h, w: SWEEP.w, h: SWEEP.h }, attacks.lash, n.x - e.facing * 40)
-  if (t < active) return
+  if (t < active || e.act !== 'lash') return
   // 卡在地里了，这才算甩过一次
   Object.assign(n, { phase: 'stuck', age: 0 })
   e.kite!.since = 0
@@ -342,10 +367,11 @@ export function reelIn(w: World, e: Enemy) {
   e.kite!.vexed = true
 }
 
-/** 石猴的一击扫过卡在地上的线轴：把整只风筝拽下来。返回有没有拽住 */
-export function pullSpool(w: World, box: Rect): boolean {
+/** 石猴的一击扫过线轴：卡在地上的，把整只风筝拽下来；拔河的时候，往下拽一把。heft 是这一下顶几下。返回有没有拽着 */
+export function pullSpool(w: World, box: Rect, heft = 1): boolean {
   const n = w.spool
-  if (n?.phase !== 'stuck' || !overlaps(box, spoolBox(n))) return false
+  if (!n || (n.phase !== 'stuck' && n.phase !== 'tug') || !overlaps(box, spoolBox(n))) return false
+  if (n.phase === 'tug') return heave(w, n, heft)
   const e = w.enemies.find((o) => o.id === n.owner && !isDead(o) && !o.dying)
   if (!e) return false
   Object.assign(n, { phase: 'caught', age: 0 })
@@ -365,9 +391,15 @@ export function pullSpool(w: World, box: Rect): boolean {
 /** 棍子打中线轴：顿一顿，也算打中了 */
 export function yank(w: World) {
   const box = w.playerHitbox
+  const p = w.player
   if (!box || !pullSpool(w, box)) return
-  w.player.hasHit = true
-  w.player.hitstop = Math.max(w.player.hitstop, 10)
+  p.hasHit = true
+  p.hitstop = Math.max(p.hitstop, w.spool?.phase === 'tug' ? 4 : 10)
+  // 在半空打中，和打中妖怪一样能多浮一会儿
+  const { selfLift } = w.moves[p.move!]
+  if (p.grounded || !selfLift) return
+  p.vy = -selfLift
+  p.jumpRising = false
 }
 
 /** 它被打断、倒下了，线轴也就没了；拽住之后，线一直绷到它醒来 */
@@ -376,7 +408,7 @@ export function stepSpool(w: World) {
   if (!n) return
   n.age++
   const e = w.enemies.find((o) => o.id === n.owner && !isDead(o) && !o.dying)
-  if (!e || (n.phase === 'caught' ? e.dizzy <= 0 : e.act !== 'lash')) w.spool = null
+  if (!e || (n.phase === 'caught' ? e.dizzy <= 0 : e.act !== (n.phase === 'tug' ? 'soar' : 'lash'))) w.spool = null
 }
 
 // ---------- 摔下来 ----------

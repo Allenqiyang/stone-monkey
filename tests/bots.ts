@@ -14,6 +14,7 @@ import type { Button, InputFrame } from '../src/core/input'
 import { inkAt, SPLASH_REACH } from '../src/core/puddles'
 import { skillIds, upgradeBlock } from '../src/core/skills'
 import { canChase } from '../src/core/stunts'
+import { ROW_DIVE, ROW_EVERY, ROW_WARN } from '../src/core/soar'
 import { skimAt } from '../src/core/swallow'
 import { holdsBag } from '../src/core/weasel'
 import { blowing, driftTo } from '../src/core/wind'
@@ -224,7 +225,7 @@ function popBag(w: World, t: number): InputFrame | null {
 /** 断线鸢：跳过甩线就回头打线轴，俯冲跳或闪，穿拱站到拱洞里，圆纸鸢往空当里走 */
 function faceKite(w: World, t: number): InputFrame | null {
   const p = w.player
-  const e = w.enemies.find((o) => o.kind === 'kite' && o.state !== 'dead')
+  const e = w.enemies.find((o) => o.kind === 'kite' && o.state !== 'dead' && o.away === 0)
   if (!e || p.hurt > 0) return null
   const now = attackPhase(e)
   const go = (x: number, run = false): InputFrame => {
@@ -243,6 +244,24 @@ function faceKite(w: World, t: number): InputFrame | null {
       if (wait < 24) return frame()
     }
   }
+  const rain = e.kite!.rain
+  if (rain) {
+    // 往还没扎下来的那一排的缺口里走
+    const row = rain.gaps.findIndex((_, i) => rain.t - i * ROW_EVERY <= ROW_WARN + ROW_DIVE + 1)
+    const gap = rain.gaps[row]
+    return gap === undefined || Math.abs(gap - p.x) < 24 ? frame() : go(gap, Math.abs(gap - p.x) > 120)
+  }
+  if (w.spool?.phase === 'tug') {
+    const { x, y } = w.spool
+    const gap = x - p.x
+    if (Math.abs(gap) > 70) return go(x, true)
+    const face: Button = gap > 0 ? 'right' : 'left'
+    if (p.grounded && y < -96) return p.move ? frame() : frame(['jump'], ['jump'])
+    // 跳到够得着了再出手
+    if (!p.grounded && p.y > y + 86) return frame([], ['jump'])
+    return frame(t % 3 ? [] : ['attack'], ['attack', 'jump', face])
+  }
+  if (e.act === 'soar') return frame()
   const spool = w.spool
   if (spool && spool.phase !== 'caught' && now?.phase !== 'windup') {
     if (Math.abs(spool.x - p.x) > SPOOL_SIZE / 2 + 60) return go(spool.x, true)
@@ -261,7 +280,10 @@ function faceKite(w: World, t: number): InputFrame | null {
   if (e.act === 'weave' && now?.phase !== 'recovery') {
     const spots = [-0.5, 0.5].map((k) => e.aimX + k * ARCH_GAP).filter((x) => x > w.minX && x < w.maxX)
     const to = spots.sort((a, b) => Math.abs(a - p.x) - Math.abs(b - p.x))[0]
-    return Math.abs(to - p.x) > 12 ? go(to) : frame()
+    // 头上抖下来一片，就在拱洞里让半步
+    const drop = w.shots.find((s) => s.act === 'rattle' && !s.reflected && Math.abs(driftTo(w, s) - p.x) < 36)
+    if (drop) return go(p.x + (driftTo(w, drop) > to ? -50 : 50))
+    return Math.abs(to - p.x) > 46 ? go(to) : frame()
   }
   const disc = w.shots.find((s) => s.act === 'rattle' && !s.reflected && Math.abs(driftTo(w, s) - p.x) < 38)
   if (disc) return go(p.x + (p.x >= driftTo(w, disc) ? 50 : -50))

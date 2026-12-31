@@ -7,7 +7,7 @@ import { isShut } from '../core/ai'
 import { boonDefs, type BoonId } from '../core/boons'
 import { FORM_FURY, formDefs } from '../core/forms'
 import { inkMood, PARCH_WAIT } from '../core/brush'
-import { enemyDefs } from '../core/enemies'
+import { enemyDefs, type Enemy } from '../core/enemies'
 import { quarry } from '../core/stunts'
 import type { DenyReason, World } from '../core/world'
 import { makePart, PART_SCALE } from './art'
@@ -35,6 +35,13 @@ const slotX = (i: number) => VIEW_W - 24 - (slots.length - i - 0.5) * (SLOT + 6)
 const SLOT_Y = VIEW_H - 40
 /** 变身的位置，与技能隔开一点 */
 const FORM_X = slotX(0) - SLOT - 20
+
+/** 断线鸢的线此刻是松是紧 */
+function kiteMood({ act, away }: Enemy, { spool }: World) {
+  if (away > 0) return '挣断了线'
+  if (act === 'soar') return spool ? '拔河' : '脱手'
+  return spool?.phase === 'stuck' ? '卡线' : '松线'
+}
 
 export class Hud {
   private g: G
@@ -286,10 +293,10 @@ export class Hud {
     const def = { ...enemyDefs[boss.kind], hp: boss.maxHp }
     const life = Math.max(0, boss.hp)
     // 老蜃的壳开着还是合着、秃笔翁还剩多少墨、断线鸢的线轴卡住没有，直接写在名字后面
-    const state = boss.kind === 'clam' ? (isShut(boss) ? '合壳' : '张口') : boss.act === 'dot' ? '点睛' : boss.kind === 'brush' ? inkMood(boss) : boss.kind === 'kite' ? (world.spool?.phase === 'stuck' ? '卡线' : '松线') : ''
+    const state = boss.kind === 'clam' ? (isShut(boss) ? '合壳' : '张口') : boss.act === 'dot' ? '点睛' : boss.kind === 'brush' ? inkMood(boss) : boss.kind === 'kite' ? kiteMood(boss, world) : ''
     const mood = [boss.elite && `「${affixDefs[boss.elite].glyph}」`, boss.dizzy > 0 ? (boss.thirst >= PARCH_WAIT ? '断墨' : world.wyrm?.phase === 'crossed' ? '点歪了' : world.spool?.phase === 'caught' ? '拽住了' : '破防') : state, boss.rage && '怒'].filter(Boolean).join('　')
     this.bossName.setText(mood ? `${def.name}　${mood}` : def.name)
-    this.bossName.setColor(boss.dizzy > 0 || state === '张口' || state === '枯笔' || state === '点睛' || state === '卡线' ? '#ffe14d' : state ? '#c9c2f0' : boss.rage ? '#ff9a7a' : '#ffe9b8')
+    this.bossName.setColor(boss.dizzy > 0 || state === '张口' || state === '枯笔' || state === '点睛' || state === '卡线' || state === '拔河' ? '#ffe14d' : state ? '#c9c2f0' : boss.rage ? '#ff9a7a' : '#ffe9b8')
     const [w, x, y] = [460, VIEW_W / 2 - 230, 126]
     g.fillStyle(0x1b1526, 0.9).fillRect(x - 3, y - 3, w + 6, 24)
     g.fillStyle(0xffe2b0, 1).fillRect(x, y, w * (this.bossLag / def.hp), 11)

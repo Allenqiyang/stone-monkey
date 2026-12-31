@@ -57,6 +57,15 @@ export function dropLoot(w: World, e: Enemy) {
   }
 }
 
+/** 岭上打跑的断线鸢抖落一件自己的东西：良品七成，灵品三成。不吃福缘，也不出仙品 */
+export const keepsake = [0, 70, 30, 0]
+export function dropKeepsake(w: World, e: Enemy) {
+  const { theme } = enemyDefs[e.kind].drop!
+  const item = forge(w.bag.nextId++, theme, rollRarity(keepsake, w.lucky()), () => w.lucky())
+  w.loot.push({ id: item.id, item, x: e.x, y: Math.min(-40, e.y - 40), vx: 0, vy: -5, age: 0 })
+  w.emit({ type: 'drop', x: e.x, y: e.y - 40, item })
+}
+
 export function stepLoot(w: World) {
   const p = w.player
   // 通关收尾时，地上的装备全部飞向玩家，不会漏捡

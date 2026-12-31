@@ -355,7 +355,8 @@ export function stepEntities(w: World) {
 function entityHit(w: World, n: Entity, box: Rect, move: MoveId): boolean {
   let any = false
   cutStrings(w, box)
-  pullSpool(w, box)
+  // 天降巨棍分量重，拔河时一下顶三下
+  pullSpool(w, box, move === 'pillar' ? 3 : 1)
   for (const e of w.enemies) {
     if (untouchable(e) || n.hit.has(e.id) || !overlaps(box, hurtbox(e))) continue
     n.hit.add(e.id)

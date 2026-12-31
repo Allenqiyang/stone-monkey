@@ -2,6 +2,7 @@ import type Phaser from 'phaser'
 import { attackPhase } from '../core/ai'
 import type { Enemy } from '../core/enemies'
 import { ARCH_GAP, DISC_HALF, DISCS_ON_BODY, jointAt, lashSpan, SPOOL_SIZE, STUCK_FRAMES, WEAVE_JOINT } from '../core/kite'
+import { ROW_DIVE, ROW_EVERY, ROW_GAP, ROW_WARN, rowFall, SKY, TUG_HIGH } from '../core/soar'
 import { driftTo } from '../core/wind'
 import type { World } from '../core/world'
 import { makePart, PART_SCALE } from './art'
@@ -33,6 +34,9 @@ interface Loose extends V {
   age: number
 }
 const LOOSE_LIFE = 80
+/** 小纸鸢隔多远一只；扎进地里之后立多久才散 */
+const KITELING_GAP = 46
+const KITELING_STAND = 16
 
 const keyOf = (i: number) => (i === DISCS_ON_BODY ? 'kiteTail' : discKeys[i % discKeys.length])
 
@@ -41,6 +45,7 @@ export class KiteTails {
   private trails = new Map<number, Trail>()
   private spools: Phaser.GameObjects.Image[] = []
   private loose: Loose[] = []
+  private kitelings: Phaser.GameObjects.Image[] = []
 
   constructor(private scene: Phaser.Scene, private layer: Phaser.GameObjects.Container) {}
 
@@ -82,7 +87,7 @@ export class KiteTails {
   }
 
   private follow(e: Enemy, { joints }: Trail, time: number) {
-    const lying = e.dizzy > 0 || e.dying
+    const lying = e.dizzy > 0 || (e.dying && e.away === 0)
     const weaving = e.act === 'weave' && attackPhase(e)?.phase === 'active'
     const gap = weaving ? WEAVE_JOINT : JOINT
     joints.forEach((n, i) => {
@@ -114,7 +119,10 @@ export class KiteTails {
     const now = e.act === 'lash' ? attackPhase(e) : null
     let to = { x: e.x - e.facing * 8 + Math.sin(time * 0.05) * 7, y: Math.min(-14, e.y + 30) }
     let ease = 0.24
-    if (n) {
+    if (n?.phase === 'tug') {
+      to = { x: n.x, y: n.y - SPOOL_SIZE / 2 }
+      ease = 0.5
+    } else if (n) {
       to = { x: n.x, y: -15 }
       ease = 1
     } else if (now?.phase === 'windup') {
@@ -124,7 +132,7 @@ export class KiteTails {
       to = { x: lerp(to.x, from - e.facing * 26 * k, k), y: lerp(to.y, -16, k) }
       ease = 0.4
     }
-    trail.spin += n?.phase === 'out' ? 0.62 : n ? 0 : now ? 0.3 * now.k : 0.012
+    trail.spin += n?.phase === 'out' ? 0.62 : n?.phase === 'tug' ? 0.05 : n ? 0 : now ? 0.3 * now.k : 0.012
     trail.spool.x = lerp(trail.spool.x, to.x, ease)
     trail.spool.y = lerp(trail.spool.y, to.y, ease)
   }
@@ -174,6 +182,7 @@ export class KiteTails {
     for (; n < this.images.length; n++) this.images[n].setVisible(false)
     for (; m < this.spools.length; m++) this.spools[m].setVisible(false)
     this.shades(ground, world)
+    this.rain(ground, sky, world, time)
   }
 
   /** 串着圆片的两根线 */
@@ -195,9 +204,15 @@ export class KiteTails {
     const neck = { x: head.x - e.facing * 14, y: head.y - 20 }
     const x = lerp(trail.spoolLast.x, trail.spool.x, alpha)
     const y = lerp(trail.spoolLast.y, trail.spool.y, alpha)
-    const taut = n?.phase === 'stuck' || n?.phase === 'out'
+    if (e.away > 0) {
+      this.snapped(g, neck, e.facing, time)
+      this.spools[i]?.setVisible(false)
+      return
+    }
+    const tug = n?.phase === 'tug'
+    const taut = n?.phase === 'stuck' || n?.phase === 'out' || tug
     // 绷紧了就发颤，松着就垂下来
-    const sag = taut ? Math.sin(time * 1.7) * (n.phase === 'stuck' ? 3 : 0) : Math.min(46, Math.hypot(x - neck.x, y - neck.y) * 0.16)
+    const sag = taut ? Math.sin(time * 1.7) * (n.phase === 'out' ? 0 : 3) : Math.min(46, Math.hypot(x - neck.x, y - neck.y) * 0.16)
     const mid = (k: number) => ({ x: lerp(neck.x, x, k), y: Math.min(-2, lerp(neck.y, y, k) + Math.sin(k * Math.PI) * sag) })
     for (const [width, color] of [[taut ? 5 : 3.8, 0x1c1728], [taut ? 2.6 : 1.7, taut ? 0xffe9a8 : 0xfff3d8]] as const) {
       g.lineStyle(width, color, 1)
@@ -212,12 +227,14 @@ export class KiteTails {
       .setVisible(true)
       .setPosition(x + (stuck ? Math.sin(time * 1.9) * 1.2 : 0), y)
       .setRotation(stuck || n?.phase === 'caught' ? -0.5 * (n?.dir ?? 1) : trail.spin * e.facing)
-      .setScale(PART_SCALE * (stuck ? 1.12 : 1))
+      .setScale(PART_SCALE * (stuck || tug ? 1.12 : 1))
       .setTint(0xffffff)
-    if (!stuck) return
-    const left = clamp01(1 - n.age / STUCK_FRAMES[+e.rage])
+    if (!n || (!stuck && !tug)) return
+    // 卡住的时候，圈是还剩多久抽回去；拔河的时候，圈是还差多远脱手
+    const left = tug ? clamp01(1 + n.y / TUG_HIGH) : clamp01(1 - n.age / STUCK_FRAMES[+e.rage])
     const r = SPOOL_SIZE * 0.72
     const glow = 0.5 + Math.sin(time * 0.24) * 0.5
+    if (tug) this.brink(g, x, time, left)
     g.fillStyle(0xffe14d, 0.16 + 0.14 * glow).fillCircle(x, y, r + 5 + glow * 5)
     g.lineStyle(7, 0x1c1728, 0.6).strokeCircle(x, y, r)
     g.lineStyle(4, left < 0.3 ? 0xff6a4a : 0xffe14d, 1).beginPath().arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * left).strokePath()
@@ -225,6 +242,76 @@ export class KiteTails {
     const tip = y - r - 12 - glow * 7
     g.fillStyle(0x1c1728, 0.9).fillTriangle(x - 13, tip - 19, x + 13, tip - 19, x, tip + 4)
     g.fillStyle(0xffe14d, 1).fillTriangle(x - 9, tip - 16.6, x + 9, tip - 16.6, x, tip)
+  }
+
+  /** 挣断了的线头，拖在身后飘 */
+  private snapped(g: G, neck: V, facing: number, time: number) {
+    const at = (k: number) => ({ x: neck.x - facing * k * 58, y: neck.y + 34 * Math.sin(k * 1.7) + Math.sin(time * 0.3 - k * 5) * 6 * k })
+    for (const [width, color] of [[3.8, 0x1c1728], [1.7, 0xfff3d8]] as const) {
+      g.lineStyle(width, color, 1)
+      for (let j = 0; j < 8; j++) {
+        const [a, b] = [at(j / 8), at((j + 1) / 8)]
+        g.lineBetween(a.x, a.y, b.x, b.y)
+      }
+    }
+  }
+
+  /** 拔河的那条界线：线轴升过这里就脱手了，越近越红 */
+  private brink(g: G, x: number, time: number, left: number) {
+    const y = -TUG_HIGH - SPOOL_SIZE / 2
+    const near = 1 - left
+    const lit = 0.35 + 0.55 * near * (0.7 + Math.sin(time * 0.5) * 0.3)
+    for (let i = -4; i <= 4; i++) {
+      g.lineStyle(6, 0x1c1728, lit * 0.8).lineBetween(x + i * 26 - 9, y, x + i * 26 + 9, y)
+      g.lineStyle(3, near > 0.75 ? 0xff5a3c : 0xffc9ae, lit).lineBetween(x + i * 26 - 8, y, x + i * 26 + 8, y)
+    }
+    // 从线轴到地面的几道短杠，看得出还要往下拽多远
+    for (let h = 24; h < 260; h += 24) g.fillStyle(0xffe14d, 0.34).fillRect(x - 5, -h, 10, 2.4)
+  }
+
+  /** 纸鸢雨：红的一片要扎下来，中间留着的空当站得住 */
+  private rain(ground: G, sky: G, world: World, time: number) {
+    let n = 0
+    const { minX, maxX } = world
+    for (const e of world.enemies) {
+      const r = e.act === 'soar' ? e.kite?.rain : null
+      if (!r) continue
+      r.gaps.forEach((gap, i) => {
+        const age = r.t - i * ROW_EVERY
+        const gone = age - ROW_WARN - ROW_DIVE
+        if (gone > KITELING_STAND) return
+        const k = clamp01(age / ROW_WARN)
+        const [a, b] = [gap - ROW_GAP / 2, gap + ROW_GAP / 2]
+        if (gone <= 0) {
+          ground.fillStyle(0xff4a36, 0.14 + 0.34 * k * k)
+          if (a > minX - 40) ground.fillRect(minX - 40, -3, a - minX + 40, 14)
+          if (b < maxX + 40) ground.fillRect(b, -3, maxX + 40 - b, 14)
+          // 空当两边立两道光，头顶一柱淡淡的亮
+          sky.fillStyle(0xfff3c4, 0.05 + 0.1 * k).fillRect(a, -360, ROW_GAP, 366)
+          for (const x of [a, b]) sky.lineStyle(3, 0xffe14d, 0.35 + 0.6 * k).lineBetween(x, 10, x, -52 - 26 * k)
+          const dip = Math.sin(time * 0.3) * 5
+          sky.fillStyle(0x1c1728, 0.7 * k).fillTriangle(gap - 15, -118 + dip, gap + 15, -118 + dip, gap, -92 + dip)
+          sky.fillStyle(0xffe14d, k).fillTriangle(gap - 11, -115.6 + dip, gap + 11, -115.6 + dip, gap, -97 + dip)
+        }
+        // 预警时在云边上抖着，时候一到齐刷刷扎下来
+        const fall = rowFall(age)
+        const y = age <= ROW_WARN ? -322 + Math.sin(time * 0.4) * 2 : lerp(SKY * 0.7, -20, fall)
+        for (let x = minX - 20; x <= maxX + 20; x += KITELING_GAP) {
+          if (x > a - 14 && x < b + 14) continue
+          const j = Math.sin(x * 1.7)
+          this.kiteling(n++)
+            .setPosition(x + (age <= ROW_WARN ? Math.sin(time * 0.9 + x) * 2 : 0), y + j * 7 * (1 - fall))
+            .setRotation(gone > 0 ? j * 0.22 + Math.sin(time * 0.8 + x) * 0.05 : j * 0.08)
+            .setAlpha(age <= ROW_WARN ? k * 0.85 : 1 - clamp01(gone / KITELING_STAND))
+        }
+      })
+    }
+    for (; n < this.kitelings.length; n++) this.kitelings[n].setVisible(false)
+  }
+
+  private kiteling(i: number) {
+    if (!this.kitelings[i]) this.layer.add((this.kitelings[i] = makePart(this.scene, 'kiteling')))
+    return this.kitelings[i].setVisible(true)
   }
 
   /** 穿拱时，身子还没走完的低谷一直亮着 */

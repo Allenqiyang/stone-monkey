@@ -188,5 +188,6 @@ export function summon(w: World, e: Enemy) {
   w.emit({ type: 'summon', kind: e.kind, x: e.x })
   const [first, second] = enemyDefs[e.kind].helpers ?? [[], []]
   const kinds = e.summons === 1 ? first : second
-  kinds.forEach((kind, i) => addEnemy(w, { kind, x: clamp(e.x + (i ? 1 : -1) * 240, w.minX, w.maxX) }))
+  // 头两只一左一右，再多的往里错开，不会叠在一起
+  kinds.forEach((kind, i) => addEnemy(w, { kind, x: clamp(e.x + (i % 2 ? 1 : -1) * (240 - 160 * Math.floor(i / 2)), w.minX, w.maxX) }))
 }

@@ -230,6 +230,8 @@ const painters: Record<AttackId, Painter | null> = {
     }
     g.lineStyle(3, 0xffe14d, 0.3 + 0.65 * k).strokeEllipse(to, 4, 56, 18)
   },
+  // 拔河和纸鸢雨的样子画在 kite.ts
+  soar: null,
   // 写字的预警从前摇一直画到最后一笔，画在 calligraphy.ts
   glyph: null,
   copy(g, e, k, _time, world) {

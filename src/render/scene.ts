@@ -11,7 +11,7 @@ import { FORM_INTRO } from '../core/forms'
 import { emptyInput } from '../core/input'
 import type { LevelId, StageDef, Station, StationId } from '../core/stage'
 import { blowing } from '../core/wind'
-import { hurtbox, isBrewing, isFlat, isSunk, SINK_FRAMES, placeBox, type World } from '../core/world'
+import { hurtbox, isBrewing, isFlat, isSoaring, isSunk, SINK_FRAMES, placeBox, type World } from '../core/world'
 import { makePart, registerArt } from './art'
 import { Sfx } from './audio'
 import { Background, buildProps, drawGround, drawPlatform } from './background'
@@ -500,10 +500,10 @@ export class GameScene extends Phaser.Scene {
     const { boss } = this.world
     // 蜃景期间不能偏向真身，否则镜头就泄了底
     if (boss && boss.veil === 0) focus = p.x + Math.max(-420, Math.min(420, boss.x - p.x)) * (boss.safe > 20 ? 0.55 : 0.36)
-    // 线轴甩到身后去了，镜头跟着往那边让；穿拱要看得全三个低谷，就不偏了
+    // 线轴甩到身后去了，镜头跟着往那边让；穿拱要看得全三个低谷，纸鸢雨要看得见空当，就不偏了
     const { spool } = this.world
     if (spool && spool.phase !== 'caught') focus = p.x + Math.max(-420, Math.min(420, spool.x - p.x)) * 0.36
-    else if (boss?.act === 'weave') focus = p.x
+    else if (boss?.act === 'weave' || boss?.act === 'soar') focus = p.x
     const left = locked && section ? section.left : 0
     const right = locked && section ? section.right : stage.width
     // 秃笔翁腾到半空时镜头抬一点，免得只看见半截。断线鸢只能抬一点点，不然地上的预警会被技能图标盖住
@@ -686,7 +686,7 @@ export class GameScene extends Phaser.Scene {
       const x = near(from.x, e.x)
       const y = near(from.y, e.y)
       // 幻身没有影子，这是分辨真假的线索
-      if (e.state !== 'dead' && !e.phantom && !isSunk(e) && !isFlat(e)) this.shadow(x, y, enemyDefs[e.kind].body.w)
+      if (e.state !== 'dead' && !e.phantom && !isSunk(e) && !isFlat(e) && !isSoaring(e)) this.shadow(x, y, enemyDefs[e.kind].body.w)
       if (e.veil > 0 && !e.phantom) this.shadow(x, y, enemyDefs[e.kind].body.w * 1.2)
       const rig = this.rigs.get(e.id)
       rig?.draw(e, x, y)

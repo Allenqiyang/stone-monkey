@@ -15,6 +15,7 @@ import { aim, castLash, glide, lash, launchGlide, launchWeave, noteMove, rattle,
 import { hurtPlayer } from './player'
 import { pour } from './puddles'
 import { RESPAWN_FRAMES } from './state'
+import { comeDown, launchSoar, soar } from './soar'
 import { aimSkim, launchSkim, skim } from './swallow'
 import { bellow } from './weasel'
 import type { World } from './world'
@@ -246,6 +247,7 @@ function runAttack(w: World, e: Enemy) {
   }
   if (id === 'lurk') flop(e, t - d.active)
   if (id === 'lash' && t === d.active + d.recovery) reelIn(w, e)
+  if (id === 'soar') comeDown(w, e, t - d.active)
   if (t > d.active + d.recovery) {
     // 蛮冲没撞到墙，也会因为刹不住车晕一小会儿
     if (id === 'charge') daze(w, e, 70)
@@ -357,6 +359,7 @@ function release(w: World, e: Enemy, id: AttackId) {
   else if (id === 'glide') launchGlide(w, e)
   else if (id === 'weave') launchWeave(e)
   else if (id === 'lash') castLash(w, e)
+  else if (id === 'soar') launchSoar(w, e)
   // 出手才耗墨，前摇里被打断的不算
   if (id === 'swab' || id === 'splash' || id === 'glyph') e.ink--
   if (id === 'swab') swabPool(w, e)
@@ -385,6 +388,7 @@ function during(w: World, e: Enemy, id: AttackId, t: number) {
   else if (id === 'rattle') rattle(w, e, t)
   else if (id === 'weave') weave(w, e, t)
   else if (id === 'lash') lash(w, e, t)
+  else if (id === 'soar') soar(w, e, t)
   else if (id === 'fold') {
     strike(w, e, box, d)
     chaseUp(w, e, t)

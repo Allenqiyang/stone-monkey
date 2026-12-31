@@ -539,7 +539,7 @@ function stance(kind: EnemyKind, m: Mood): Required<Shift> {
 
 const POP_FRAMES = 14
 /** 这些招不伤人，前摇里不泛红，也不冒惊叹号 */
-const harmless: ReadonlySet<AttackId> = new Set(['repaint', 'dip', 'dragon'])
+const harmless: ReadonlySet<AttackId> = new Set(['repaint', 'dip', 'dragon', 'soar'])
 
 /** 玩家变成的妖怪：出招进度由招式帧直接给，不看妖怪自己的招式表 */
 export interface Guise {
@@ -670,7 +670,7 @@ export class EnemyRig {
   private heading(e: Enemy) {
     const [dx, dy] = [e.x - this.was.x, e.y - this.was.y]
     this.was = { x: e.x, y: e.y }
-    const flying = (e.act === 'glide' || e.act === 'weave') && Math.hypot(dx, dy) > 4
+    const flying = (e.act === 'glide' || e.act === 'weave' || e.act === 'soar' || e.away > 0) && Math.hypot(dx, dy) > 4
     const want = flying ? Math.max(-1.25, Math.min(1.25, Math.atan2(dy, abs(dx)))) : 0
     return lerp(this.mood.dip, want, flying ? 0.45 : 0.16)
   }

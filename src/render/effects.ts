@@ -1072,6 +1072,44 @@ export class Effects {
     this.shake(8)
   }
 
+  /** 一头扎进云里，留下一道往上的气流 */
+  soaring(x: number) {
+    for (let i = 0; i < 9; i++) this.add({ tex: 'smoke_07', x: x + rand(-30, 30), y: -60 - i * 34, vy: -rand(3, 6), drag: 0.95, from: 40, to: 90, life: 22 + i, rot: rand(0, 6), alpha: 0.6, add: false, tint: 0xfff3e2, back: true })
+    this.shatter(x, -200, 0, 12, enemyLooks.kite.debris, 8)
+    this.shake(5)
+  }
+
+  /** 往下拽了一把 */
+  heaved(x: number, y: number) {
+    this.add({ tex: 'star_06', x, y, from: 40, to: 150, life: 9, rot: rand(0, 3), tint: 0xffe9a8 })
+    this.shatter(x, y, 0, 5, [0xfff6e2, 0xffe14d, 0xc98d55], 6)
+    for (const side of [-1, 1]) this.add({ tex: 'spark_05', x: x + side * 26, y: y - 20, vy: 5, drag: 0.9, from: 40, to: 12, life: 12, rot: Math.PI / 2, tint: 0xffe14d })
+    this.shake(3)
+  }
+
+  /** 拽赢了，从天上摔下来 */
+  reeled(x: number, damage: number) {
+    this.numbers.push({ x: x + 30, y: -150, vx: 0.6, vy: -1.6, life: 60, text: String(damage), size: 34, color: '#ff9a3c' })
+    this.add({ tex: 'circle_05', x, y: -30, from: 60, to: 420, life: 24, tint: 0xffe14d })
+    this.flash = Math.max(this.flash, 0.3)
+    this.flashColor = 0xfff0c0
+    this.punch = Math.max(this.punch, 0.08)
+    this.shake(12)
+  }
+
+  /** 线脱手了 */
+  slipped(x: number, y: number) {
+    for (let i = 0; i < 8; i++) this.add({ tex: 'spark_05', x, y, vx: rand(-6, 6), vy: rand(-7, 2), drag: 0.9, from: 40, to: 10, life: 16, rot: rand(0, 6), tint: 0xfff3d8 })
+    this.shout(x, y + 60, '脱手', '#ff9a7a')
+    this.shake(6)
+  }
+
+  /** 一排小纸鸢扎进地里，空当那一截不起土 */
+  rowDive(gap: number, lo: number, hi: number) {
+    for (let x = lo; x <= hi; x += 92) if (Math.abs(x - gap) > 90) this.dust(x, 0, 3, 3)
+    this.shake(6)
+  }
+
   /** 断线鸢一头栽到地上 */
   felled(x: number) {
     this.shock(x, true)

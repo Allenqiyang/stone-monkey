@@ -97,9 +97,13 @@ export interface Spool {
   dir: Facing
   from: number
   to: number
-  phase: 'out' | 'stuck' | 'caught'
+  /** 正扫过去、卡在地里、拽住了，以及冲天时提在半空拔河 */
+  phase: 'out' | 'stuck' | 'caught' | 'tug'
   /** 这一段过了多少帧 */
   age: number
+  /** 拔河：再过几帧才能拽下一把，以及被风吹偏了多远 */
+  rest: number
+  sway: number
 }
 
 /** 地上的一洼墨。踩进去跑不快，从空中砸下去能把它溅干净 */
@@ -382,6 +386,14 @@ export type GameEvent =
   /** 拽住了线轴，to 是它要摔在哪 */
   | { type: 'caught'; x: number; y: number; dir: Facing; to: number }
   | { type: 'felled'; x: number }
+  | { type: 'soaring'; x: number }
+  /** 拔河拽下一把，k 是离拽到地上还差多少，1 是到了 */
+  | { type: 'heaved'; x: number; y: number; k: number }
+  | { type: 'reeled'; x: number; y: number; damage: number }
+  | { type: 'slipped'; x: number; y: number }
+  | { type: 'rowWarn'; x: number }
+  | { type: 'rowDive'; x: number }
+  | { type: 'fled'; x: number; y: number }
   | { type: 'hint'; what: Lesson }
 
 export interface Combo {
@@ -408,7 +420,9 @@ export const isBrewing = (e: Enemy) => isSunk(e) && e.actFrame > e.windup + LURK
 export const isFlat = (e: Enemy) => e.state === 'flat'
 /** 秃笔翁正跃在墙前画龙 */
 export const isPainting = (e: Enemy) => e.act === 'dragon' && e.actFrame <= e.windup
-/** 已消散、刚起身、潜在地下、只剩轮廓、正跃在墙前画龙的打不到 */
-export const untouchable = (e: Enemy) => isDead(e) || e.safe > 0 || isSunk(e) || isFlat(e) || isPainting(e)
+/** 断线鸢冲进了云里 */
+export const isSoaring = (e: Enemy) => e.act === 'soar' && e.y < -260
+/** 已消散、刚起身、潜在地下、只剩轮廓、正跃在墙前画龙、冲进云里、正在飞走的打不到 */
+export const untouchable = (e: Enemy) => isDead(e) || e.safe > 0 || isSunk(e) || isFlat(e) || isPainting(e) || isSoaring(e) || e.away > 0
 export const grown = (b: Rect, k: number): Rect => (k === 1 ? b : { x: b.x * k, y: b.y * k, w: b.w * k, h: b.h * k })
 export const hurtbox = (e: Enemy) => placeBox(grown(enemyDefs[e.kind].body, e.size), e.x, e.y, 1)

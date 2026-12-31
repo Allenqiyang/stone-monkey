@@ -676,6 +676,21 @@ export class Sfx {
     this.tone(900, 140, 0.42, 0.24, 'triangle', 0.1)
   }
 
+  /** 拔河：线越绷越紧，拽得越低音越高 */
+  heave(k: number) {
+    const f = 210 * 2 ** (k * 1.6)
+    this.tone(f, f * 1.05, 0.22, 0.24, 'sawtooth')
+    this.tone(f * 2, f * 2.04, 0.18, 0.12, 'triangle')
+    this.burst(1900, 900, 0.07, 0.5)
+  }
+
+  /** 线崩断了 */
+  snap() {
+    this.tone(2100, 420, 0.18, 0.26, 'square')
+    this.burst(4200, 1300, 0.08, 0.6)
+    this.tone(330, 110, 0.5, 0.16, 'triangle', 0.05)
+  }
+
   /** 纸鹰扎在地上 */
   hawkLand() {
     this.burst(2400, 500, 0.12, 0.5)
@@ -756,6 +771,11 @@ export class Sfx {
       s.tone(220, 440, 0.7, 0.14, 'triangle')
     },
     lash: (s) => [0, 0.17, 0.32, 0.45].forEach((t, i) => s.burst(420 + i * 160, 900 + i * 240, 0.13, 0.36, 'bandpass', 2, t)),
+    // 一头往天上扎：越拔越高
+    soar: (s) => {
+      s.swell(300, 2600, 0.7, 0.55, 2)
+      s.tone(220, 880, 0.65, 0.2, 'triangle')
+    },
     skim: (s) => [0, 0.08].forEach((t) => s.tone(1180, 1720, 0.09, 0.12, 'triangle', t)),
   }
 

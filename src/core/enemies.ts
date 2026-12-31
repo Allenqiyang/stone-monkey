@@ -144,7 +144,7 @@ export const enemyDefs: Record<EnemyKind, EnemyDef> = {
     name: '断线鸢', hp: 2800, weight: 3, xp: 900, speed: 2.2, poise: 320, turnFrames: 14, boss: true, hover: 124, body: { x: -55, y: -96, w: 110, h: 96 },
     // 自己的套装还没做，掉落先照搬秃笔翁的，守洞的总不能什么都不掉
     bounty: 80, drop: { theme: 'brush', chance: 1, count: 3, weights: [0, 58, 40.2, 1.8] }, helpers: [['swallow', 'swallow'], ['weasel', 'swallow', 'swallow']],
-    gates: [[0.75, 'summon']],
+    gates: [[0.75, 'summon'], [0.5, 'soar'], [0.35, 'summon'], [0.2, 'soar']],
   },
 }
 
@@ -267,14 +267,23 @@ export interface Enemy {
   braced: number
   /** 断线鸢出招的盘算和穿拱的路线 */
   kite: Kite | null
+  /** 打跑为止的那一只；正在飞走的话，还有多少帧飞出去 */
+  flees: boolean
+  away: number
 }
 
-/** 断线鸢：甩线之后又出了几招、上一招是什么；甩线落空，是不是憋着要立刻俯冲；穿拱的路线，等距的一串点。见 kite.ts */
+/**
+ * 断线鸢：甩线之后又出了几招、上一招是什么；甩线落空，是不是憋着要立刻俯冲；穿拱的路线，等距的一串点。见 kite.ts。
+ * again 是俯冲的第二趟；spent 是刚从天上被拽下来，躺到醒来为止；rain 是脱手后的纸鸢雨下了多久、每排缺口在哪。见 soar.ts
+ */
 export interface Kite {
   since: number
   last: AttackId | null
   vexed: boolean
   path: { x: number; y: number }[] | null
+  again: boolean
+  spent: boolean
+  rain: { t: number; gaps: number[] } | null
 }
 
 /** 牵线童放的纸鹰：此刻飞在哪、要扑的那片地面多高、这一回是不是已经扑过一次。怎么飞见 flyer.ts */
@@ -294,18 +303,22 @@ export interface Spawn {
   /** 出生高度，站在平台上时为负数 */
   y?: number
   elite?: Affix
+  /** 只露一面：体力只有三成，没有关口也不发怒，打空了就飞走 */
+  flees?: boolean
 }
 
 /** 妖将的体力和体型倍率。Boss 带词条时体型不变 */
 const ELITE_HP = 2.1
 const ELITE_SIZE = 1.24
+/** 只露一面的那一只，体力是平时的几成 */
+const FLEE_HP = 0.3
 /** 「甲」：开场就罩着的厚壳，占体力的比例 */
 const SHELL = 0.35
 
 export function spawnEnemy(id: number, s: Spawn, tough = 1): Enemy {
   const def = enemyDefs[s.kind]
   const leader = !!s.elite && !def.boss
-  const hp = Math.round(def.hp * tough * (leader ? ELITE_HP : 1))
+  const hp = Math.round(def.hp * tough * (leader ? ELITE_HP : 1) * (s.flees ? FLEE_HP : 1))
   return {
     id, kind: s.kind, home: s.x, x: s.x, y: s.y ?? -(def.hover ?? 0), vx: 0, vy: 0, walk: 0, facing: -1, grounded: !def.hover,
     state: 'idle', stun: 0, hitstop: 0, juggle: 0, bounced: false, plunge: false,
@@ -316,6 +329,7 @@ export function spawnEnemy(id: number, s: Spawn, tough = 1): Enemy {
     elite: s.elite ?? null, size: leader ? ELITE_SIZE : 1, burn: 0, loot: null, hole: 0, cornered: 0,
     mate: 0, outline: 0, mended: false, memo: null, memoLeft: 0, copy: null, wise: 0, span: null, ink: 3, thirst: 0, glyph: null, arc: null, lent: false, loose: null,
     hawk: s.kind === 'flyer' ? newHawk(s.x, s.y ?? 0) : null, twine: 0, braced: 0,
-    kite: s.kind === 'kite' ? { since: 0, last: null, vexed: false, path: null } : null,
+    kite: s.kind === 'kite' ? { since: 0, last: null, vexed: false, path: null, again: false, spent: false, rain: null } : null,
+    flees: !!s.flees, away: 0,
   }
 }

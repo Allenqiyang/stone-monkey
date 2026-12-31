@@ -472,17 +472,18 @@ export function needy(w: World, e: Enemy) {
 }
 
 /** 下一道还没闯的体力关口 */
-const nextGate = (e: Enemy) => enemyDefs[e.kind].gates?.[e.gate]
+const nextGate = (e: Enemy) => (e.flees ? undefined : enemyDefs[e.kind].gates?.[e.gate])
 
-/** 关口没闯完，或者墙上的龙还没点睛，就不会倒下 */
-export const staunch = (w: World, e: Enemy) => !!nextGate(e) || (e.kind === 'brush' && unfinished(w))
+/** 关口没闯完、墙上的龙还没点睛、拔河还没分出胜负，就不会倒下 */
+export const staunch = (w: World, e: Enemy) => !!nextGate(e) || (e.kind === 'brush' && unfinished(w)) || e.act === 'soar'
 
 /** 体力已经跌破下一道关口，而且此刻闯得过去 */
 export function cornered(w: World, e: Enemy) {
   const gate = nextGate(e)
   if (!gate || e.hp >= e.maxHp * gate[0]) return false
-  // 被拽下来、打晕了，就躺到醒来为止，不急着喊帮手
-  if (e.kind === 'kite') return !(gate[1] === 'summon' && e.dizzy > 0)
+  // 被拽下来、打晕了，就躺到醒来为止，不急着喊帮手；刚从天上摔下来的，也没力气马上再冲一回。
+  // 正抖着帮手、正往天上冲的，先把这一招做完
+  if (e.kind === 'kite') return e.act !== 'summon' && e.act !== 'soar' && !(e.dizzy > 0 && (gate[1] === 'summon' || e.kite!.spent))
   if (e.kind !== 'brush') return true
   // 正点着睛、刚被龙咬晕，都先等一等；墨龙还在飞，也画不了下一条
   const phase = w.wyrm?.phase
