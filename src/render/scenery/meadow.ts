@@ -10,7 +10,7 @@ export const SOIL = 0x2a2130
 
 /** 荷花池剖开的两头。人从木栈桥上走过去，水在脚下 */
 export const POND = { left: 1752, right: 1988, deep: 74 }
-const PATH = { from: 610, to: 2470 }
+const PATH = { from: 610, to: 2710 }
 const green = { moss: [0xc2e58a, 0x62a255, 0x2f6647] as [number, number, number], blade: [0xc6ea8c, 0x3f8150] as [number, number] }
 
 const inPond = (x: number, pad = 0) => x > POND.left - pad && x < POND.right + pad

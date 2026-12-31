@@ -73,7 +73,7 @@ export interface Par {
 
 export type Grade = '甲' | '乙' | '丙'
 
-export type StationId = 'cave' | 'chest' | 'stone' | 'forge' | 'bell' | 'pond' | 'easel' | 'gate' | 'rope' | 'hole' | 'low' | 'high'
+export type StationId = 'cave' | 'chest' | 'stone' | 'forge' | 'bell' | 'pond' | 'easel' | 'kite' | 'gate' | 'rope' | 'hole' | 'low' | 'high'
 
 /** 可以打交道的地方：主页里的陈设，无底洞的绳子和洞口，还有纸鸢岭的两块路牌 */
 export interface Station {
@@ -83,7 +83,7 @@ export interface Station {
   /** 走近后提示能做什么 */
   prompt: string
   /** 打通哪一关之后才会摆出来，以及在那之前的说法 */
-  needs?: 'cloud' | 'ferry' | 'mural'
+  needs?: 'cloud' | 'ferry' | 'mural' | 'ridge'
   vacant?: { name: string; prompt: string }
 }
 
@@ -116,9 +116,9 @@ export interface StageDef {
   sections: Section[]
 }
 
-/** 主页。不打怪，只留一个木桩试手感；三位 Boss 打赢后会请回来做客 */
+/** 主页。不打怪，只留一个木桩试手感；四位 Boss 打赢后会请回来做客 */
 export const home: StageDef = {
-  id: 'home', name: '听瀑崖', width: 2520, start: 1130,
+  id: 'home', name: '听瀑崖', width: 2760, start: 1130,
   steles: [],
   platforms: [{ x: 470, y: -104, w: 150 }],
   spawns: [{ kind: 'dummy', x: 290 }],
@@ -131,7 +131,8 @@ export const home: StageDef = {
     { id: 'bell', x: 1650, name: '哑钟', prompt: '敲一下', needs: 'cloud', vacant: { name: '空钟架', prompt: '打赢哑钟，请它来做客' } },
     { id: 'pond', x: 1870, name: '老蜃的池子', prompt: '逗逗老蜃', needs: 'ferry', vacant: { name: '空池子', prompt: '打赢老蜃，请它来做客' } },
     { id: 'easel', x: 2090, name: '秃笔翁的画案', prompt: '求幅字', needs: 'mural', vacant: { name: '空画案', prompt: '打赢秃笔翁，请他来做客' } },
-    { id: 'gate', x: 2330, name: '山门', prompt: '出行' },
+    { id: 'kite', x: 2330, name: '断线鸢的线桩', prompt: '放放线', needs: 'ridge', vacant: { name: '空线桩', prompt: '打赢断线鸢，请它来做客' } },
+    { id: 'gate', x: 2570, name: '山门', prompt: '出行' },
   ],
 }
 /** 离主页里的东西多近才能打交道 */

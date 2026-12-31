@@ -232,7 +232,7 @@ export const home: Scenery = {
     const grove = shelf(0.62)
     grove.layer.add(shadowRow(scene, 'home-row', grove.width, [
       ['bambooClump', 60, 0.6], ['peachTree', 230, 0.44], ['bambooClump', 390, 0.5, true], ['peachTree', 560, 0.52, true], ['peachTree', 760, 0.42], ['bambooClump', 900, 0.62], ['peachTree', 1080, 0.5],
-      ['bambooClump', 1230, 0.5, true], ['peachTree', 1400, 0.46, true], ['peachTree', 1600, 0.54], ['bambooClump', 1760, 0.6], ['peachTree', 1920, 0.46], ['bambooClump', 2060, 0.52, true], ['peachTree', 2230, 0.52, true],
+      ['bambooClump', 1230, 0.5, true], ['peachTree', 1400, 0.46, true], ['peachTree', 1600, 0.54], ['bambooClump', 1760, 0.6], ['peachTree', 1920, 0.46], ['bambooClump', 2060, 0.52, true], ['peachTree', 2230, 0.52, true], ['bambooClump', 2380, 0.58], ['peachTree', 2530, 0.48],
     ], { top: 0x5f9290, foot: 0xa4c4bc, edge: 0xdcebcc }, 0).setPosition(0, 116).setAlpha(0.8))
     closeUps(easel)
     return {
