@@ -23,6 +23,33 @@ export interface Section {
   leak?: number
   /** 阵风：每隔多少帧来一阵，见 wind.ts */
   gust?: number
+  /** 只有选了这条岔路才会走到 */
+  route?: Route
+  /** 走上路来的人在这一段碰上的另一份波次 */
+  alt?: Spawn[][]
+  /** 追逐：不走波次，一口气跑到右边。路上有什么见 chase.ts */
+  chase?: Course
+  /** 开打时摆在平台上的玉露 */
+  dews?: { x: number; y: number }[]
+}
+
+/** 岔路的两条：下路和上路 */
+export type Route = 'low' | 'high'
+
+/** 一块地界。人和镜头平时只能待在里面，走到头才换到下一块 */
+export interface Zone {
+  left: number
+  right: number
+}
+
+/** 追逐路上的东西，写的都是一路跑时迎面碰上的地方 */
+export interface Course {
+  /** 竹篱、散鸢、断线鸢回头俯冲的最低点 */
+  fences: number[]
+  flocks: number[]
+  swoops: number[]
+  /** 风铃，y 是离地多高 */
+  bells: { x: number; y: number }[]
 }
 
 /** 上升气流：正中在哪，多宽。一直在吹，按住跳就能乘着往上 */
@@ -46,9 +73,9 @@ export interface Par {
 
 export type Grade = '甲' | '乙' | '丙'
 
-export type StationId = 'cave' | 'chest' | 'stone' | 'forge' | 'bell' | 'pond' | 'easel' | 'gate' | 'rope' | 'hole'
+export type StationId = 'cave' | 'chest' | 'stone' | 'forge' | 'bell' | 'pond' | 'easel' | 'gate' | 'rope' | 'hole' | 'low' | 'high'
 
-/** 可以打交道的地方：主页里的陈设，还有无底洞的绳子和洞口 */
+/** 可以打交道的地方：主页里的陈设，无底洞的绳子和洞口，还有纸鸢岭的两块路牌 */
 export interface Station {
   id: StationId
   x: number
@@ -61,7 +88,7 @@ export interface Station {
 }
 
 export interface StageDef {
-  id: 'home' | 'dojo' | 'cloud' | 'ferry' | 'mural' | 'abyss'
+  id: 'home' | 'dojo' | 'cloud' | 'ferry' | 'mural' | 'ridge' | 'abyss'
   name: string
   /** 无底洞的第几层 */
   depth?: number
@@ -82,6 +109,8 @@ export interface StageDef {
   steles: number[]
   platforms: Platform[]
   vents?: Vent[]
+  /** 不写就是一整块，从头走到尾 */
+  zones?: Zone[]
   /** 练武场常驻的小怪，会不断重生 */
   spawns: Spawn[]
   sections: Section[]
@@ -287,11 +316,111 @@ export const lanternMural: StageDef = {
   ],
 }
 
-export const stages = { home, dojo, cloud: cloudTerrace, ferry: sunkenFerry, mural: lanternMural }
+const ridgeFences = [7200, 7960, 8440, 9200, 10360, 11100]
+
+/** 第四关。站在地上谁也吹不动，离了地什么都吹得动。难度从这里陡增，而且是固定的，打不过就练了再来 */
+export const kiteRidge: StageDef = {
+  id: 'ridge', name: '纸鸢岭', width: 12720, start: 160,
+  advice: 32, power: { hp: 10, damage: 25 }, fortune: 0.3,
+  fierce: { pace: 0.6, windup: 0.9, melee: 3 },
+  par: { hurt: [900, 2200], frames: 60 * 480 },
+  reward: { 甲: 180, 乙: 120, 丙: 80 },
+  steles: [],
+  // 依次是山脚、竹骨谷、悬索栈道、岭上
+  zones: [{ left: 0, right: 1960 }, { left: 2000, right: 3480 }, { left: 3520, right: 5000 }, { left: 5040, right: 12720 }],
+  platforms: [
+    { x: 760, y: -112, w: 180 },
+    { x: 2480, y: -112, w: 190 }, { x: 2900, y: -112, w: 190 },
+    // 后两块高的要借气流才上得去
+    { x: 3900, y: -112, w: 180 }, { x: 4170, y: -270, w: 200 }, { x: 4570, y: -270, w: 200 },
+    { x: 5480, y: -112, w: 190 }, { x: 6060, y: -112, w: 190 },
+  ],
+  vents: [1000, 4110, 4510, 5880, 9360, 11700, 12300].map((x) => ({ x, w: 120 })),
+  spawns: [],
+  stations: [
+    { id: 'low', x: 1640, name: '竹骨谷', prompt: '走下路。背风，篾骨将守着，掉「竹骨」' },
+    { id: 'high', x: 1820, name: '悬索栈道', prompt: '走上路。风大，牵线童守着，掉「牵线」' },
+  ],
+  sections: [
+    {
+      title: '放鸢坡', tip: '离了地才会被风吹走，等起风了再把妖怪挑起来', left: 420, right: 1520, gust: 420,
+      waves: [
+        [{ kind: 'swallow', x: 1160 }, { kind: 'swallow', x: 1280 }, { kind: 'swallow', x: 1400 }],
+        [{ kind: 'weasel', x: 1300 }, { kind: 'heron', x: 1200 }, { kind: 'swallow', x: 1120 }, { kind: 'swallow', x: 520 }],
+        [{ kind: 'weasel', x: 1320, elite: 'swift' }, { kind: 'swallow', x: 1100 }, { kind: 'swallow', x: 1200 }, { kind: 'swallow', x: 520 }],
+      ],
+    },
+    {
+      title: '竹骨谷', tip: '篾骨将站着硬，离了地就散架，挑山一挑就起', left: 2240, right: 3340, route: 'low',
+      waves: [
+        [{ kind: 'bamboo', x: 3060, frail: 0.75 }],
+        [{ kind: 'bamboo', x: 3100, frail: 0.75 }, { kind: 'weasel', x: 3180 }, { kind: 'swallow', x: 2960 }, { kind: 'swallow', x: 2340 }],
+        [{ kind: 'bamboo', x: 3100, elite: 'shell', frail: 0.5 }, { kind: 'weasel', x: 2350 }, { kind: 'swallow', x: 2960 }, { kind: 'swallow', x: 3040 }],
+      ],
+    },
+    {
+      title: '悬索栈道', tip: '纸鹰打不死，去割牵线童手里的线', left: 3760, right: 4860, route: 'high', gust: 300,
+      dews: [{ x: 4270, y: -270 }, { x: 4670, y: -270 }],
+      waves: [
+        [{ kind: 'flyer', x: 4600 }, { kind: 'swallow', x: 4420 }, { kind: 'swallow', x: 4500 }],
+        [{ kind: 'flyer', x: 4640 }, { kind: 'flyer', x: 3850 }, { kind: 'weasel', x: 4540 }, { kind: 'swallow', x: 4460 }],
+        [{ kind: 'weasel', x: 4560, elite: 'blast' }, { kind: 'flyer', x: 4700 }, { kind: 'flyer', x: 3850 }, { kind: 'swallow', x: 4420 }, { kind: 'swallow', x: 4480 }],
+      ],
+    },
+    {
+      // 没走的那条路上的小怪，头一波先单独见一面。断线鸢只露一面，打跑为止，所以不写 boss
+      title: '晒鸢场', tip: '先认认脸：跳过它甩来的线，回头打线轴', left: 5300, right: 6440, gust: 360,
+      waves: [
+        [{ kind: 'flyer', x: 6140 }, { kind: 'swallow', x: 6020 }, { kind: 'swallow', x: 5400 }],
+        [{ kind: 'bamboo', x: 6160, frail: 0.75 }, { kind: 'flyer', x: 5410 }, { kind: 'weasel', x: 6240 }, { kind: 'swallow', x: 6040 }],
+        [{ kind: 'kite', x: 6120, flees: true }],
+      ],
+      alt: [
+        [{ kind: 'bamboo', x: 6140, frail: 0.75 }, { kind: 'swallow', x: 6000 }, { kind: 'swallow', x: 5400 }],
+        [{ kind: 'bamboo', x: 6160, frail: 0.75 }, { kind: 'flyer', x: 5410 }, { kind: 'weasel', x: 6240 }, { kind: 'swallow', x: 6040 }],
+        [{ kind: 'kite', x: 6120, flees: true }],
+      ],
+    },
+    {
+      title: '追风脊', tip: '别回头，跑！竹篱跳过去，纸鸢从底下钻', left: 6800, right: 11300,
+      waves: [],
+      chase: {
+        // 竹篱要跳、散鸢不能跳，交替着来。顺风里跑着满跳一次，光脚约 360 远，穿了快鞋能到 435。
+        // 跳过竹篱之后，下一群散鸢至少隔 400，下一道竹篱至少隔 480，落了地还来得及看清
+        fences: ridgeFences,
+        flocks: [7600, 8840, 10760],
+        swoops: [9760],
+        bells: [
+          ...ridgeFences.map((x) => ({ x, y: 118 })),
+          ...[70, 112, 154, 196, 238, 280].map((y) => ({ x: 9360, y })),
+        ],
+      },
+    },
+    {
+      title: '摘星台', tip: '线轴落地就是机会。它要冲天，就把线拽回来', left: 11440, right: 12560, boss: true, gust: 480,
+      waves: [[{ kind: 'kite', x: 12240 }]],
+    },
+  ],
+}
+
+export const stages = { home, dojo, cloud: cloudTerrace, ferry: sunkenFerry, mural: lanternMural, ridge: kiteRidge }
 export type StageId = keyof typeof stages
 /** 闯关的先后顺序 */
-export const journey = ['cloud', 'ferry', 'mural'] as const satisfies readonly StageId[]
+export const journey = ['cloud', 'ferry', 'mural', 'ridge'] as const satisfies readonly StageId[]
 export type LevelId = (typeof journey)[number]
+
+/** 走某条路一共要过哪几段。没选路之前先按下路算，两条一样长 */
+export const pathOf = (stage: StageDef, route: Route | null = null) => stage.sections.filter((s) => !s.route || s.route === (route ?? 'low'))
+
+/** 照实际走的路数，已经走完几段了 */
+export function stepOf(stage: StageDef, { section, route }: { section: number; route: Route | null }): number {
+  const path = pathOf(stage, route)
+  const at = path.indexOf(stage.sections[section])
+  return at < 0 ? path.length : at
+}
+
+/** 这一段的波次，走上路来的可能是另一份 */
+export const wavesOf = (section: Section, route: Route | null = null) => (route === 'high' && section.alt) || section.waves
 
 const usualPar: Par = { hurt: [120, 320], frames: 60 * 300 }
 

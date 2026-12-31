@@ -40,7 +40,7 @@ export function portrait(kind: Quarry): Portrait {
   return out
 }
 
-// ---- 三关长卷 ----
+// ---- 四关长卷 ----
 
 const WIDE = 900
 const TALL = 176
@@ -86,6 +86,14 @@ const scenes: Record<LevelId, () => string> = {
     ${[386, 590].map((x) => `<circle cx="${x}" cy="70" r="66" fill="#ffd98a" fill-opacity=".2"/>`).join('')}
     <rect y="${GROUND}" width="${WIDE}" height="50" fill="url(#floor)" stroke="${LINE}" stroke-width="2"/>
     <path d="M0,${GROUND + 10} H${WIDE} M0,${GROUND + 21} H${WIDE} ${Array.from({ length: 22 }, (_, i) => `M${i * 44 + (i % 2) * 14},${GROUND + (i % 3) * 10} v10`).join(' ')}" fill="none" stroke="#2f1c16" stroke-width="1.4" stroke-opacity=".6"/>`,
+  // 大晴天的山岭：从放鸢坡一路画到摘星台
+  ridge: () => `<defs>${stops('sky', ['#3f93e4', '#7cc0f4', '#c4e8f8', '#fff4d8'])}${stops('floor', ['#a8d878', '#7cb07c', '#8c8078'])}</defs>
+    <rect width="${WIDE}" height="${TALL}" fill="url(#sky)"/>${orb(806, 40, 18, '#fff6c4')}
+    ${bank(120, 44, 1, '#ffffff', 0.85)}${bank(430, 34, 1.2, '#ffffff', 0.85)}${bank(660, 60, 0.9, '#ffffff', 0.8)}
+    ${hills(124, 66, '#8fc0e0', 0.8, 0.9)}${hills(138, 44, '#8ccca4', 0.95, 2.6)}${bank(520, 122, 1.4, '#ffffff', 0.7)}${bank(850, 124, 1.3, '#ffffff', 0.7)}
+    ${props([at('farKiteOct', 240, 0.62, 44), at('farKiteSquare', 350, 0.5, 66), at('farKiteSquare', 590, 0.5, 34), at('windTower', 150, 0.5), at('windWheel', 150, 0.5, 50), at('kiteStall', 262, 0.42), at('bambooTall', 372, 0.36), at('bambooPair', 424, 0.36), at('cliffPine', 510, 0.46), at('dyeHouse', 622, 0.42), at('dyeVats', 700, 0.42), at('windPine', 750, 0.44), at('summitGate', 846, 0.42)], 0.95)}
+    <rect y="${GROUND}" width="${WIDE}" height="50" fill="url(#floor)" stroke="${LINE}" stroke-width="2"/>
+    <path d="M0,${GROUND + 10} H${WIDE} ${Array.from({ length: 17 }, (_, i) => `M${i * 54 + 18},${GROUND} l-6,10`).join(' ')}" fill="none" stroke="#4c7058" stroke-width="1.4" stroke-opacity=".6"/>`,
 }
 
 export const sceneText = (id: LevelId) => pictureText({ box: [0, 0, WIDE, TALL], body: scenes[id]() }, 1.6)

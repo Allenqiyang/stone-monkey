@@ -16,7 +16,7 @@ const green = { moss: [0xc2e58a, 0x62a255, 0x2f6647] as [number, number, number]
 const inPond = (x: number, pad = 0) => x > POND.left - pad && x < POND.right + pad
 
 /** 埋在土里的一块石头 */
-function pebble(c: C, x: number, y: number, r: number, seed: number) {
+export function pebble(c: C, x: number, y: number, r: number, seed: number) {
   const roll = dice(seed)
   const shape = Array.from({ length: 9 }, (_, i) => {
     const a = (i / 9) * Math.PI * 2
@@ -41,7 +41,7 @@ function pebble(c: C, x: number, y: number, r: number, seed: number) {
 }
 
 /** 一朵小花 */
-function bloom(c: C, x: number, y: number, r: number, petals: number, core: number, stem: number) {
+export function bloom(c: C, x: number, y: number, r: number, petals: number, core: number, stem: number) {
   c.strokeStyle = css(0x4a8a50)
   c.lineWidth = 1.1
   c.beginPath()

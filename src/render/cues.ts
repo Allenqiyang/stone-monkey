@@ -9,7 +9,7 @@ import { enemyLooks, gradeGlow, gradeText } from './looks'
 import type { GameScene } from './scene'
 
 /** 反馈一件事要用到的人手 */
-type Stagehands = Pick<GameScene, 'world' | 'sfx' | 'effects' | 'hud' | 'monkey' | 'skin' | 'rigs' | 'floaters' | 'background' | 'hooks' | 'openPit' | 'finish' | 'gale' | 'hawks'>
+type Stagehands = Pick<GameScene, 'world' | 'sfx' | 'effects' | 'hud' | 'monkey' | 'skin' | 'rigs' | 'floaters' | 'background' | 'hooks' | 'openPit' | 'finish' | 'gale' | 'hawks' | 'snapCamera'>
 
 const DENY_LINES = { dodge: '石头身子，闪不动', skill: '变身时只会 J 和 U，按 Q 变回来', cooldown: '还在喘气，等等再冲', fury: '怒气攒满才能变身' }
 
@@ -381,7 +381,7 @@ export function playCue(s: Stagehands, e: GameEvent) {
       for (const enemy of world.enemies) if (enemy.x === e.x && enemy.y === e.y) s.rigs.get(enemy.id)?.respawn()
       break
     case 'sectionStart':
-      hud.banner(e.boss ? `Boss · ${enemyDefs[e.boss].name}` : e.title, e.tip)
+      hud.banner(e.boss ? `Boss · ${enemyDefs[e.boss].name}` : e.title, e.tip, !!world.section?.chase)
       if (e.boss && enemyLooks[e.boss].misty) sfx.mirage()
       else if (e.boss) sfx.bell(0.7, 0.7)
       else sfx.windup('butt')
@@ -389,6 +389,50 @@ export function playCue(s: Stagehands, e: GameEvent) {
     case 'sectionClear':
       sfx.levelUp()
       hud.say('此路已清，继续前进')
+      break
+    case 'fork':
+      sfx.chime(1.2)
+      hud.say('前面两条路，走到路牌跟前按 E 选一条', '#ffe9a0', 220)
+      break
+    case 'route':
+      sfx.page()
+      sfx.whoosh()
+      hud.say('', undefined, 0)
+      break
+    case 'crossed':
+      s.snapCamera()
+      break
+    case 'chaseStart':
+      sfx.roar()
+      sfx.gustBlow()
+      fx.shake(7)
+      break
+    case 'fenceBreak':
+      sfx.splay()
+      fx.dust(e.x, 0, 8, 4)
+      fx.shake(3)
+      break
+    case 'trip':
+      sfx.land(12)
+      hud.say('绊了一跤！竹篱要跳过去', '#ffd0b0', 70)
+      break
+    case 'flock':
+      sfx.flutter()
+      break
+    case 'flockHit':
+      sfx.flutter()
+      fx.puff(e.x, e.y)
+      break
+    case 'windBell':
+      sfx.chime(1 + (12 - e.left) * 0.05)
+      if (e.left === 0) hud.say('十二只风铃一只不落', '#ffe9a0', 120)
+      break
+    case 'engulfed':
+      sfx.gust(1)
+      hud.say('黑风追上来了，快跑！', '#ffb9a0', 60)
+      break
+    case 'chaseOver':
+      sfx.whoosh()
       break
     case 'dew':
       sfx.dew()

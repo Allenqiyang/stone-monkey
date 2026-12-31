@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { floorAt } from '../src/core/abyss'
 import { enemyDefs, spawnEnemy, type EnemyKind, type Spawn } from '../src/core/enemies'
 import { ascendCost, forge, plusCaps, rarityNames, sandValue, type Rarity } from '../src/core/gear'
-import { dropLoot, dropOdds, dropScale } from '../src/core/rewards'
-import { journey, stages, type Section } from '../src/core/stage'
+import { dropLoot, dropOdds, dropScale, keepsake } from '../src/core/rewards'
+import { journey, pathOf, stages, wavesOf, type Route, type StageDef } from '../src/core/stage'
 import { World } from '../src/core/world'
 
 type Yield = [number, number, number, number]
@@ -13,19 +13,24 @@ const none: Yield = [0, 0, 0, 0]
 /** 打倒这一批，四档品质平均各掉几件。Boss 召来的帮手不算，实际会略高一点 */
 function yieldOf(spawns: Spawn[], scale: number, fortune?: number, deep = false): Yield {
   return spawns.map((s): Yield => {
+    // 打跑为止的那一只只抖落一件，不走平常的掉落
+    if (s.flees) return keepsake.map((n) => n / keepsake.reduce((a, b) => a + b)) as Yield
     const odds = dropOdds(s, scale, fortune, deep)
     if (!odds) return none
     const total = odds.weights.reduce((a, b) => a + b, 0)
     return odds.weights.map((w) => (w / total) * odds.chance * enemyDefs[s.kind].drop!.count) as Yield
   }).reduce(plus, none)
 }
-const crowd = (sections: Section[], boss: boolean) => sections.filter((s) => !!s.boss === boss).flatMap((s) => s.waves.flat())
-
-const levels = journey.map((id) => {
-  const { name, sections, fortune } = stages[id]
-  const [mobs, boss] = [false, true].map((b) => yieldOf(crowd(sections, b), dropScale.run, fortune))
+/** 照实际走的那条路数，另一条路上的不算 */
+const crowd = (stage: StageDef, route: Route, boss: boolean) => pathOf(stage, route).filter((s) => !!s.boss === boss).flatMap((s) => wavesOf(s, route).flat())
+const haul = (id: (typeof journey)[number], route: Route) => {
+  const { name, fortune } = stages[id]
+  const [mobs, boss] = [false, true].map((b) => yieldOf(crowd(stages[id], route, b), dropScale.run, fortune))
   return { id, name, mobs, boss, all: plus(mobs, boss) }
-})
+}
+
+const levels = journey.map((id) => haul(id, 'low'))
+const ridgeHigh = haul('ridge', 'high')
 const levelOf = (id: (typeof journey)[number]) => levels.find((l) => l.id === id)!
 
 /** 无底洞每五层的产出，许多趟取平均。第 0 段是第 1 到 5 层 */
@@ -43,7 +48,7 @@ const bands = Array.from({ length: 8 }, (_, band) => {
 
 if (process.env.BALANCE) {
   const row = (y: Yield) => ({ ...Object.fromEntries(rarityNames.map((n, i) => [n, +y[i].toFixed(i === 3 ? 3 : 1)])), 合计: +y.reduce((a, b) => a + b).toFixed(1) })
-  console.table(Object.fromEntries([...levels.map((l) => [l.name, row(l.all)]), ...bands.map((b, i) => [`无底洞 ${i * 5 + 1}～${i * 5 + 5} 层`, row(b)])]))
+  console.table(Object.fromEntries([...levels.map((l) => [l.name, row(l.all)]), ['纸鸢岭，走上路', row(ridgeHigh.all)], ...bands.map((b, i) => [`无底洞 ${i * 5 + 1}～${i * 5 + 5} 层`, row(b)])]))
 }
 
 /** 目标节奏：夜渡云台约 20 趟一件仙品，沉灯古渡约 10 趟一件，全身仙品约 40 趟 */
@@ -69,8 +74,20 @@ describe('掉落产出', () => {
     expect(all.reduce((a, b) => a + b)).toBeCloseTo(13.8, 0)
   })
 
-  it.each(levels)('$name 的产出不超过上限', ({ all }) => {
-    expect(all[3]).toBeLessThan(0.13)
+  it('纸鸢岭约五趟半一件仙品，两条路一样多', () => {
+    const [low, high] = [levelOf('ridge').all, ridgeHigh.all]
+    expect(Math.abs(low[3] - high[3])).toBeLessThan(0.005)
+    for (const all of [low, high]) {
+      expect(all[3]).toBeGreaterThan(0.17)
+      expect(all[3]).toBeLessThan(0.2)
+      // 件数比第三关少，好的多
+      expect(all.reduce((a, b) => a + b)).toBeLessThan(levelOf('mural').all.reduce((a, b) => a + b))
+    }
+  })
+
+  it.each(levels)('$name 的产出不超过上限', ({ id, all }) => {
+    // 纸鸢岭难了一大截，仙品的上限单独放宽
+    expect(all[3]).toBeLessThan(id === 'ridge' ? 0.2 : 0.13)
     expect(all[2]).toBeLessThan(4)
     expect(all.reduce((a, b) => a + b)).toBeLessThan(15)
   })

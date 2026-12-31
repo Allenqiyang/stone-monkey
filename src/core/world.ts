@@ -16,7 +16,7 @@ import { pairUp } from './guards'
 import { stepHeirlooms } from './heirlooms'
 import { innerPower, LEECH_CAP, type InnerId } from './inner'
 import { InputBuffer, type InputFrame } from './input'
-import { stepRun } from './journey'
+import { stepRun, takeRoute } from './journey'
 import { stepSpool, yank } from './kite'
 import { cloneMoves, isActive, type MoveDef, type MoveId } from './moves'
 import { hurtPlayer, stepPlayer, struggle, trackDoubleTap } from './player'
@@ -25,8 +25,8 @@ import { pickUp, stepLoot, stepTreats } from './rewards'
 import { newCraft, stepCraft } from './ridge-gear'
 import { stepShots } from './shots'
 import { MAX_MP, maxHp, newHero, perkPower, skillIds, type Hero, type SkillId } from './skills'
-import { dojo, STATION_REACH, type Section, type StageDef, type Station } from './stage'
-import { EDGE, GROUND_Y, grown, isDead, newRun, type Bolt, type Combo, type Craft, type DenyReason, type Echo, type Entity, type GameEvent, type Gilt, type Gust, type HurtResult, type Leak, type Lesson, type LevelRun, type Loot, type Player, type PlayerHit, type Puddle, type Shot, type Spool, type Treat, type Trial } from './state'
+import { dojo, STATION_REACH, type Route, type Section, type StageDef, type Station, type Zone } from './stage'
+import { EDGE, GROUND_Y, grown, isDead, newRun, SINK_FRAMES, type Bolt, type Chase, type Combo, type Craft, type Crossing, type DenyReason, type Echo, type Entity, type GameEvent, type Gilt, type Gust, type HurtResult, type Leak, type Lesson, type LevelRun, type Loot, type Player, type PlayerHit, type Puddle, type Shot, type Spool, type Treat, type Trial } from './state'
 import { stepStorm } from './storm'
 import { cloneTuning, type Tuning } from './tuning'
 import { stepVents, stepWind } from './wind'
@@ -62,6 +62,9 @@ export class World {
   wyrm: Wyrm | null = null
   /** 断线鸢甩出来的线轴 */
   spool: Spool | null = null
+  /** 第四段的追逐，以及换地界时的黑场 */
+  chase: Chase | null = null
+  crossing: Crossing | null = null
   /** 上一帧是不是踩在墨里，和这一趟已经提点过的事 */
   wet = false
   told = new Set<'ink' | 'pair' | 'gust' | 'vent' | Lesson>()
@@ -141,20 +144,39 @@ export class World {
   }
 
   get section(): Section | null {
-    return this.run ? (this.stage.sections[this.run.section] ?? null) : null
+    const section = this.run ? this.stage.sections[this.run.section] : null
+    // 还没选路的时候，两条都不算
+    return section && (!section.route || section.route === this.run!.route) ? section : null
   }
 
-  /** 正站在哪样东西跟前。无底洞里要清完这一层，洞口和绳子才会出现 */
+  /** 正站在岔路口，等着选路 */
+  get fork() {
+    const { run } = this
+    return run?.phase === 'travel' && !run.route && !!this.stage.sections[run.section]?.route
+  }
+
+  /** 此刻待在哪块地界。没分地界的关卡就是一整块 */
+  get zone(): Zone {
+    const { x } = this.player
+    return this.stage.zones?.find((z) => x >= z.left && x <= z.right) ?? { left: 0, right: this.stage.width }
+  }
+
+  /** 人和镜头此刻最多能走到哪：锁屏时是这一段，平时是这块地界 */
+  get bounds(): Zone {
+    return this.locked && this.section ? this.section : this.zone
+  }
+
+  /** 正站在哪样东西跟前。无底洞里要清完这一层，洞口和绳子才会出现；路牌要清完第一段才亮 */
   get station(): Station | null {
     const { x } = this.player
-    if (this.dive && this.dive.phase !== 'rest') return null
+    if (this.dive ? this.dive.phase !== 'rest' : this.run && (!this.fork || this.crossing)) return null
     const near = (this.stage.stations ?? []).filter((s) => Math.abs(s.x - x) < STATION_REACH)
     return near.sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x))[0] ?? null
   }
 
   /** 场上的 Boss，不含蜃景里的幻身 */
   get boss(): Enemy | null {
-    return this.enemies.find((e) => enemyDefs[e.kind].boss && !e.phantom && !isDead(e)) ?? null
+    return this.enemies.find((e) => enemyDefs[e.kind].boss && !e.phantom && !e.kite?.lead && !isDead(e)) ?? null
   }
 
   /** 是否处于锁屏战斗中 */
@@ -163,11 +185,11 @@ export class World {
   }
 
   get minX() {
-    return (this.locked && this.section ? this.section.left : 0) + EDGE
+    return this.bounds.left + EDGE
   }
 
   get maxX() {
-    return (this.locked && this.section ? this.section.right : this.stage.width) - EDGE
+    return this.bounds.right - EDGE
   }
 
   /** 重置站位和小怪，保留等级与技能。闯关时回到当前段落的入口 */
@@ -180,37 +202,20 @@ export class World {
       run.tally = {}
     }
     this.player = {
-      x: this.section ? Math.max(this.stage.start, this.section.left - 60) : this.stage.start, y: GROUND_Y, vx: 0, vy: 0, facing: 1, grounded: true, running: false,
+      x: this.entry, y: GROUND_Y, vx: 0, vy: 0, facing: 1, grounded: true, running: false,
       move: null, moveFrame: 0, hasHit: false, hitstop: 0,
       airJumpsLeft: this.airJumps, coyote: 0, jumpRising: false, airChainUsed: false,
       hp: this.maxHp, hurt: 0, invuln: 0, rooted: 0,
       dodge: 0, dodgeDir: 1, dodgeCooldown: 0, airDodged: false, mired: false, perfected: false, dead: 0, mark: 0, paid: 0,
     }
-    this.peaches = []
-    this.dews = []
     this.sip = LEECH_CAP
-    this.loot = []
     this.edge = 0
+    this.crossing = null
+    this.clearField()
     this.enemies = this.stage.spawns.map((s) => spawnEnemy(this.nextId++, s))
     pairUp(this.enemies)
-    this.entities = []
-    this.shots = []
-    this.bolts = []
-    this.stormClock = 0
-    this.wind = null
-    this.gustClock = 0
-    this.gusts = []
-    this.lofted = false
-    this.puddles = []
-    this.leaks = []
-    this.leakClock = 0
-    this.wyrm = null
-    this.spool = null
-    this.gilt = []
-    this.echoes = []
     this.shadeRest = 0
     this.wyrmRest = 0
-    this.craft = newCraft()
     this.wet = false
     this.ward = false
     this.wardClock = 0
@@ -228,6 +233,38 @@ export class World {
     this.events = []
   }
 
+  /** 从哪儿起步：这一段的入口；还没选路就在路牌前面 */
+  private get entry() {
+    const { stage, section, run } = this
+    if (section) return Math.max(stage.start, section.left - 60)
+    return this.fork ? stage.sections[run!.section - 1].right : stage.start
+  }
+
+  /** 场上的东西全部收走：妖怪、飞行物、地上的墨、正刮着的风。重来和换地界时用 */
+  clearField() {
+    this.peaches = []
+    this.dews = []
+    this.loot = []
+    this.enemies = []
+    this.entities = []
+    this.shots = []
+    this.bolts = []
+    this.stormClock = 0
+    this.wind = null
+    this.gustClock = 0
+    this.gusts = []
+    this.lofted = false
+    this.puddles = []
+    this.leaks = []
+    this.leakClock = 0
+    this.wyrm = null
+    this.spool = null
+    this.chase = null
+    this.gilt = []
+    this.echoes = []
+    this.craft = newCraft()
+  }
+
   /** 从这一段的入口再来。地上没捡的装备先收好，因为打过的妖怪不会再掉 */
   restart() {
     const left = this.run ? this.loot : []
@@ -238,7 +275,7 @@ export class World {
   /** 玩家自己要重来。打到一半的算一次倒下；还没开打就只是走回去，体力不会凭空补满 */
   retry() {
     const phase = this.run?.phase
-    if (this.dive || phase === 'ending' || phase === 'won') return
+    if (this.dive || this.crossing || phase === 'ending' || phase === 'won') return
     const { hp, dead } = this.player
     const counted = phase === 'fight' || dead > 0
     if (this.run && counted) this.run.deaths++
@@ -329,6 +366,7 @@ export class World {
 
     if (this.player.hitstop > 0) this.player.hitstop--
     else if (this.dive && ['sink', 'climb', 'done'].includes(this.dive.phase)) this.buffer.clear()
+    else if (this.crossing && this.crossing.t < SINK_FRAMES) this.buffer.clear()
     else {
       stepPlayer(this, input)
       this.buffer.tick()
@@ -497,6 +535,11 @@ export class World {
   /** 小怪的攻击碰到玩家 */
   hurtPlayer(hit: PlayerHit, dir: Facing): HurtResult {
     return hurtPlayer(this, hit, dir)
+  }
+
+  /** 在岔路口选一条路 */
+  takeRoute(route: Route): boolean {
+    return takeRoute(this, route)
   }
 
   /** 从第 from 层下洞。best 是之前打通的最深一层，用来判断有没有彩头 */

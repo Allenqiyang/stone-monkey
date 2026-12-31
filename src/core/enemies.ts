@@ -284,6 +284,8 @@ export interface Kite {
   again: boolean
   spent: boolean
   rain: { t: number; gaps: number[] } | null
+  /** 追逐时飞在前头的那一只：不走脾气，怎么飞由 chase.ts 管，打不到 */
+  lead: boolean
 }
 
 /** 牵线童放的纸鹰：此刻飞在哪、要扑的那片地面多高、这一回是不是已经扑过一次。怎么飞见 flyer.ts */
@@ -303,6 +305,8 @@ export interface Spawn {
   /** 出生高度，站在平台上时为负数 */
   y?: number
   elite?: Affix
+  /** 体力打几折。本来就厚的再当妖将，翻上两倍就成磨血了 */
+  frail?: number
   /** 只露一面：体力只有三成，没有关口也不发怒，打空了就飞走 */
   flees?: boolean
 }
@@ -318,7 +322,7 @@ const SHELL = 0.35
 export function spawnEnemy(id: number, s: Spawn, tough = 1): Enemy {
   const def = enemyDefs[s.kind]
   const leader = !!s.elite && !def.boss
-  const hp = Math.round(def.hp * tough * (leader ? ELITE_HP : 1) * (s.flees ? FLEE_HP : 1))
+  const hp = Math.round(def.hp * tough * (leader ? ELITE_HP : 1) * (s.flees ? FLEE_HP : 1) * (s.frail ?? 1))
   return {
     id, kind: s.kind, home: s.x, x: s.x, y: s.y ?? -(def.hover ?? 0), vx: 0, vy: 0, walk: 0, facing: -1, grounded: !def.hover,
     state: 'idle', stun: 0, hitstop: 0, juggle: 0, bounced: false, plunge: false,
@@ -329,7 +333,7 @@ export function spawnEnemy(id: number, s: Spawn, tough = 1): Enemy {
     elite: s.elite ?? null, size: leader ? ELITE_SIZE : 1, burn: 0, loot: null, hole: 0, cornered: 0,
     mate: 0, outline: 0, mended: false, memo: null, memoLeft: 0, copy: null, wise: 0, span: null, ink: 3, thirst: 0, glyph: null, arc: null, lent: false, gusted: 0, loose: null,
     hawk: s.kind === 'flyer' ? newHawk(s.x, s.y ?? 0) : null, twine: 0, braced: 0,
-    kite: s.kind === 'kite' ? { since: 0, last: null, vexed: false, path: null, again: false, spent: false, rain: null } : null,
+    kite: s.kind === 'kite' ? { since: 0, last: null, vexed: false, path: null, again: false, spent: false, rain: null, lead: false } : null,
     flees: !!s.flees, away: 0,
   }
 }

@@ -6,21 +6,25 @@ import { gearBody, gearBox, tones } from './gear-art'
 import { abyss } from './parts/abyss'
 import { alley } from './parts/alley'
 import { bamboo } from './parts/bamboo'
+import { bamboos } from './parts/bamboos'
 import { bay } from './parts/bay'
 import { bell } from './parts/bell'
 import { brush } from './parts/brush'
 import { brute } from './parts/brute'
 import { catfish } from './parts/catfish'
 import { clam } from './parts/clam'
+import { cliffside } from './parts/cliffside'
 import { cloud } from './parts/cloud'
 import { common } from './parts/common'
 import { copycat } from './parts/copycat'
 import { dojo } from './parts/dojo'
+import { dyeworks } from './parts/dyeworks'
 import { flyer } from './parts/flyer'
 import { grove } from './parts/grove'
 import { guard } from './parts/guard'
 import { haven } from './parts/haven'
 import { heron } from './parts/heron'
+import { hillside } from './parts/hillside'
 import { home } from './parts/home'
 import { icons, innerIcons } from './parts/icons'
 import { jar } from './parts/jar'
@@ -56,7 +60,7 @@ const ART_SCALE = 5
 export const shelves: Record<string, Part>[] = [
   monkey,
   shroom, jar, brute, vine, bell, heron, puffer, tadpole, rat, guard, copycat, brush, wyrm, catfish, lotus, clam, swallow, weasel, flyer, bamboo, kite, shots,
-  cloud, grove, kilns, vinewood, tablets, observatory, alley, bay, wreck, waterside, mirage, mural, home, haven, abyss, common, dojo,
+  cloud, grove, kilns, vinewood, tablets, observatory, alley, bay, wreck, waterside, mirage, mural, hillside, bamboos, cliffside, dyeworks, home, haven, abyss, common, dojo,
 ]
 const parts: Record<string, Part> = Object.assign({}, ...shelves)
 

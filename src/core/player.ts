@@ -351,6 +351,21 @@ export function hurtPlayer(w: World, hit: PlayerHit, dir: Facing): HurtResult {
   return 'hit'
 }
 
+/** 慢慢磨掉体力，不打断动作，闪身也躲不开。陷在黑风里用 */
+export function sap(w: World, base: number) {
+  const p = w.player
+  if (p.dead > 0) return
+  const damage = Math.max(1, Math.round(base * w.tuning.foe.damageScale * (w.stage.power?.damage ?? 1) * (1 - w.stats.guard)))
+  if (!w.immortal) p.hp = Math.max(0, p.hp - damage)
+  if (w.run) w.run.damageTaken += damage
+  w.emit({ type: 'playerHit', x: p.x, y: p.y - 44, damage, dir: 1 })
+  if (p.hp > 0) return
+  knock(w, 1, 5, -7)
+  p.rooted = 0
+  p.dead = DEATH_FRAMES
+  w.emit({ type: 'playerDown', x: p.x })
+}
+
 function knock(w: World, dir: Facing, kx: number, ky: number) {
   const p = w.player
   endMove(w)

@@ -29,6 +29,7 @@ export function stepEnemy(w: World, e: Enemy) {
   // 「疾」：走得快，歇得也短
   const pace = e.elite === 'swift' && !e.act ? 1.55 : 1
   if (pace > 1 && e.cooldown > 1) e.cooldown--
+  if (e.kite?.lead) return
   if (e.kind === 'flyer') stepHawk(w, e)
   if (e.state === 'dead') {
     if (--e.deadTimer <= 0 && !w.run) {

@@ -146,6 +146,11 @@ export function dropDew(w: World, x: number, y: number) {
   w.dews.push(treat(w, x, y, -6))
 }
 
+/** 事先摆在平台上的一颗，不会掉下来 */
+export function placeDew(w: World, x: number, y: number) {
+  w.dews.push({ ...treat(w, x, y, 0), floor: y })
+}
+
 /** 打倒小怪，有几率凝出一颗玉露 */
 export function shedDew(w: World, e: Enemy) {
   if (!w.run || enemyDefs[e.kind].boss) return
@@ -161,7 +166,7 @@ function stepTreat(w: World, n: Treat, full: boolean, take: () => void) {
   const p = w.player
   n.age++
   n.vy = Math.min(n.vy + 0.4, 9)
-  n.y = Math.min(GROUND_Y, n.y + n.vy)
+  n.y = Math.min(n.floor ?? GROUND_Y, n.y + n.vy)
   if (full || n.age < 20 || p.dead > 0 || Math.abs(n.x - p.x) > 40 || Math.abs(n.y - p.y) > 80) return true
   take()
   return false

@@ -6,7 +6,7 @@ import { setPower, type Item, type StatId } from './gear'
 import { placeBox, type Facing, type Rect } from './geometry'
 import type { HeroMove, MoveId } from './moves'
 import type { SkillId } from './skills'
-import { dojo } from './stage'
+import { dojo, type Route } from './stage'
 
 export interface Player {
   x: number
@@ -106,6 +106,41 @@ export interface Spool {
   sway: number
 }
 
+/** 换地界时的黑场：过了多少帧，以及要去第几段。黑透了才挪人 */
+export interface Crossing {
+  t: number
+  section: number
+}
+/** 换过去之后，画面再亮起来要多少帧 */
+export const DAWN_FRAMES = 24
+
+/** 第四段的追逐：黑风压到哪了，路上的东西各成了什么样。见 chase.ts */
+export interface Chase {
+  age: number
+  /** 黑风的前沿，以及人在里面陷了多少帧 */
+  front: number
+  caught: number
+  /** 跑到头之后过了多少帧，0 是还在跑 */
+  over: number
+  /** 竹篱什么时候散的，0 是还立着 */
+  fences: { x: number; broken: number }[]
+  /** 散鸢。没到跟前的不在场上 */
+  flocks: Flock[]
+  /** 已经放出来的散鸢和俯冲各到第几处 */
+  sent: number
+  swooped: number
+  bells: { x: number; y: number; taken: number }[]
+  /** 飞在前头的断线鸢 */
+  lead: Enemy
+}
+
+/** 一群散鸢，三只一前一后，贴着头顶迎面飞来 */
+export interface Flock {
+  x: number
+  /** 被撞散、打散之后过了多少帧，0 是还飞着 */
+  struck: number
+}
+
 /** 第四关的五套装备各自记着的事，见 ridge-gear.ts */
 export interface Craft {
   /** 沙燕：二段跳之后还没出手；正在使的就是那头一击 */
@@ -159,6 +194,8 @@ export interface Treat {
   y: number
   vy: number
   age: number
+  /** 摆在平台上的，落到这么高为止。不写就是落到地上 */
+  floor?: number
 }
 
 /** 闯关进度 */
@@ -173,6 +210,10 @@ export interface LevelRun {
   kills: number
   /** 倒下的次数，打到一半自己重来也算 */
   deaths: number
+  /** 岔路口选了哪一条。选了就不能反悔，倒下重来也还是这条 */
+  route: Route | null
+  /** 追逐时已经拿过的风铃，重来时不再给 */
+  bells: number[]
   /** 这一段里打倒过的、以及已经给过灵砂和装备的妖怪各有几只。重来时前者清零，后者不清 */
   tally: Partial<Record<EnemyKind, number>>
   paid: Partial<Record<EnemyKind, number>>
@@ -184,7 +225,7 @@ export interface LevelRun {
 }
 
 export const newRun = (phase: LevelRun['phase']): LevelRun => ({
-  section: 0, wave: 0, phase, timer: 0, frames: 0, damageTaken: 0, maxCombo: 0, kills: 0, deaths: 0, tally: {}, paid: {}, sand: 0, reward: 0, insight: 0,
+  section: 0, wave: 0, phase, timer: 0, frames: 0, damageTaken: 0, maxCombo: 0, kills: 0, deaths: 0, route: null, bells: [], tally: {}, paid: {}, sand: 0, reward: 0, insight: 0,
 })
 
 /** 淬炼出来、还没决定换不换的副属性 */
@@ -421,6 +462,19 @@ export type GameEvent =
   | { type: 'petHit'; x: number; y: number }
   | { type: 'whirlUp'; x: number; y: number; reach: number }
   | { type: 'hint'; what: Lesson }
+  /** 第一段清完，两块路牌亮起来；选定了一条；黑场之后到了另一块地界 */
+  | { type: 'fork'; x: number }
+  | { type: 'route'; route: Route; x: number }
+  | { type: 'crossed'; x: number }
+  /** 追逐：黑风压过来、撞上竹篱、竹篱散了、散鸢飞来、拿到风铃、断线鸢回头、陷在黑风里、跑出来了 */
+  | { type: 'chaseStart'; x: number }
+  | { type: 'trip'; x: number }
+  | { type: 'fenceBreak'; x: number; dir: Facing }
+  | { type: 'flock'; x: number }
+  | { type: 'flockHit'; x: number; y: number }
+  | { type: 'windBell'; x: number; y: number; left: number }
+  | { type: 'engulfed'; x: number }
+  | { type: 'chaseOver'; x: number }
 
 export interface Combo {
   hits: number
@@ -448,7 +502,7 @@ export const isFlat = (e: Enemy) => e.state === 'flat'
 export const isPainting = (e: Enemy) => e.act === 'dragon' && e.actFrame <= e.windup
 /** 断线鸢冲进了云里 */
 export const isSoaring = (e: Enemy) => e.act === 'soar' && e.y < -260
-/** 已消散、刚起身、潜在地下、只剩轮廓、正跃在墙前画龙、冲进云里、正在飞走的打不到 */
-export const untouchable = (e: Enemy) => isDead(e) || e.safe > 0 || isSunk(e) || isFlat(e) || isPainting(e) || isSoaring(e) || e.away > 0
+/** 已消散、刚起身、潜在地下、只剩轮廓、正跃在墙前画龙、冲进云里、正在飞走、在前头领路的打不到 */
+export const untouchable = (e: Enemy) => isDead(e) || e.safe > 0 || isSunk(e) || isFlat(e) || isPainting(e) || isSoaring(e) || e.away > 0 || !!e.kite?.lead
 export const grown = (b: Rect, k: number): Rect => (k === 1 ? b : { x: b.x * k, y: b.y * k, w: b.w * k, h: b.h * k })
 export const hurtbox = (e: Enemy) => placeBox(grown(enemyDefs[e.kind].body, e.size), e.x, e.y, 1)

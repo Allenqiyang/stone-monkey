@@ -12,6 +12,7 @@ export const dwellers: Record<LevelId, Quarry[]> = {
   cloud: ['shroom', 'jar', 'vine', 'brute', 'bell'],
   ferry: ['heron', 'puffer', 'catfish', 'lotus', 'clam'],
   mural: ['tadpole', 'rat', 'guard', 'copycat', 'brush'],
+  ridge: ['swallow', 'weasel', 'flyer', 'bamboo', 'kite'],
 }
 
 /** 功果：换得来技能点的战绩 */

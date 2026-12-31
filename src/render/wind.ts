@@ -38,6 +38,8 @@ export class Gale {
   private dir: Facing = 1
   /** 此刻画得多浓：预告时三四成，吹起来是十成 */
   private power = 0
+  /** 底下是一片亮：风线外面要衬一道灰蓝的边，不然在青天上看不见 */
+  bright = false
   private streaks = Array.from({ length: 30 }, newStreak)
   private scraps = Array.from({ length: 24 }, newScrap)
 
@@ -80,6 +82,7 @@ export class Gale {
       for (let i = 1; i <= 9; i++) {
         const t = i / 9
         const [x, yy] = [at(n.x - n.long * t), y + Math.sin(t * Math.PI) * n.bend]
+        if (this.bright) g.lineStyle(n.thick * (1 - t * 0.7) + 2.4, 0x5c8cb0, alpha * 0.34 * (1 - t)).lineBetween(px, py + 0.8, x, yy + 0.8)
         g.lineStyle(n.thick * (1 - t * 0.7), 0xf2fffa, alpha * (1 - t)).lineBetween(px, py, x, yy)
         ;[px, py] = [x, yy]
       }
@@ -90,6 +93,7 @@ export class Gale {
         const a = -Math.PI / 2 + (i / 11) * Math.PI * 1.6
         const r = n.curl * (1 - i / 22)
         const [x, yy] = [at(n.x + Math.cos(a) * r), y + n.curl + Math.sin(a) * r]
+        if (this.bright) g.lineStyle(n.thick + 2.4, 0x5c8cb0, alpha * 0.34 * (1 - i / 16)).lineBetween(px, py + 0.8, x, yy + 0.8)
         g.lineStyle(n.thick, 0xf2fffa, alpha * (1 - i / 16)).lineBetween(px, py, x, yy)
         ;[px, py] = [x, yy]
       }
@@ -107,11 +111,13 @@ export class Gale {
 }
 
 /** 上升气流：一柱往上卷的光丝和草叶，地上一圈尘 */
-export function drawVents(g: G, world: World, time: number) {
+export function drawVents(g: G, world: World, time: number, bright = false) {
   for (const { x, w } of world.stage.vents ?? []) {
     // 正乘着的时候更亮
     const lit = world.frame - world.rideFrame < 12 ? 1 : 0.72
     for (let i = 0; i < 6; i++) g.fillStyle(0xcff7ea, 0.055 * lit).fillRect(x - (w / 2) * (1 - i * 0.12), -VENT_HEIGHT * (0.7 + i * 0.06), w * (1 - i * 0.12), VENT_HEIGHT * (0.7 + i * 0.06))
+    // 亮底上先衬一柱淡淡的青，白丝才显得出来
+    if (bright) for (const side of [-1, 1]) g.fillGradientStyle(0x3c98bc, 0x3c98bc, 0x3c98bc, 0x3c98bc, 0, 0, side < 0 ? 0 : 0.5 * lit, side < 0 ? 0.5 * lit : 0).fillRect(side < 0 ? x - w * 0.5 : x, -VENT_HEIGHT, w * 0.5, VENT_HEIGHT + 4)
     g.fillStyle(0xcff7ea, 0.3 * lit).fillEllipse(x, 4, w * 1.1, 18)
     g.lineStyle(3, 0xeafff6, 0.85 * lit).strokeEllipse(x, 4, w * (0.75 + 0.2 * Math.sin(time * 0.08)), 13)
     // 光丝打着旋往上走，越高越淡
@@ -126,6 +132,7 @@ export function drawVents(g: G, world: World, time: number) {
         }
         const px = x + Math.sin(t * 7 + i * 2.1) * w * (0.2 + 0.26 * t)
         const py = -t * VENT_HEIGHT
+        if (last && bright) g.lineStyle(4.6 * (1 - j / 10) + 2.6, 0x3c88ac, 0.4 * lit * (1 - t * 0.6) * (1 - j / 9)).lineBetween(...last, px, py)
         if (last) g.lineStyle(4.6 * (1 - j / 10), 0xf2fffa, lit * (1 - t * 0.6) * (1 - j / 9)).lineBetween(...last, px, py)
         last = [px, py]
       }

@@ -8,11 +8,12 @@ import { stringOf } from '../src/core/flyer'
 import { crossing, placeBox } from '../src/core/geometry'
 import { fallenMate, mateOf } from '../src/core/guards'
 import { ARCH_GAP, GLIDE_SPEED, lashSpan, SPOOL_SIZE, SWEEP } from '../src/core/kite'
-import { forge, newBag, slots, type Rarity } from '../src/core/gear'
+import { enhanceCost, forge, itemStats, newBag, slots, type Item, type Rarity } from '../src/core/gear'
 import { innerBlock, innerIds } from '../src/core/inner'
 import type { Button, InputFrame } from '../src/core/input'
 import { inkAt, SPLASH_REACH } from '../src/core/puddles'
 import { skillIds, upgradeBlock } from '../src/core/skills'
+import type { Route } from '../src/core/stage'
 import { canChase } from '../src/core/stunts'
 import { ROW_DIVE, ROW_EVERY, ROW_WARN } from '../src/core/soar'
 import { skimAt } from '../src/core/swallow'
@@ -41,7 +42,8 @@ export function train(w: World) {
 /** 没有妖怪的时候：缺血缺灵力就去捡地上的，捡完继续往前走 */
 export const stroll: Bot = (w, t) => {
   const p = w.player
-  const need = [...(p.hp < w.maxHp ? w.peaches : []), ...(w.hero.mp < w.maxMp ? w.dews : [])]
+  // 摆在高台上的要借气流才够得着，不去惦记
+  const need = [...(p.hp < w.maxHp ? w.peaches : []), ...(w.hero.mp < w.maxMp ? w.dews : [])].filter((n) => n.floor === undefined)
   const near = need.filter((n) => n.x > w.minX && n.x < w.maxX).sort((a, b) => Math.abs(a.x - p.x) - Math.abs(b.x - p.x))[0]
   if (near && Math.abs(near.x - p.x) < 1200) {
     if (Math.abs(near.x - p.x) >= 12) return frame([], [near.x > p.x ? 'right' : 'left'])
@@ -63,7 +65,59 @@ export function veteran(level: number, rarity: Rarity = 1, plus = 3) {
 }
 
 const nearest = (w: World) =>
-  w.enemies.filter((e) => e.state !== 'dead' && !isFlat(e)).sort((a, b) => Math.abs(a.x - w.player.x) - Math.abs(b.x - w.player.x))[0]
+  w.enemies.filter((e) => e.state !== 'dead' && !isFlat(e) && !e.kite?.lead).sort((a, b) => Math.abs(a.x - w.player.x) - Math.abs(b.x - w.player.x))[0]
+
+/** 追风脊：一路往右跑，竹篱跳过去，散鸢从底下钻，断线鸢冲过来时跳起来。ahead 是离竹篱多远起跳 */
+export function outrun(w: World, t: number, ahead = 110): InputFrame {
+  const p = w.player
+  const { fences, lead } = w.chase!
+  const go: Button[] = ['right']
+  if (!p.running && p.grounded) return frame(t % 6 === 0 ? go : [], t % 6 < 4 ? go : [])
+  if (!p.grounded) return frame([], p.vy < 0 ? ['right', 'jump'] : go)
+  const fence = fences.find((f) => f.broken === 0 && f.x > p.x - 10)
+  const near = lead.act === 'glide' && lead.actFrame > lead.windup ? lead.x - p.x : Infinity
+  if ((fence && fence.x - p.x < ahead) || (near > 300 && near < 490)) return frame(['jump'], ['right', 'jump'])
+  if (near > 0 && near < 230) return frame(['dodge'], go)
+  return frame([], go)
+}
+
+/** 从第一关打到第四关都能用：没有妖怪就往前走，到了岔路口就选 route 那条。打完或超时就停，返回通关没有 */
+export function trek(w: World, bot: Bot, route: Route = 'low', limit = 60 * 60 * 20): boolean {
+  for (let t = 0; t < limit; t++) {
+    if (w.run!.phase === 'won') return true
+    if (w.fork && !w.crossing && Math.abs(w.stage.stations!.find((s) => s.id === route)!.x - w.player.x) < 30) w.takeRoute(route)
+    const calm = w.run!.phase !== 'fight' || (!w.section?.chase && !w.enemies.some((e) => e.state !== 'dead'))
+    w.step(calm ? (w.fork ? frame([], ['right']) : stroll(w, t)) : bot(w, t))
+  }
+  return false
+}
+
+/** 像真人：每 45 帧掷一次，八成时间看预警，两成时间乱按。roll 是 0 到 1 的随机数 */
+export function human(roll: () => number, watchful = 0.8): Bot {
+  const sharp = skilled(careful)
+  let wise = true
+  return (w, t) => {
+    if (t % 45 === 0) wise = roll() < watchful
+    // 逃命的时候谁也不会站着乱按
+    return wise || (w.chase && !w.chase.over) ? sharp(w, t) : masher(w, t)
+  }
+}
+
+/** 刷装备的人：先换上更好的，其余全熔，再把灵砂平均花在身上。品质高的潜力大，哪怕眼下弱一点也换上 */
+export function spendSand(w: World) {
+  for (const slot of slots) {
+    const power = (i: Item) => i.rarity * 1000 + itemStats(i, 1)[0][1]
+    const best = w.bag.items.filter((i) => i.slot === slot).sort((a, b) => power(b) - power(a))[0]
+    if (best && (!w.bag.worn[slot] || power(best) > power(w.bag.worn[slot]!))) w.equip(best.id)
+  }
+  for (const i of [...w.bag.items]) w.smelt(i.id)
+  for (let moved = true; moved; ) {
+    moved = false
+    const worn = Object.values(w.bag.worn).sort((a, b) => enhanceCost(a!) - enhanceCost(b!))
+    for (const i of worn) if (w.ascend(i!.id) || w.enhance(i!.id)) moved = true
+  }
+  train(w)
+}
 
 /** 只会追着人猛按普攻 */
 export const masher: Bot = (w, t) => mash(w, t, nearest(w))
@@ -295,6 +349,7 @@ function faceKite(w: World, t: number): InputFrame | null {
 /** 看得懂预警：该闪就闪，该跳就跳，会打回鬼火 */
 export const careful: Bot = (w, t) => {
   const p = w.player
+  if (w.chase && !w.chase.over) return outrun(w, t)
   if (p.rooted > 0) return frame(t % 6 ? [] : [t % 12 ? 'left' : 'right'])
   const near = (x: number, range: number) => Math.abs(x - p.x) < range
   const danger = w.enemies.some((e) => {
@@ -414,7 +469,7 @@ export const skilled =
     const input = base(w, t)
     const e = nearest(w)
     // 灵力见底，身边又暂时没有妖怪，就顺手去捡玉露
-    const dew = w.hero.mp < 40 && input.pressed.every((b) => b === 'attack') ? w.dews.find((n) => Math.abs(n.x - w.player.x) < 260) : undefined
+    const dew = w.hero.mp < 40 && input.pressed.every((b) => b === 'attack') ? w.dews.find((n) => n.floor === undefined && Math.abs(n.x - w.player.x) < 260) : undefined
     if (dew && w.player.grounded && !w.player.move && (!e || Math.abs(e.x - w.player.x) > 120)) return frame([], [dew.x > w.player.x ? 'right' : 'left'])
     if (!e || input.pressed.some((b) => b !== 'attack') || Math.abs(e.x - w.player.x) > 130 || isShut(e) || t % 11) return input
     // 起风时先挑山，让风把它送去撞同伙
